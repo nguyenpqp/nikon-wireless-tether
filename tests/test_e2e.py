@@ -493,6 +493,103 @@ class OldPhotoTests(AppCase):
         self.assertEqual(self.api("/api/archive"), ["DSC_0002.JPG", "DSC_0001.JPG"])
 
 
+class FolderChoiceTests(unittest.TestCase):
+    """Each launch asks where to save. Cancel, --no-dialog and --dir must all land on a sensible folder."""
+
+    class _Interrupt:
+        def wait(self, timeout=None):
+            raise KeyboardInterrupt
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.config = self.root / "config.json"
+        self.default = self.root / "default"
+        self.chooser = mock.Mock(return_value=None)
+        for patcher in (
+            mock.patch("tether.CONFIG_PATH", self.config),
+            mock.patch("tether.DEFAULT_DIR", self.default),
+            mock.patch("tether.choose_folder", self.chooser),
+            mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.instructions = mock.patch("tether.print_instructions").start()
+        self.addCleanup(mock.patch.stopall)
+
+    def run_main(self, *flags: str) -> Path:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        self.assertEqual(tether.main(["--no-ftp", "--http-port", str(port), *flags]), 0)
+        return self.instructions.call_args.args[0].dir
+
+    def saved(self) -> dict:
+        return json.loads(self.config.read_text())
+
+    def test_chosen_folder_is_used_and_remembered(self):
+        """The point of the dialog: the pick decides where photos go, and seeds the next launch."""
+        picked = self.root / "shoot1"
+        self.chooser.return_value = picked
+
+        self.assertEqual(self.run_main(), picked)
+        self.assertEqual(self.saved()["last_dir"], str(picked))
+
+    def test_cancel_reuses_the_last_folder(self):
+        """Cancel must not strand the photographer without a folder, and the dialog opens where they last were."""
+        last = self.root / "last"
+        last.mkdir()
+        self.config.write_text(json.dumps({"last_dir": str(last)}))
+
+        self.assertEqual(self.run_main(), last)
+        self.chooser.assert_called_once_with(last)
+
+    def test_cancel_on_first_run_falls_back_to_the_default_folder(self):
+        self.assertEqual(self.run_main(), self.default)
+        self.chooser.assert_called_once_with(self.default)
+
+    def test_last_folder_that_vanished_is_not_recreated(self):
+        """An unplugged drive's old path must not be silently recreated as an empty folder on the boot disk."""
+        self.config.write_text(json.dumps({"last_dir": str(self.root / "gone")}))
+
+        self.assertEqual(self.run_main(), self.default)
+        self.assertFalse((self.root / "gone").exists())
+
+    def test_dir_flag_skips_the_dialog_and_is_remembered(self):
+        """Scripted launches name the folder themselves, and a later interactive launch should open there."""
+        explicit = self.root / "explicit"
+
+        self.assertEqual(self.run_main("--dir", str(explicit)), explicit)
+        self.chooser.assert_not_called()
+        self.assertEqual(self.saved()["last_dir"], str(explicit))
+
+    def test_no_dialog_flag_skips_the_dialog_for_headless_use(self):
+        """Over ssh there is no screen to show a dialog on, so it must never be attempted."""
+        last = self.root / "last"
+        last.mkdir()
+        self.config.write_text(json.dumps({"last_dir": str(last)}))
+
+        self.assertEqual(self.run_main("--no-dialog"), last)
+        self.chooser.assert_not_called()
+
+    def test_saving_the_folder_keeps_the_ftp_password(self):
+        """The camera profile stores the password, so losing it when last_dir is written would break the camera."""
+        self.config.write_text(json.dumps({"password": "12345678"}))
+
+        tether.save_last_dir(self.config, self.root / "x")
+        self.assertEqual(self.saved(), {"password": "12345678", "last_dir": str(self.root / "x")})
+
+    def test_corrupt_config_stops_before_any_dialog(self):
+        """Overwriting an unreadable config would silently reset the password the camera already knows."""
+        self.config.write_text("{not json")
+
+        with self.assertRaises(SystemExit):
+            self.run_main()
+        self.chooser.assert_not_called()
+        self.assertEqual(self.config.read_text(), "{not json")
+
+
 class OpenFlagTests(unittest.TestCase):
     """Double-click launchers pass --open so the viewer appears without typing a URL."""
 
@@ -504,7 +601,7 @@ class OpenFlagTests(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.http_port = s.getsockname()[1]
-        with tempfile.TemporaryDirectory() as tmp,                 mock.patch("tether.webbrowser.open", side_effect=on_open) as opened,                 mock.patch("tether.print_instructions"),                 mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)):
+        with tempfile.TemporaryDirectory() as tmp,                 mock.patch("tether.webbrowser.open", side_effect=on_open) as opened,                 mock.patch("tether.print_instructions"),                 mock.patch("tether.CONFIG_PATH", Path(tmp) / "config.json"),                 mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)):
             code = tether.main(["--no-ftp", "--dir", tmp, "--http-port", str(self.http_port), *flags])
         self.assertEqual(code, 0)
         return opened

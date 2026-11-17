@@ -13,7 +13,8 @@ Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows). Cần Python 3.10 tr
 - Lần đầu script tự tạo `.venv` và cài thư viện, cần internet và mất vài phút. Các lần sau chạy ngay.
 - Mac: nếu macOS cảnh báo không mở được file, bấm chuột phải vào `run.command` > Open > Open (chỉ cần một lần).
 - Trình duyệt tự mở trình xem. Cửa sổ Terminal/CMD phải để mở suốt buổi chụp. Đóng cửa sổ hoặc nhấn Ctrl+C để dừng.
-- Muốn thêm tùy chọn như `--dir`, chạy script từ Terminal: `./run.command --dir ~/Pictures/Shoot1` (Windows: `run.bat --dir D:\Shoot1`).
+- Mỗi lần khởi động hiện hộp thoại chọn thư mục lưu ảnh, mở sẵn ở thư mục lần trước. Bấm Cancel thì dùng lại đúng thư mục đó (lần đầu là `~/Pictures/NikonTether`).
+- Muốn bỏ qua hộp thoại hoặc thêm tùy chọn khác, chạy script từ Terminal: `./run.command --dir ~/Pictures/Shoot1` (Windows: `run.bat --dir D:\Shoot1`).
 
 ## Cài đặt
 
@@ -40,10 +41,12 @@ python3 -m venv .venv
 ```
 python tether.py [--dir THƯ_MỤC] [--ftp-port 2121] [--http-port 8080]
                  [--user nikon] [--password MẬT_KHẨU]
-                 [--passive-ports 60000-60100] [--no-ftp] [--open]
+                 [--passive-ports 60000-60100] [--no-ftp] [--open] [--no-dialog]
 ```
 
-Mặc định ảnh lưu ở `~/Pictures/NikonTether`. Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-tether.json` (khóa `password`). Lần chạy đầu file chưa có thì chương trình tự tạo mật khẩu ngẫu nhiên 8 chữ số, lưu vào đó và in ra khi khởi động, nên profile trong máy ảnh vẫn dùng được sau mỗi lần khởi động lại. Có thể sửa file đó hoặc truyền `--password` để tự đặt.
+Thư mục lưu ảnh: mỗi lần chạy, nếu không có `--dir` thì hiện hộp thoại chọn thư mục (macOS dùng hộp thoại hệ thống, Windows dùng tkinter). Hộp thoại mở sẵn ở thư mục lần trước, lưu trong khóa `last_dir` của `~/.nikon-tether.json`. Bấm Cancel, hoặc máy không có hộp thoại, thì dùng lại thư mục lần trước; chưa có thì dùng `~/Pictures/NikonTether`. Chương trình in ra thư mục đang dùng. `--dir THƯ_MỤC` bỏ qua hộp thoại và cũng được nhớ cho lần sau. `--no-dialog` bỏ qua hộp thoại và dùng thư mục lần trước, dùng khi chạy qua ssh hoặc không có màn hình. Hộp thoại trên macOS chưa được thử.
+
+Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-tether.json` (khóa `password`). Lần chạy đầu file chưa có thì chương trình tự tạo mật khẩu ngẫu nhiên 8 chữ số, lưu vào đó và in ra khi khởi động, nên profile trong máy ảnh vẫn dùng được sau mỗi lần khởi động lại. Có thể sửa file đó hoặc truyền `--password` để tự đặt.
 
 Khi khởi động, chương trình in ra các địa chỉ IPv4 của máy, đúng các giá trị cần nhập vào máy ảnh, địa chỉ trình xem, và lệnh mở tường lửa. Mở trình xem tại `http://<IP máy tính>:8080`. Trình xem chỉ nhận địa chỉ `localhost` hoặc IP (chặn DNS rebinding), nên mở bằng IP chứ không bằng tên máy.
 

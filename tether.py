@@ -11,6 +11,7 @@ import threading
 import webbrowser
 from pathlib import Path
 
+from nikon_tether.folder_dialog import choose_folder
 from nikon_tether.library import FolderWatcher, PhotoLibrary
 from nikon_tether.web import ViewerServer
 
@@ -22,27 +23,58 @@ CONFIG_PATH = Path.home() / ".nikon-tether.json"
 _PROBE_TARGETS = ("8.8.8.8", "192.168.1.1", "192.168.0.1", "10.0.0.1", "172.16.0.1")
 
 
+def load_config(config_path: Path) -> dict:
+    if not config_path.exists():
+        return {}
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+    except ValueError as err:
+        sys.exit(f"Không đọc được {config_path}: {err}. Sửa hoặc xóa file đó.")
+    if not isinstance(config, dict):
+        sys.exit(f"{config_path} phải là một đối tượng JSON. Sửa hoặc xóa file đó.")
+    return config
+
+
+def save_config(config_path: Path, config: dict) -> None:
+    fd = os.open(config_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2)
+
+
+def save_last_dir(config_path: Path, directory: Path) -> None:
+    config = load_config(config_path)
+    config["last_dir"] = str(directory)
+    save_config(config_path, config)
+
+
 def resolve_password(explicit: str | None, config_path: Path) -> str:
     if explicit is not None:
         return explicit
-    config: dict = {}
-    if config_path.exists():
-        try:
-            config = json.loads(config_path.read_text(encoding="utf-8"))
-        except ValueError as err:
-            sys.exit(f"Không đọc được {config_path}: {err}. Sửa hoặc xóa file đó, hoặc dùng --password.")
-        if not isinstance(config, dict):
-            sys.exit(f"{config_path} phải là một đối tượng JSON. Sửa hoặc xóa file đó, hoặc dùng --password.")
+    config = load_config(config_path)
     password = config.get("password")
     if isinstance(password, str) and password:
         return password
     # Digits only: the camera's keypad makes anything else slow to type.
     password = f"{secrets.randbelow(10**8):08d}"
     config["password"] = password
-    fd = os.open(config_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=2)
+    save_config(config_path, config)
     return password
+
+
+def resolve_photo_dir(args: argparse.Namespace, config_path: Path) -> Path:
+    if args.dir is not None:
+        chosen = args.dir.expanduser().resolve()
+        save_last_dir(config_path, chosen)
+        return chosen
+    saved = load_config(config_path).get("last_dir")
+    initial = Path(saved) if isinstance(saved, str) and Path(saved).is_dir() else DEFAULT_DIR
+    chosen = None if args.no_dialog else choose_folder(initial)
+    if chosen is None:
+        print(f"Dùng thư mục: {initial}")
+        return initial.expanduser().resolve()
+    chosen = chosen.expanduser().resolve()
+    save_last_dir(config_path, chosen)
+    return chosen
 
 
 def parse_port_range(text: str) -> range:
@@ -137,7 +169,8 @@ def print_instructions(args: argparse.Namespace, addresses: list[str]) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Nhận ảnh JPEG từ Nikon Z5II qua FTP và xem ngay trên trình duyệt.")
-    p.add_argument("--dir", type=Path, default=DEFAULT_DIR, help="thư mục lưu ảnh (mặc định %(default)s)")
+    p.add_argument("--dir", type=Path, help="thư mục lưu ảnh, bỏ qua hộp thoại chọn thư mục")
+    p.add_argument("--no-dialog", action="store_true", help="không hiện hộp thoại chọn thư mục, dùng thư mục lần trước (cho ssh/không có màn hình)")
     p.add_argument("--ftp-port", type=int, default=2121)
     p.add_argument("--http-port", type=int, default=8080)
     p.add_argument("--user", default="nikon")
@@ -154,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-    args.dir = args.dir.expanduser().resolve()
+    args.dir = resolve_photo_dir(args, CONFIG_PATH)
     if not args.no_ftp:
         args.password = resolve_password(args.password, CONFIG_PATH)
     library = PhotoLibrary(args.dir)

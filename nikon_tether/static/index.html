@@ -98,7 +98,8 @@ button { font: inherit; color: inherit; }
   pointer-events: none;
 }
 #info { left: 12px; bottom: 12px; padding: 10px 14px; max-width: calc(100% - 24px); }
-#exposure { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+#filename { font-size: 22px; font-weight: 700; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+#exposure { margin-top: 2px; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 #meta { margin-top: 2px; color: var(--dim); font-size: 12px; }
 #badge {
   top: 12px;
@@ -175,6 +176,7 @@ button { font: inherit; color: inherit; }
 .cell.picked { border-color: var(--accent); }
 [hidden] { display: none !important; }
 @media (max-width: 600px) {
+  #filename { font-size: 18px; }
   #exposure { font-size: 16px; }
   .thumb { width: 90px; height: 60px; }
   #archive-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
@@ -194,7 +196,7 @@ button { font: inherit; color: inherit; }
 <main id="stage">
   <div id="scroller"><img id="photo" alt="" draggable="false" hidden></div>
   <div id="empty">Đang chờ ảnh từ máy ảnh…</div>
-  <div id="info" class="chip" hidden><div id="exposure"></div><div id="meta"></div></div>
+  <div id="info" class="chip" hidden><div id="filename"></div><div id="exposure"></div><div id="meta"></div></div>
   <div id="badge" class="chip" hidden>Ảnh mới</div>
   <div id="loading" class="chip" hidden>Đang tải ảnh gốc…</div>
 </main>
@@ -339,6 +341,7 @@ function renderChrome() {
 
 function renderInfo(p) {
   const e = p.exif;
+  $("filename").textContent = p.name;
   const exposure = $("exposure");
   exposure.replaceChildren();
   for (const v of [e.shutter, e.aperture, e.iso ? `ISO ${e.iso}` : null, e.focal_length]) {
@@ -350,7 +353,7 @@ function renderInfo(p) {
   const time = new Date(p.received_at * 1000).toLocaleTimeString("vi-VN");
   const size = p.width && p.height ? `${p.width}×${p.height}` : null;
   const mb = `${(p.bytes / 1048576).toFixed(1)} MB`;
-  $("meta").textContent = [e.model, e.lens, p.name, size, mb, time].filter(Boolean).join(" · ");
+  $("meta").textContent = [e.model, e.lens, size, mb, time].filter(Boolean).join(" · ");
 }
 
 function goLive() {

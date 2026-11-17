@@ -54,6 +54,8 @@ Quy tắc lưu file: ảnh vào thẳng thư mục đã chọn (không chia thư
 
 Trình xem hiện mọi ảnh JPEG có trong thư mục đã chọn, mới nhất ở đầu dải ảnh, và ảnh mới nhất được mở lớn. Ảnh mới từ máy ảnh được thêm vào ngay. Muốn bắt đầu một buổi chụp trống, chọn hoặc tạo một thư mục mới trong hộp thoại khi khởi động.
 
+Đầu trình xem hiện thư mục đang dùng. Trên chính máy tính chạy chương trình (mở bằng `http://localhost:8080`) thấy đường dẫn đầy đủ và nút **Đổi thư mục**. Bấm nút thì hộp thoại chọn thư mục hiện trên máy tính đó. Chọn xong, mọi trình xem đang mở chuyển sang ảnh của thư mục mới mà không cần tải lại trang, ảnh tiếp theo từ máy ảnh vào thư mục mới (kể cả khi máy ảnh vẫn giữ kết nối FTP cũ), và thư mục này được nhớ cho lần khởi động sau. Điện thoại hoặc máy khác trong mạng chỉ thấy tên thư mục, không thấy đường dẫn và không có nút đổi. Chế độ `--no-ftp` không cho đổi thư mục, vì FTP server bên ngoài vẫn ghi vào thư mục cũ.
+
 ## Thiết lập máy ảnh Z5II
 
 Menu thực tế có thể khác nhẹ tùy phiên bản firmware, hãy đối chiếu với sách hướng dẫn của Nikon.

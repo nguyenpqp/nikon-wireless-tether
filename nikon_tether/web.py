@@ -8,11 +8,13 @@ import re
 import shutil
 import socket
 import threading
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from .library import PhotoLibrary
+from . import folder_dialog
+from .library import FolderChanged, PhotoLibrary, folder_name
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +22,7 @@ INDEX = Path(__file__).parent / "static" / "index.html"
 HEARTBEAT_SECONDS = 15
 # Photo names are unique (uploads never overwrite) and the page adds ?v=<received_at>, so caching is safe.
 IMMUTABLE = "public, max-age=31536000, immutable"
+_LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
 _HOST_HEADER = re.compile(r"(?:\[(?P<v6>[0-9a-fA-F:.]+)\]|(?P<name>[^:\[\]@/\s]+))(?::\d*)?")
 
 
@@ -36,6 +39,25 @@ def host_allowed(header: str | None) -> bool:
     except ValueError:
         return False
     return True
+
+
+def is_loopback(address: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(address.partition("%")[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    return ip.is_loopback
+
+
+def same_machine_origin(origin: str | None, port: int) -> bool:
+    """A web page in the PC's own browser also connects from loopback, so its Origin must be this viewer's."""
+    try:
+        parts = urlsplit(origin or "")
+        return parts.scheme == "http" and parts.hostname in _LOOPBACK_NAMES and (parts.port or 80) == port
+    except ValueError:
+        return False
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -58,6 +80,8 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 self._send_file(INDEX, "text/html; charset=utf-8", "no-cache")
+            elif path == "/api/folder":
+                self._send_json(200, self._folder_info())
             elif path == "/api/photos":
                 body = json.dumps([p.to_dict() for p in self.server.library.list()]).encode()
                 self._send(200, body, "application/json", "no-store")
@@ -71,6 +95,61 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(404, b"not found", "text/plain")
         except ConnectionError:
             self.close_connection = True
+
+    def do_POST(self):
+        # The body is never read, so the connection cannot be reused for another request.
+        self.close_connection = True
+        path = urlsplit(self.path).path
+        if not host_allowed(self.headers.get("Host")):
+            self._send(403, b"forbidden host", "text/plain")
+        elif path != "/api/folder/choose":
+            self._send(404, b"not found", "text/plain")
+        elif not (
+            self._can_change_folder()
+            and same_machine_origin(self.headers.get("Origin"), self.server.port)
+            and self.headers.get_content_type() == "application/json"
+        ):
+            self._send(403, b"only the viewer on this computer can change the folder", "text/plain")
+        elif not self.server.dialog_lock.acquire(blocking=False):
+            self._send(409, b"a folder dialog is already open", "text/plain")
+        else:
+            try:
+                self._choose_folder()
+            finally:
+                self.server.dialog_lock.release()
+
+    def _choose_folder(self):
+        library = self.server.library
+        chosen = folder_dialog.choose_folder(library.directory)
+        if chosen is None:
+            self._send_json(200, {"changed": False})
+            return
+        chosen = chosen.expanduser().resolve()
+        try:
+            library.switch(chosen)
+        except OSError as err:
+            log.warning("cannot switch to %s: %s", chosen, err)
+            self._send(500, f"cannot use {chosen}: {err}".encode(), "text/plain; charset=utf-8")
+            return
+        self.server.on_folder_changed(chosen)
+        self._send_json(200, {"changed": True, **self._folder_info()})
+
+    def _is_local(self) -> bool:
+        return is_loopback(self.client_address[0])
+
+    def _can_change_folder(self) -> bool:
+        return self.server.on_folder_changed is not None and self._is_local()
+
+    def _folder_info(self) -> dict:
+        directory = self.server.library.directory
+        return {
+            "name": folder_name(directory),
+            "path": str(directory) if self._is_local() else None,
+            "can_change": self._can_change_folder(),
+        }
+
+    def _send_json(self, status: int, data: dict):
+        self._send(status, json.dumps(data).encode(), "application/json")
 
     def _send(self, status: int, body: bytes, content_type: str, cache: str = "no-store"):
         self.send_response(status)
@@ -116,13 +195,16 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"retry: 2000\n\n")
             while True:
                 try:
-                    photo = q.get(timeout=HEARTBEAT_SECONDS)
+                    item = q.get(timeout=HEARTBEAT_SECONDS)
                 except queue.Empty:
                     # A write to a vanished client eventually fails, which frees this thread.
                     self.wfile.write(b": heartbeat\n\n")
                     continue
-                data = json.dumps(photo.to_dict())
-                self.wfile.write(f"event: photo-added\ndata: {data}\n\n".encode())
+                if isinstance(item, FolderChanged):
+                    event, data = "folder-changed", {"name": item.name}
+                else:
+                    event, data = "photo-added", item.to_dict()
+                self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
         except OSError:
             pass
         finally:
@@ -133,9 +215,18 @@ class ViewerServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, library: PhotoLibrary, host: str = "0.0.0.0", port: int = 8080):
+    def __init__(
+        self,
+        library: PhotoLibrary,
+        host: str = "0.0.0.0",
+        port: int = 8080,
+        on_folder_changed: Callable[[Path], None] | None = None,
+    ):
+        """on_folder_changed=None turns off changing the folder from the viewer."""
         super().__init__((host, port), _Handler)
         self.library = library
+        self.on_folder_changed = on_folder_changed
+        self.dialog_lock = threading.Lock()
         self._thread = threading.Thread(target=self.serve_forever, name="http", daemon=True)
 
     @property

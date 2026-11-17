@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nikon_tether.ftp import FtpService  # noqa: E402
 from nikon_tether.library import FolderWatcher, PhotoLibrary  # noqa: E402
-from nikon_tether.web import ViewerServer  # noqa: E402
+from nikon_tether.web import ViewerServer, is_loopback  # noqa: E402
 import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
 
@@ -99,11 +99,14 @@ class AppCase(unittest.TestCase):
         self.library = PhotoLibrary(self.photos_dir)
         self.library.scan()
         self.ftp = FtpService(self.library, USER, PASSWORD, host="127.0.0.1", port=0)
-        self.web = ViewerServer(self.library, "127.0.0.1", 0)
+        self.web = self.make_viewer()
         self.ftp.start()
         self.web.start()
         self.addCleanup(self.web.stop)
         self.addCleanup(self.ftp.stop)
+
+    def make_viewer(self) -> ViewerServer:
+        return ViewerServer(self.library, "127.0.0.1", 0)
 
     def connect_ftp(self) -> ftplib.FTP:
         ftp = ftplib.FTP()
@@ -611,6 +614,243 @@ class OpenFlagTests(unittest.TestCase):
 
     def test_browser_stays_closed_without_the_flag(self):
         self.run_main().assert_not_called()
+
+
+class LoopbackTests(unittest.TestCase):
+    def test_only_this_machines_addresses_count_as_local(self):
+        """The full path and the change button are for the person at the PC, never for a phone on the LAN."""
+        for address in ("127.0.0.1", "127.5.0.1", "::1", "::ffff:127.0.0.1"):
+            with self.subTest(address):
+                self.assertTrue(is_loopback(address))
+        for address in ("192.168.1.20", "10.0.0.5", "::ffff:192.168.1.20", "fe80::1%12", "0.0.0.0", "", "localhost"):
+            with self.subTest(address):
+                self.assertFalse(is_loopback(address))
+
+
+class FolderSwitchTests(AppCase):
+    def setUp(self):
+        self.remembered: list[Path] = []
+        super().setUp()
+        self.other = self.root / "shoot2"
+        self.other.mkdir()
+        now = time.time()
+        for i, name in enumerate(["DSC_0100.JPG", "DSC_0101.JPG"]):
+            (self.other / name).write_bytes(make_jpeg(seed=20 + i))
+            os.utime(self.other / name, (now - 60 + i, now - 60 + i))
+        self.chooser = mock.Mock(return_value=None)
+        patcher = mock.patch("nikon_tether.folder_dialog.choose_folder", self.chooser)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def make_viewer(self) -> ViewerServer:
+        return ViewerServer(self.library, "127.0.0.1", 0, on_folder_changed=self.remembered.append)
+
+    def origin(self) -> str:
+        return f"http://localhost:{self.web.port}"
+
+    def choose(self, origin: str | None = "", content_type: str | None = "application/json") -> tuple[int, dict | bytes]:
+        headers = {}
+        if origin is not None:
+            headers["Origin"] = origin or self.origin()
+        if content_type is not None:
+            headers["Content-Type"] = content_type
+        conn = http.client.HTTPConnection("127.0.0.1", self.web.port, timeout=10)
+        try:
+            conn.request("POST", "/api/folder/choose", body=b"{}", headers=headers)
+            r = conn.getresponse()
+            body = r.read()
+            return r.status, json.loads(body) if r.getheader("Content-Type") == "application/json" else body
+        finally:
+            conn.close()
+
+    def folder(self) -> dict:
+        status, _, body = self.http_get("/api/folder")
+        self.assertEqual(status, 200)
+        return json.loads(body)
+
+    def names(self) -> list[str]:
+        return [p["name"] for p in json.loads(self.http_get("/api/photos")[2])]
+
+    def test_viewer_on_this_computer_sees_the_full_path_and_may_change_it(self):
+        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True})
+
+    def test_lan_viewer_sees_only_the_folder_name_and_cannot_change_it(self):
+        """Anyone on the shoot's Wi-Fi can open the viewer; they must not learn the PC's paths or move the shoot."""
+        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False})
+            self.assertEqual(self.choose()[0], 403)
+        self.chooser.assert_not_called()
+
+    def test_choose_refuses_requests_not_sent_by_this_viewer(self):
+        """Any web page open in the PC's browser also connects from loopback, so Origin and a JSON body are what tell the viewer apart."""
+        port = self.web.port
+        for origin, content_type in [
+            (None, "application/json"),
+            ("null", "application/json"),
+            ("http://evil.example.com", "application/json"),
+            (f"http://evil.example.com:{port}", "application/json"),
+            (f"http://192.168.1.20:{port}", "application/json"),
+            (f"http://localhost:{port + 1}", "application/json"),
+            (f"https://localhost:{port}", "application/json"),
+            (f"http://localhost:{port}", "text/plain"),
+            (f"http://localhost:{port}", "application/x-www-form-urlencoded"),
+            (f"http://localhost:{port}", None),
+        ]:
+            with self.subTest(origin=origin, content_type=content_type):
+                self.assertEqual(self.choose(origin, content_type)[0], 403)
+        self.chooser.assert_not_called()
+        for origin in (f"http://localhost:{port}", f"http://127.0.0.1:{port}", f"http://[::1]:{port}"):
+            with self.subTest(origin=origin):
+                self.assertEqual(self.choose(origin), (200, {"changed": False}))
+
+    def test_cancel_keeps_the_current_folder(self):
+        self.upload(self.connect_ftp(), "DSC_0001.JPG", make_jpeg(seed=1))
+        self.assertTrue(wait_until(lambda: self.library.has("DSC_0001.JPG")))
+
+        self.assertEqual(self.choose(), (200, {"changed": False}))
+        self.chooser.assert_called_once_with(self.photos_dir)
+        self.assertEqual(self.library.directory, self.photos_dir)
+        self.assertEqual(self.names(), ["DSC_0001.JPG"])
+        self.assertEqual(self.remembered, [])
+
+    def test_picking_a_folder_switches_viewers_camera_and_next_launch(self):
+        """After the switch the open pages, the camera's next upload and the next launch must all use the new folder."""
+        sse = SSEClient(self.web.port)
+        self.addCleanup(sse.close)
+        self.chooser.return_value = self.other
+
+        status, body = self.choose()
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True})
+        self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2"}))
+        self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])
+        self.assertEqual(self.http_get("/photos/DSC_0100.JPG")[2], (self.other / "DSC_0100.JPG").read_bytes())
+        self.assertEqual(self.http_get("/thumbs/DSC_0101.JPG")[0], 200)
+        self.assertEqual(self.remembered, [self.other.resolve()])
+
+        camera = self.connect_ftp()
+        self.assertEqual(sorted(camera.nlst()), [".thumbs", "DSC_0100.JPG", "DSC_0101.JPG"], "a new login must start in the new folder")
+        payload = make_jpeg(seed=30)
+        self.upload(camera, "DSC_0102.JPG", payload)
+        self.assertEqual(sse.events.get(timeout=5)[1]["name"], "DSC_0102.JPG")
+        self.assertEqual((self.other / "DSC_0102.JPG").read_bytes(), payload)
+        self.assertFalse((self.photos_dir / "DSC_0102.JPG").exists())
+        self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG", "DSC_0102.JPG"])
+
+    def test_camera_still_logged_in_from_before_the_switch_uploads_into_the_new_folder(self):
+        """The camera keeps its FTP session for the whole shoot, so its next photo must not land in the folder just left."""
+        ftp = self.connect_ftp()
+        self.chooser.return_value = self.other
+        self.assertEqual(self.choose()[0], 200)
+
+        fresh, clash = make_jpeg(seed=31), make_jpeg(seed=32)
+        self.upload(ftp, "DSC_0200.JPG", fresh)
+        self.upload(ftp, "DSC_0100.JPG", clash)
+
+        self.assertTrue(wait_until(lambda: len(self.library.list()) == 4))
+        self.assertEqual((self.other / "DSC_0200.JPG").read_bytes(), fresh)
+        self.assertEqual((self.other / "DSC_0100-1.JPG").read_bytes(), clash)
+        self.assertNotEqual((self.other / "DSC_0100.JPG").read_bytes(), clash, "the earlier shot must survive")
+        self.assertEqual([p.name for p in self.photos_dir.iterdir() if p.is_file()], [])
+        self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG", "DSC_0200.JPG", "DSC_0100-1.JPG"])
+
+    def test_truncated_upload_from_an_old_session_leaves_nothing_behind(self):
+        ftp = self.connect_ftp()
+        self.chooser.return_value = self.other
+        self.assertEqual(self.choose()[0], 200)
+        payload = make_jpeg(seed=33, size=(2400, 1600))
+
+        data_sock = ftp.transfercmd("STOR DSC_CUT.JPG")
+        data_sock.sendall(payload[: len(payload) // 2])
+        data_sock.close()
+        ftp.voidresp()
+
+        self.assertTrue(wait_until(lambda: not (self.photos_dir / "DSC_CUT.JPG").exists()))
+        self.assertFalse((self.other / "DSC_CUT.JPG").exists())
+        self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])
+
+    def test_second_choose_while_the_dialog_is_open_is_refused(self):
+        """Two stacked dialogs on the PC would race to decide the folder."""
+        opened, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        def slow_dialog(initial):
+            opened.set()
+            release.wait(10)
+            return None
+
+        self.chooser.side_effect = slow_dialog
+        first: list = []
+        worker = threading.Thread(target=lambda: first.append(self.choose()))
+        worker.start()
+        self.assertTrue(opened.wait(5))
+
+        self.assertEqual(self.choose()[0], 409)
+        release.set()
+        worker.join(5)
+        self.assertEqual(first, [(200, {"changed": False})])
+        self.assertEqual(self.chooser.call_count, 1)
+
+
+class FolderSwitchLaunchTests(unittest.TestCase):
+    """main() decides whether the viewer may switch folders and where the choice is remembered."""
+
+    class _Interrupt:
+        def wait(self, timeout=None):
+            raise KeyboardInterrupt
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.config = self.root / "config.json"
+        self.config.write_text(json.dumps({"password": "12345678"}))
+        self.other = self.root / "shoot2"
+
+    @staticmethod
+    def free_port() -> int:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
+
+    def run_main(self, *flags: str, while_running) -> None:
+        self.http_port = self.free_port()
+        with mock.patch("tether.webbrowser.open", side_effect=lambda url: while_running()), \
+                mock.patch("tether.print_instructions"), \
+                mock.patch("tether.CONFIG_PATH", self.config), \
+                mock.patch("nikon_tether.folder_dialog.choose_folder", return_value=self.other), \
+                mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)):
+            code = tether.main(["--open", "--dir", str(self.root / "photos"), "--http-port", str(self.http_port), *flags])
+        self.assertEqual(code, 0)
+
+    def request(self, method: str, path: str) -> tuple[int, bytes]:
+        conn = http.client.HTTPConnection("127.0.0.1", self.http_port, timeout=10)
+        try:
+            headers = {"Origin": f"http://localhost:{self.http_port}", "Content-Type": "application/json"}
+            conn.request(method, path, body=b"{}" if method == "POST" else None, headers=headers)
+            r = conn.getresponse()
+            return r.status, r.read()
+        finally:
+            conn.close()
+
+    def test_switched_folder_is_remembered_for_the_next_launch(self):
+        results = []
+        self.run_main("--ftp-port", str(self.free_port()), while_running=lambda: results.append(self.request("POST", "/api/folder/choose")))
+
+        self.assertEqual(results[0][0], 200)
+        self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678", "last_dir": str(self.other)})
+
+    def test_no_ftp_mode_cannot_switch_because_the_external_server_keeps_its_folder(self):
+        """IIS keeps writing to the folder it was set up with, so a switch would split the shoot in two."""
+        results = []
+        self.run_main("--no-ftp", while_running=lambda: results.extend(
+            [self.request("GET", "/api/folder"), self.request("POST", "/api/folder/choose")]
+        ))
+
+        self.assertEqual(json.loads(results[0][1])["can_change"], False)
+        self.assertEqual(results[1][0], 403)
+        self.assertEqual(json.loads(self.config.read_text())["last_dir"], str(self.root / "photos"))
 
 
 if __name__ == "__main__":

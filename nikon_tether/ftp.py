@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import itertools
 import logging
 import os
 import threading
@@ -11,7 +10,7 @@ from pyftpdlib.handlers import FTPHandler
 from pyftpdlib.ioloop import IOLoop
 from pyftpdlib.servers import FTPServer
 
-from .library import THUMBS_DIR, IncompleteJpeg, PhotoLibrary, is_jpeg_name
+from .library import THUMBS_DIR, IncompleteJpeg, PhotoLibrary, is_jpeg_name, unused_path
 
 log = logging.getLogger(__name__)
 
@@ -19,13 +18,15 @@ log = logging.getLogger(__name__)
 _PERMISSIONS = "elw"
 
 
-def unused_path(path: Path) -> Path:
-    if not path.exists():
-        return path
-    for n in itertools.count(1):
-        candidate = path.with_name(f"{path.stem}-{n}{path.suffix}")
-        if not candidate.exists():
-            return candidate
+class _LibraryAuthorizer(DummyAuthorizer):
+    """Each login starts in the library's current folder, so a folder switch reaches the camera's next connection."""
+
+    def __init__(self, library: PhotoLibrary):
+        super().__init__()
+        self.library = library
+
+    def get_home_dir(self, username):
+        return os.path.realpath(self.library.directory)
 
 
 class _TetherHandler(FTPHandler):
@@ -102,7 +103,7 @@ class FtpService:
         port: int = 2121,
         passive_ports: range | None = None,
     ):
-        authorizer = DummyAuthorizer()
+        authorizer = _LibraryAuthorizer(library)
         authorizer.add_user(user, password, str(library.directory), perm=_PERMISSIONS)
         handler = type("Handler", (_TetherHandler,), {})
         handler.library = library

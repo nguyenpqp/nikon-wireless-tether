@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import logging
 import os
@@ -205,7 +206,9 @@ def main(argv: list[str] | None = None) -> int:
             ftp = FtpService(library, args.user, args.password, port=args.ftp_port, passive_ports=args.passive_ports)
             ftp.start()
             services.append(ftp)
-        viewer = ViewerServer(library, port=args.http_port)
+        # An external FTP server keeps writing to the folder it was set up with, so switching would split the shoot.
+        remember = None if args.no_ftp else functools.partial(save_last_dir, CONFIG_PATH)
+        viewer = ViewerServer(library, port=args.http_port, on_folder_changed=remember)
         viewer.start()
         services.append(viewer)
     except OSError as err:

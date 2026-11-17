@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import dataclasses
+import itertools
 import logging
 import os
 import queue
+import shutil
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -52,6 +55,29 @@ class Photo:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+@dataclass(frozen=True)
+class FolderChanged:
+    name: str
+
+
+def folder_name(directory: Path) -> str:
+    return directory.name or str(directory)
+
+
+def same_dir(a: Path, b: Path) -> bool:
+    # realpath folds case, trailing dots and 8.3 short names on Windows, so "PROGRA~1" matches "Program Files".
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def unused_path(path: Path) -> Path:
+    if not path.exists():
+        return path
+    for n in itertools.count(1):
+        candidate = path.with_name(f"{path.stem}-{n}{path.suffix}")
+        if not candidate.exists():
+            return candidate
 
 
 def is_jpeg_name(name: str) -> bool:
@@ -149,21 +175,32 @@ class PhotoLibrary:
         self._thumb_lock = threading.Lock()
 
     def scan(self) -> None:
-        found: list[Photo] = []
-        for path in list_jpegs(self.directory):
-            try:
-                found.append(describe(path, path.stat().st_mtime))
-            except ValueError as err:
-                log.warning("skipping %s: %s", path.name, err)
-        found.sort(key=lambda p: (p.received_at, p.name))
+        found = _scan(self.directory)
         with self._lock:
             self._photos = found
             self._by_name = {p.name: p for p in found}
+
+    def switch(self, directory: Path) -> None:
+        directory = Path(directory)
+        directory.mkdir(parents=True, exist_ok=True)
+        found = _scan(directory)
+        with self._lock:
+            self.directory = directory
+            self._photos = found
+            self._by_name = {p.name: p for p in found}
+            for q in self._subscribers:
+                q.put(FolderChanged(folder_name(directory)))
+        log.info("switched folder to %s", directory)
 
     def add(self, path: Path) -> Photo:
         path = Path(path)
         photo = describe(path, time.time())
         with self._lock:
+            if not same_dir(path.parent, self.directory):
+                # An FTP session that logged in before a folder switch still writes under the old folder.
+                target = unused_path(self.directory / path.name)
+                shutil.move(path, target)
+                photo = dataclasses.replace(photo, name=target.name)
             existing = self._by_name.get(photo.name)
             if existing is not None:
                 return existing
@@ -193,13 +230,14 @@ class PhotoLibrary:
             return name in self._by_name
 
     def path(self, name: str) -> Path:
-        if not self.has(name):
-            raise KeyError(name)
-        return self.directory / name
+        with self._lock:
+            if name not in self._by_name:
+                raise KeyError(name)
+            return self.directory / name
 
     def thumbnail(self, name: str) -> Path:
         source = self.path(name)
-        thumb = self.directory / THUMBS_DIR / name
+        thumb = source.parent / THUMBS_DIR / name
         with self._thumb_lock:
             if thumb.exists() and thumb.stat().st_mtime >= source.stat().st_mtime:
                 return thumb
@@ -213,6 +251,17 @@ class PhotoLibrary:
                 image.convert("RGB").save(partial, format="JPEG", quality=82)
             os.replace(partial, thumb)
         return thumb
+
+
+def _scan(directory: Path) -> list[Photo]:
+    found: list[Photo] = []
+    for path in list_jpegs(directory):
+        try:
+            found.append(describe(path, path.stat().st_mtime))
+        except ValueError as err:
+            log.warning("skipping %s: %s", path.name, err)
+    found.sort(key=lambda p: (p.received_at, p.name))
+    return found
 
 
 class FolderWatcher:

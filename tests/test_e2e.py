@@ -627,6 +627,96 @@ class LoopbackTests(unittest.TestCase):
                 self.assertFalse(is_loopback(address))
 
 
+def post_from_viewer(port: int, path: str, origin: str | None = "", content_type: str | None = "application/json",
+                     body: bytes = b"{}") -> tuple[int, dict | bytes]:
+    """origin="" sends this viewer's own Origin; None leaves the header out."""
+    headers = {}
+    if origin is not None:
+        headers["Origin"] = origin or f"http://localhost:{port}"
+    if content_type is not None:
+        headers["Content-Type"] = content_type
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        conn.request("POST", path, body=body, headers=headers)
+        r = conn.getresponse()
+        data = r.read()
+        return r.status, json.loads(data) if r.getheader("Content-Type") == "application/json" else data
+    finally:
+        conn.close()
+
+
+NOT_FROM_THIS_VIEWER = [
+    (None, "application/json"),
+    ("null", "application/json"),
+    ("http://evil.example.com", "application/json"),
+    ("http://evil.example.com:{port}", "application/json"),
+    ("http://192.168.1.20:{port}", "application/json"),
+    ("http://localhost:{next_port}", "application/json"),
+    ("https://localhost:{port}", "application/json"),
+    ("http://localhost:{port}", "text/plain"),
+    ("http://localhost:{port}", "application/x-www-form-urlencoded"),
+    ("http://localhost:{port}", None),
+]
+
+
+def not_from_this_viewer(port: int):
+    for origin, content_type in NOT_FROM_THIS_VIEWER:
+        yield (origin and origin.format(port=port, next_port=port + 1)), content_type
+
+
+class FolderOpenTests(AppCase):
+    """Like --no-ftp, this viewer has no on_folder_changed, and opening must still work because it changes nothing."""
+
+    def setUp(self):
+        super().setUp()
+        self.opener = mock.Mock(return_value=None)
+        patcher = mock.patch("nikon_tether.folder_dialog.open_folder", self.opener)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def open(self, origin: str | None = "", content_type: str | None = "application/json", **kw) -> tuple[int, dict | bytes]:
+        return post_from_viewer(self.web.port, "/api/folder/open", origin, content_type, **kw)
+
+    def test_viewer_on_this_computer_opens_the_current_folder(self):
+        for origin in (f"http://localhost:{self.web.port}", f"http://127.0.0.1:{self.web.port}", f"http://[::1]:{self.web.port}"):
+            with self.subTest(origin=origin):
+                self.assertEqual(self.open(origin)[0], 204)
+        self.assertEqual(self.opener.call_args_list, [mock.call(self.photos_dir)] * 3)
+
+    def test_opens_the_folder_in_use_after_a_switch(self):
+        other = self.root / "shoot2"
+        self.library.switch(other)
+        self.assertEqual(self.open()[0], 204)
+        self.opener.assert_called_once_with(other)
+
+    def test_page_cannot_choose_which_folder_opens(self):
+        """Opening an arbitrary path would let a page launch any file on the PC."""
+        elsewhere = str(self.root)
+        self.assertEqual(self.open(body=json.dumps({"path": elsewhere, "dir": elsewhere}).encode())[0], 204)
+        status, _ = post_from_viewer(self.web.port, f"/api/folder/open?path={elsewhere}")
+        self.assertEqual(status, 204)
+        self.assertEqual(self.opener.call_args_list, [mock.call(self.photos_dir)] * 2)
+
+    def test_lan_viewer_cannot_open_the_folder(self):
+        """A phone on the shoot's Wi-Fi must not be able to pop windows up on the PC."""
+        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+            self.assertEqual(self.open()[0], 403)
+        self.opener.assert_not_called()
+
+    def test_open_refuses_requests_not_sent_by_this_viewer(self):
+        """Any web page open in the PC's browser also connects from loopback."""
+        for origin, content_type in not_from_this_viewer(self.web.port):
+            with self.subTest(origin=origin, content_type=content_type):
+                self.assertEqual(self.open(origin, content_type)[0], 403)
+        self.opener.assert_not_called()
+
+    def test_failure_to_open_is_reported(self):
+        self.opener.side_effect = FileNotFoundError(2, "No such file or directory")
+        status, body = self.open()
+        self.assertEqual(status, 500)
+        self.assertIn(b"cannot open", body)
+
+
 class FolderSwitchTests(AppCase):
     def setUp(self):
         self.remembered: list[Path] = []
@@ -649,19 +739,7 @@ class FolderSwitchTests(AppCase):
         return f"http://localhost:{self.web.port}"
 
     def choose(self, origin: str | None = "", content_type: str | None = "application/json") -> tuple[int, dict | bytes]:
-        headers = {}
-        if origin is not None:
-            headers["Origin"] = origin or self.origin()
-        if content_type is not None:
-            headers["Content-Type"] = content_type
-        conn = http.client.HTTPConnection("127.0.0.1", self.web.port, timeout=10)
-        try:
-            conn.request("POST", "/api/folder/choose", body=b"{}", headers=headers)
-            r = conn.getresponse()
-            body = r.read()
-            return r.status, json.loads(body) if r.getheader("Content-Type") == "application/json" else body
-        finally:
-            conn.close()
+        return post_from_viewer(self.web.port, "/api/folder/choose", origin, content_type)
 
     def folder(self) -> dict:
         status, _, body = self.http_get("/api/folder")
@@ -684,18 +762,7 @@ class FolderSwitchTests(AppCase):
     def test_choose_refuses_requests_not_sent_by_this_viewer(self):
         """Any web page open in the PC's browser also connects from loopback, so Origin and a JSON body are what tell the viewer apart."""
         port = self.web.port
-        for origin, content_type in [
-            (None, "application/json"),
-            ("null", "application/json"),
-            ("http://evil.example.com", "application/json"),
-            (f"http://evil.example.com:{port}", "application/json"),
-            (f"http://192.168.1.20:{port}", "application/json"),
-            (f"http://localhost:{port + 1}", "application/json"),
-            (f"https://localhost:{port}", "application/json"),
-            (f"http://localhost:{port}", "text/plain"),
-            (f"http://localhost:{port}", "application/x-www-form-urlencoded"),
-            (f"http://localhost:{port}", None),
-        ]:
+        for origin, content_type in not_from_this_viewer(port):
             with self.subTest(origin=origin, content_type=content_type):
                 self.assertEqual(self.choose(origin, content_type)[0], 403)
         self.chooser.assert_not_called()
@@ -876,6 +943,13 @@ class FolderSwitchLaunchTests(unittest.TestCase):
         self.assertEqual(folder["local"], True, "the PC's own viewer still opens in single-photo mode")
         self.assertEqual(results[1][0], 403)
         self.assertEqual(json.loads(self.config.read_text())["last_dir"], str(self.root / "photos"))
+
+    def test_no_ftp_mode_still_opens_the_folder_on_this_computer(self):
+        results = []
+        with mock.patch("nikon_tether.folder_dialog.open_folder") as opener:
+            self.run_main("--no-ftp", while_running=lambda: results.append(self.request("POST", "/api/folder/open")))
+        self.assertEqual(results[0][0], 204)
+        opener.assert_called_once_with((self.root / "photos").resolve())
 
 
 if __name__ == "__main__":

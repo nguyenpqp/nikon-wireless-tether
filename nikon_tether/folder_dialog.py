@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -57,6 +58,17 @@ def _choose_tk(initial: Path) -> Path | None:
     finally:
         root.destroy()
     return Path(chosen) if chosen else None
+
+
+def open_folder(path: Path) -> None:
+    """Show the folder in the OS file manager. Raises OSError when it cannot."""
+    if sys.platform == "win32":
+        os.startfile(path)
+        return
+    command = ["open" if sys.platform == "darwin" else "xdg-open", str(path)]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise OSError(f"{command[0]} exited with {result.returncode}: {result.stderr.strip()}")
 
 
 def choose_folder(initial: Path) -> Path | None:

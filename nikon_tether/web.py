@@ -97,19 +97,25 @@ class _Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
     def do_POST(self):
-        # The body is never read, so the connection cannot be reused for another request.
+        # Closing a socket with unread request bytes makes Windows send a reset, which can
+        # destroy the response before the client reads it. The body itself is never used.
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        self.rfile.read(min(max(length, 0), 65536))
         self.close_connection = True
         path = urlsplit(self.path).path
         if not host_allowed(self.headers.get("Host")):
             self._send(403, b"forbidden host", "text/plain")
-        elif path != "/api/folder/choose":
+        elif path not in ("/api/folder/choose", "/api/folder/open"):
             self._send(404, b"not found", "text/plain")
-        elif not (
-            self._can_change_folder()
-            and same_machine_origin(self.headers.get("Origin"), self.server.port)
-            and self.headers.get_content_type() == "application/json"
-        ):
-            self._send(403, b"only the viewer on this computer can change the folder", "text/plain")
+        elif not self._sent_by_this_viewer():
+            self._send(403, b"only the viewer on this computer can do this", "text/plain")
+        elif path == "/api/folder/open":
+            self._open_folder()
+        elif not self._can_change_folder():
+            self._send(403, b"this server cannot change the folder", "text/plain")
         elif not self.server.dialog_lock.acquire(blocking=False):
             self._send(409, b"a folder dialog is already open", "text/plain")
         else:
@@ -133,6 +139,24 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self.server.on_folder_changed(chosen)
         self._send_json(200, {"changed": True, **self._folder_info()})
+
+    def _open_folder(self):
+        directory = self.server.library.directory
+        try:
+            folder_dialog.open_folder(directory)
+        except OSError as err:
+            log.warning("cannot open %s: %s", directory, err)
+            self._send(500, f"cannot open {directory}: {err}".encode(), "text/plain; charset=utf-8")
+            return
+        self._send(204, b"", "text/plain")
+
+    def _sent_by_this_viewer(self) -> bool:
+        """Any web page open in the PC's browser also connects from loopback, so Origin and a JSON body tell this viewer apart."""
+        return (
+            self._is_local()
+            and same_machine_origin(self.headers.get("Origin"), self.server.port)
+            and self.headers.get_content_type() == "application/json"
+        )
 
     def _is_local(self) -> bool:
         return is_loopback(self.client_address[0])

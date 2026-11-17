@@ -8,6 +8,7 @@ import secrets
 import socket
 import sys
 import threading
+import webbrowser
 from pathlib import Path
 
 from nikon_tether.library import FolderWatcher, PhotoLibrary
@@ -143,6 +144,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--password", help="mật khẩu FTP (mặc định: đọc hoặc tạo ngẫu nhiên trong ~/.nikon-tether.json)")
     p.add_argument("--passive-ports", type=parse_port_range, default=parse_port_range("60000-60100"))
     p.add_argument("--no-ftp", action="store_true", help="chỉ chạy trình xem và theo dõi thư mục")
+    p.add_argument("--open", action="store_true", help="tự mở trình xem trong trình duyệt khi đã sẵn sàng")
     return p
 
 
@@ -181,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
 
     print_instructions(args, local_ipv4_addresses())
     print(f"Đã có {len(library.list())} ảnh trong thư mục.")
+    if args.open:
+        webbrowser.open(f"http://localhost:{args.http_port}")
     stop = threading.Event()
     try:
         # A bare wait() cannot be interrupted by Ctrl+C on Windows.

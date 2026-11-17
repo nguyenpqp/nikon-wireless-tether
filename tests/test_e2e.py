@@ -17,6 +17,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image
 from PIL.TiffImagePlugin import IFDRational
@@ -26,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nikon_tether.ftp import FtpService  # noqa: E402
 from nikon_tether.library import FolderWatcher, PhotoLibrary  # noqa: E402
 from nikon_tether.web import ViewerServer  # noqa: E402
+import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
 
 logging.basicConfig(level=logging.ERROR)
@@ -489,6 +491,38 @@ class OldPhotoTests(AppCase):
         self.assertEqual(sse.events.get(timeout=5)[1]["name"], "DSC_0003.JPG")
         self.assertEqual(self.api("/api/photos"), ["DSC_0003.JPG"])
         self.assertEqual(self.api("/api/archive"), ["DSC_0002.JPG", "DSC_0001.JPG"])
+
+
+class OpenFlagTests(unittest.TestCase):
+    """Double-click launchers pass --open so the viewer appears without typing a URL."""
+
+    class _Interrupt:
+        def wait(self, timeout=None):
+            raise KeyboardInterrupt
+
+    def run_main(self, *flags: str, on_open=None) -> mock.Mock:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.http_port = s.getsockname()[1]
+        with tempfile.TemporaryDirectory() as tmp,                 mock.patch("tether.webbrowser.open", side_effect=on_open) as opened,                 mock.patch("tether.print_instructions"),                 mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)):
+            code = tether.main(["--no-ftp", "--dir", tmp, "--http-port", str(self.http_port), *flags])
+        self.assertEqual(code, 0)
+        return opened
+
+    def test_open_flag_opens_viewer_once_the_http_port_is_listening(self):
+        listening = []
+
+        def on_open(url):
+            with socket.create_connection(("127.0.0.1", self.http_port), timeout=2):
+                listening.append(url)
+
+        opened = self.run_main("--open", on_open=on_open)
+
+        opened.assert_called_once_with(f"http://localhost:{self.http_port}")
+        self.assertEqual(listening, [f"http://localhost:{self.http_port}"])
+
+    def test_browser_stays_closed_without_the_flag(self):
+        self.run_main().assert_not_called()
 
 
 if __name__ == "__main__":

@@ -6,6 +6,15 @@ Máy ảnh dùng FTP client có sẵn (Auto upload). `tether.py` chạy một FT
 
 Trạng thái kiểm thử: đã chạy thử trên Windows 11 với giả lập máy ảnh (ftplib, PASV). **Chưa thử với máy ảnh thật** và **chưa thử trên macOS**.
 
+## Cách nhanh nhất
+
+Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows). Cần Python 3.10 trở lên.
+
+- Lần đầu script tự tạo `.venv` và cài thư viện, cần internet và mất vài phút. Các lần sau chạy ngay.
+- Mac: nếu macOS cảnh báo không mở được file, bấm chuột phải vào `run.command` > Open > Open (chỉ cần một lần).
+- Trình duyệt tự mở trình xem. Cửa sổ Terminal/CMD phải để mở suốt buổi chụp. Đóng cửa sổ hoặc nhấn Ctrl+C để dừng.
+- Muốn thêm tùy chọn như `--dir`, chạy script từ Terminal: `./run.command --dir ~/Pictures/Shoot1` (Windows: `run.bat --dir D:\Shoot1`).
+
 ## Cài đặt
 
 Bản đã dùng để phát triển và chạy test: Python 3.15.0 (Windows), pyftpdlib 2.2.0, Pillow 13.0.0. Các bản Python khác chưa được thử (mã không dùng API riêng của Windows). Trên Python 3.12 trở lên, pyftpdlib cần thêm `pyasyncore` và `pyasynchat` (đã ghi trong `requirements.txt`).
@@ -31,7 +40,7 @@ python3 -m venv .venv
 ```
 python tether.py [--dir THƯ_MỤC] [--ftp-port 2121] [--http-port 8080]
                  [--user nikon] [--password MẬT_KHẨU]
-                 [--passive-ports 60000-60100] [--no-ftp]
+                 [--passive-ports 60000-60100] [--no-ftp] [--open]
 ```
 
 Mặc định ảnh lưu ở `~/Pictures/NikonTether`. Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-tether.json` (khóa `password`). Lần chạy đầu file chưa có thì chương trình tự tạo mật khẩu ngẫu nhiên 8 chữ số, lưu vào đó và in ra khi khởi động, nên profile trong máy ảnh vẫn dùng được sau mỗi lần khởi động lại. Có thể sửa file đó hoặc truyền `--password` để tự đặt.

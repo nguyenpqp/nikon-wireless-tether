@@ -59,25 +59,21 @@ button { font: inherit; color: inherit; }
 #scroller {
   position: absolute;
   inset: 0;
-  display: flex;
   overflow: hidden;
-  touch-action: manipulation;
-  scrollbar-width: none;
-}
-#scroller::-webkit-scrollbar { display: none; }
-#scroller.zoomed { overflow: auto; }
-#photo {
-  flex: none;
-  margin: auto;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+  touch-action: none;
   cursor: zoom-in;
+}
+#scroller.zoomed { cursor: grab; }
+#scroller.dragging { cursor: grabbing; }
+#photo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
   user-select: none;
   -webkit-user-drag: none;
 }
-#photo.zoom { max-width: none; max-height: none; cursor: zoom-out; }
-#scroller.dragging #photo { cursor: grabbing; }
 #empty {
   position: absolute;
   inset: 0;
@@ -97,10 +93,41 @@ button { font: inherit; color: inherit; }
   border-radius: 10px;
   pointer-events: none;
 }
-#info { left: 12px; bottom: 12px; padding: 10px 14px; max-width: calc(100% - 24px); }
-#filename { font-size: 22px; font-weight: 700; letter-spacing: 0.02em; overflow-wrap: anywhere; }
-#exposure { margin-top: 2px; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 4px 16px; }
-#meta { margin-top: 2px; color: var(--dim); font-size: 12px; }
+#info {
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 5px 5px 12px;
+  max-width: calc(100% - 24px);
+  white-space: nowrap;
+}
+#filename { font-size: 15px; font-weight: 700; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; }
+#time { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+#info-toggle {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+  font-style: italic;
+  font-family: Georgia, serif;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#info-toggle[aria-expanded="true"] { background: var(--text); color: var(--bg); }
+#details { left: 12px; bottom: 60px; padding: 10px 14px; max-width: calc(100% - 24px); }
+#d-name { font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+#exposure { margin-top: 2px; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 2px 14px; }
+#meta { margin-top: 4px; color: var(--dim); font-size: 12px; }
+#meta div { overflow-wrap: anywhere; }
+#zoom { left: 12px; top: 12px; padding: 4px 10px; font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.3s; }
+#zoom.show { opacity: 1; transition: none; }
 #badge {
   top: 12px;
   left: 50%;
@@ -122,10 +149,10 @@ button { font: inherit; color: inherit; }
   border-top: 1px solid var(--line);
   scrollbar-width: thin;
 }
-.thumb {
-  flex: none;
-  width: 108px;
-  height: 72px;
+.thumb, .cell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   padding: 0;
   border: 2px solid transparent;
   border-radius: 6px;
@@ -133,8 +160,19 @@ button { font: inherit; color: inherit; }
   overflow: hidden;
   cursor: pointer;
 }
-.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.thumb { flex: none; width: 108px; }
+.thumb img, .cell img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+.name {
+  padding: 2px 5px 3px;
+  color: var(--dim);
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .thumb.sel { border-color: var(--accent); }
+.thumb.sel .name, .cell.picked .name { color: var(--text); }
 #archive {
   position: fixed;
   inset: 0;
@@ -163,22 +201,10 @@ button { font: inherit; color: inherit; }
   overflow-y: auto;
   align-content: start;
 }
-.cell {
-  aspect-ratio: 3 / 2;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: 6px;
-  background: #1a1a1e;
-  overflow: hidden;
-  cursor: pointer;
-}
-.cell img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .cell.picked { border-color: var(--accent); }
 [hidden] { display: none !important; }
 @media (max-width: 600px) {
-  #filename { font-size: 18px; }
-  #exposure { font-size: 16px; }
-  .thumb { width: 90px; height: 60px; }
+  .thumb { width: 90px; }
   #archive-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
   header { gap: 8px; padding: 0 10px; }
   #live, #open-archive { padding: 3px 10px; }
@@ -196,7 +222,9 @@ button { font: inherit; color: inherit; }
 <main id="stage">
   <div id="scroller"><img id="photo" alt="" draggable="false" hidden></div>
   <div id="empty">Đang chờ ảnh từ máy ảnh…</div>
-  <div id="info" class="chip" hidden><div id="filename"></div><div id="exposure"></div><div id="meta"></div></div>
+  <div id="details" class="chip" hidden><div id="d-name"></div><div id="exposure"></div><div id="meta"></div></div>
+  <div id="info" class="chip" hidden><span id="filename"></span><span id="time"></span><button id="info-toggle" aria-label="Thông tin ảnh" aria-expanded="false" aria-controls="details">i</button></div>
+  <div id="zoom" class="chip"></div>
   <div id="badge" class="chip" hidden>Ảnh mới</div>
   <div id="loading" class="chip" hidden>Đang tải ảnh gốc…</div>
 </main>
@@ -220,10 +248,14 @@ const state = {
   picked: new Set(),
   archive: [],
   current: null,
-  zoomed: false,
-  fullReady: false,
   unseenNew: false,
 };
+
+// scale is CSS px per image px, x/y is the image's top-left corner inside the scroller, w/h the image's size.
+const view = { scale: 1, fit: 1, x: 0, y: 0, w: 0, h: 0 };
+// 100% means one image pixel per device pixel, as the camera's own 1:1 view does.
+const oneToOne = () => 1 / (window.devicePixelRatio || 1);
+const isZoomed = () => view.scale > view.fit;
 
 const fullUrl = (p) => `/photos/${encodeURIComponent(p.name)}?v=${p.received_at}`;
 const thumbUrl = (p) => `/thumbs/${encodeURIComponent(p.name)}?v=${p.received_at}`;
@@ -236,7 +268,7 @@ function ingest(list) {
   if (fresh.length === 0) return;
   const newest = newestLive();
   const following = state.picked.has(state.current) || (newest && state.current === newest.name);
-  const wasLive = state.current === null || (following && !state.zoomed);
+  const wasLive = state.current === null || (following && !isZoomed());
   for (const p of fresh) insertPhoto(p);
   // Only the last one is shown, so a long backlog does not start a full-size download per photo.
   if (wasLive) select(fresh[fresh.length - 1].name);
@@ -262,10 +294,17 @@ function addThumb(p, before) {
   t.decoding = "async";
   t.alt = p.name;
   t.src = thumbUrl(p);
-  b.append(t);
+  b.append(t, nameLabel(p));
   b.onclick = () => select(p.name);
   state.thumbs.set(p.name, b);
   $("strip").insertBefore(b, before);
+}
+
+function nameLabel(p) {
+  const s = document.createElement("span");
+  s.className = "name";
+  s.textContent = p.name.replace(/\.[^.]*$/, "");
+  return s;
 }
 
 function select(name) {
@@ -274,26 +313,23 @@ function select(name) {
   const changed = state.current !== name;
   state.current = name;
   if (name === newestLive()?.name) state.unseenNew = false;
-  if (changed) {
-    setZoom(false);
-    showImage(p);
-  }
+  if (changed) showImage(p);
   for (const [n, b] of state.thumbs) b.classList.toggle("sel", n === name);
   state.thumbs.get(name).scrollIntoView({ block: "nearest", inline: "nearest" });
   renderChrome();
 }
 
 function showImage(p) {
-  state.fullReady = false;
   img.hidden = false;
   img.alt = p.name;
   img.src = thumbUrl(p);
+  // Sizing from the photo's own dimensions keeps the thumbnail placeholder and the full image on the same layout.
+  setSize(p.width || view.w, p.height || view.h);
   $("loading").hidden = false;
   const full = new Image();
   full.onload = () => {
     if (state.current !== p.name) return;
     img.src = full.src;
-    state.fullReady = true;
     $("loading").hidden = true;
   };
   full.onerror = () => {
@@ -303,27 +339,67 @@ function showImage(p) {
   full.src = fullUrl(p);
 }
 
-function setZoom(on, clickEvent) {
-  if (on === state.zoomed) return;
+img.addEventListener("load", () => {
   const p = state.byName.get(state.current);
-  if (on) {
-    if (!p || !state.fullReady) return;
-    const r = img.getBoundingClientRect();
-    const fx = clickEvent ? (clickEvent.clientX - r.left) / r.width : 0.5;
-    const fy = clickEvent ? (clickEvent.clientY - r.top) / r.height : 0.5;
-    // 1:1 means one image pixel per device pixel, so divide by the display scale.
-    const scale = window.devicePixelRatio || 1;
-    img.style.width = `${(p.width || img.naturalWidth) / scale}px`;
-    img.classList.add("zoom");
-    scroller.classList.add("zoomed");
-    scroller.scrollLeft = fx * img.offsetWidth - scroller.clientWidth / 2;
-    scroller.scrollTop = fy * img.offsetHeight - scroller.clientHeight / 2;
-  } else {
-    img.style.width = "";
-    img.classList.remove("zoom");
-    scroller.classList.remove("zoomed");
-  }
-  state.zoomed = on;
+  if (p && !p.width) setSize(img.naturalWidth, img.naturalHeight);
+});
+
+function setSize(w, h) {
+  view.w = w;
+  view.h = h;
+  img.style.width = `${w}px`;
+  img.style.height = `${h}px`;
+  refit(true);
+}
+
+function refit(reset) {
+  if (!view.w || !view.h) return;
+  const wasZoomed = isZoomed();
+  view.fit = Math.min(scroller.clientWidth / view.w, scroller.clientHeight / view.h, oneToOne());
+  if (reset || !wasZoomed) view.scale = view.fit;
+  apply();
+}
+
+function apply() {
+  view.scale = clampScale(view.scale);
+  view.x = clampAxis(view.x, view.w * view.scale, scroller.clientWidth);
+  view.y = clampAxis(view.y, view.h * view.scale, scroller.clientHeight);
+  img.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+  scroller.classList.toggle("zoomed", isZoomed());
+}
+
+const clampScale = (s) => Math.min(Math.max(s, view.fit), Math.max(view.fit, 4 * oneToOne()));
+
+function clampAxis(pos, size, room) {
+  if (size <= room) return (room - size) / 2;
+  return Math.min(0, Math.max(room - size, pos));
+}
+
+// Zooms to scale s so that the image point under (fromX, fromY) lands at (x, y), in scroller coordinates.
+function zoomTo(s, x, y, fromX = x, fromY = y) {
+  if (!state.current || !view.w) return;
+  const target = clampScale(s);
+  view.x = x - ((fromX - view.x) / view.scale) * target;
+  view.y = y - ((fromY - view.y) / view.scale) * target;
+  view.scale = target;
+  apply();
+  showZoomChip();
+}
+
+const zoomAtCenter = (s) => zoomTo(s, scroller.clientWidth / 2, scroller.clientHeight / 2);
+
+let zoomChipTimer = 0;
+function showZoomChip() {
+  const chip = $("zoom");
+  chip.textContent = isZoomed() ? `${Math.round((view.scale / oneToOne()) * 100)}%` : "Vừa màn hình";
+  chip.classList.add("show");
+  clearTimeout(zoomChipTimer);
+  zoomChipTimer = setTimeout(() => chip.classList.remove("show"), 1500);
+}
+
+function toggleZoom(x, y) {
+  if (isZoomed()) zoomTo(view.fit, x, y);
+  else zoomTo(oneToOne(), x, y);
 }
 
 function renderChrome() {
@@ -336,12 +412,18 @@ function renderChrome() {
   $("live").hidden = n === 0 || isLive;
   $("badge").hidden = !state.unseenNew || isLive;
   $("info").hidden = n === 0;
+  if (n === 0) $("details").hidden = true;
+  else if ($("info-toggle").getAttribute("aria-expanded") === "true") $("details").hidden = false;
   if (idx >= 0) renderInfo(state.photos[idx]);
 }
 
 function renderInfo(p) {
   const e = p.exif;
+  const time = new Date(p.received_at * 1000).toLocaleTimeString("vi-VN");
   $("filename").textContent = p.name;
+  $("filename").title = p.name;
+  $("time").textContent = time;
+  $("d-name").textContent = p.name;
   const exposure = $("exposure");
   exposure.replaceChildren();
   for (const v of [e.shutter, e.aperture, e.iso ? `ISO ${e.iso}` : null, e.focal_length]) {
@@ -350,11 +432,25 @@ function renderInfo(p) {
     s.textContent = v;
     exposure.append(s);
   }
-  const time = new Date(p.received_at * 1000).toLocaleTimeString("vi-VN");
   const size = p.width && p.height ? `${p.width}×${p.height}` : null;
   const mb = `${(p.bytes / 1048576).toFixed(1)} MB`;
-  $("meta").textContent = [e.model, e.lens, size, mb, time].filter(Boolean).join(" · ");
+  const lines = [[e.model, e.lens], [size, mb, time]].map((parts) => {
+    const d = document.createElement("div");
+    d.textContent = parts.filter(Boolean).join(" · ");
+    return d;
+  });
+  $("meta").replaceChildren(...lines);
 }
+
+function setDetails(open) {
+  $("details").hidden = !open;
+  $("info-toggle").setAttribute("aria-expanded", String(open));
+  try {
+    localStorage.setItem("details", open ? "1" : "0");
+  } catch {}
+}
+
+$("info-toggle").onclick = () => setDetails($("details").hidden);
 
 function goLive() {
   const newest = newestLive();
@@ -383,7 +479,7 @@ function renderArchive() {
     t.decoding = "async";
     t.alt = p.name;
     t.src = thumbUrl(p);
-    b.append(t);
+    b.append(t, nameLabel(p));
     b.onclick = () => pick(p);
     return b;
   });
@@ -404,41 +500,70 @@ function closeArchive() {
 $("open-archive").onclick = openArchive;
 $("close-archive").onclick = closeArchive;
 
-let suppressClick = false;
-img.addEventListener("click", (e) => {
-  if (suppressClick) return;
-  setZoom(!state.zoomed, e);
-});
+const local = (e) => {
+  const r = scroller.getBoundingClientRect();
+  return [e.clientX - r.left, e.clientY - r.top];
+};
 
-let drag = null;
+scroller.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
+    const d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+    // Trackpad pinch arrives as ctrl+wheel with small deltas, so it gets a larger gain.
+    const gain = e.ctrlKey ? 0.01 : 0.0015;
+    zoomTo(view.scale * Math.exp(-d * gain), ...local(e));
+  },
+  { passive: false },
+);
+
+const pointers = new Map();
+let press = null;
+let lastTap = null;
 scroller.addEventListener("pointerdown", (e) => {
-  if (e.pointerType !== "mouse" || e.button !== 0 || !state.zoomed) return;
-  drag = { x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, active: false };
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  scroller.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, local(e));
+  if (pointers.size === 1) press = { at: local(e), moved: false };
+  else press.moved = true;
 });
 scroller.addEventListener("pointermove", (e) => {
-  if (!drag) return;
-  const dx = e.clientX - drag.x;
-  const dy = e.clientY - drag.y;
-  if (!drag.active && Math.hypot(dx, dy) > 4) {
-    drag.active = true;
-    scroller.setPointerCapture(e.pointerId);
-    scroller.classList.add("dragging");
+  const prev = pointers.get(e.pointerId);
+  if (!prev) return;
+  const cur = local(e);
+  if (pointers.size === 1) {
+    if (!press.moved && Math.hypot(cur[0] - press.at[0], cur[1] - press.at[1]) > 6) {
+      press.moved = true;
+      scroller.classList.add("dragging");
+    }
+    if (press.moved) {
+      view.x += cur[0] - prev[0];
+      view.y += cur[1] - prev[1];
+      apply();
+    }
+  } else if (pointers.size === 2) {
+    const other = [...pointers].find(([id]) => id !== e.pointerId)[1];
+    const mid = (a) => [(a[0] + other[0]) / 2, (a[1] + other[1]) / 2];
+    const dist = (a) => Math.hypot(a[0] - other[0], a[1] - other[1]) || 1;
+    zoomTo((view.scale * dist(cur)) / dist(prev), ...mid(cur), ...mid(prev));
   }
-  if (drag.active) {
-    scroller.scrollLeft = drag.left - dx;
-    scroller.scrollTop = drag.top - dy;
-  }
+  pointers.set(e.pointerId, cur);
 });
-const endDrag = () => {
-  if (drag && drag.active) {
-    suppressClick = true;
-    setTimeout(() => (suppressClick = false), 0);
-  }
-  drag = null;
+const endPointer = (e) => {
+  if (!pointers.delete(e.pointerId) || pointers.size > 0) return;
   scroller.classList.remove("dragging");
+  if (e.type !== "pointerup" || press.moved) return;
+  // A double tap is detected here for mouse and touch alike, because touch browsers do not reliably send dblclick.
+  const [x, y] = press.at;
+  if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+    toggleZoom(x, y);
+    lastTap = null;
+  } else lastTap = { x, y, t: e.timeStamp };
 };
-scroller.addEventListener("pointerup", endDrag);
-scroller.addEventListener("pointercancel", endDrag);
+scroller.addEventListener("pointerup", endPointer);
+scroller.addEventListener("pointercancel", endPointer);
+
+new ResizeObserver(() => refit(false)).observe(scroller);
 
 document.addEventListener("keydown", (e) => {
   if (!$("archive").hidden) {
@@ -446,11 +571,21 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   const idx = currentIndex();
-  if (e.key === "Escape") setZoom(false);
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
+  if (e.key === "Escape") {
+    if (!$("details").hidden) setDetails(false);
+    else zoomAtCenter(view.fit);
+  }
   // The strip shows newest on the left, so Left moves toward newer photos.
   else if (e.key === "ArrowLeft" && idx >= 0 && idx < state.photos.length - 1) select(state.photos[idx + 1].name);
   else if (e.key === "ArrowRight" && idx > 0) select(state.photos[idx - 1].name);
   else if (e.key === "End") goLive();
+  else if (!plain) return;
+  else if (e.key === "+" || e.key === "=") zoomAtCenter(view.scale * 1.25);
+  else if (e.key === "-") zoomAtCenter(view.scale / 1.25);
+  else if (e.key === "0") zoomAtCenter(view.fit);
+  else if (e.key === "1") zoomAtCenter(oneToOne());
+  else if (e.key === "i" && state.current) setDetails($("details").hidden);
 });
 
 function setOnline(on) {
@@ -485,6 +620,9 @@ function connect() {
   es.addEventListener("photo-added", (e) => ingest([JSON.parse(e.data)]));
 }
 
+try {
+  $("info-toggle").setAttribute("aria-expanded", String(localStorage.getItem("details") === "1"));
+} catch {}
 renderChrome();
 connect();
 </script>

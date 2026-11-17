@@ -755,6 +755,29 @@ class FolderSwitchTests(AppCase):
         self.assertEqual([p.name for p in self.photos_dir.iterdir() if p.is_file()], [])
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG", "DSC_0200.JPG", "DSC_0100-1.JPG"])
 
+    def test_old_session_cannot_plant_thumbnails_in_the_folder_it_left(self):
+        """A planted thumb in the old folder would replace a picture there once the user switches back."""
+        ftp = self.connect_ftp()
+        self.upload(ftp, "DSC_0001.JPG", make_jpeg(seed=1))
+        self.assertTrue(wait_until(lambda: self.library.has("DSC_0001.JPG")))
+        self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
+        old_thumbs = self.photos_dir / ".thumbs"
+        before = sorted(p.name for p in old_thumbs.iterdir())
+        self.chooser.return_value = self.other
+        self.assertEqual(self.choose()[0], 200)
+
+        targets = [".thumbs/DSC_0001.JPG", ".thumbs/x.jpg", "/.thumbs/x.jpg"]
+        if os.name == "nt":
+            targets += [".THUMBS/x.jpg", ".thumbs./x.jpg", ".thumbs /x.jpg"]
+        for target in targets:
+            with self.subTest(target):
+                with self.assertRaises(ftplib.error_perm) as ctx:
+                    self.upload(ftp, target, b"planted")
+                self.assertTrue(str(ctx.exception).startswith("550"))
+        with self.assertRaises(ftplib.error_perm):
+            ftp.cwd(".thumbs")
+        self.assertEqual(sorted(p.name for p in old_thumbs.iterdir()), before)
+
     def test_truncated_upload_from_an_old_session_leaves_nothing_behind(self):
         ftp = self.connect_ftp()
         self.chooser.return_value = self.other

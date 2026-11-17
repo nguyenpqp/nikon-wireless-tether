@@ -33,10 +33,14 @@ class _TetherHandler(FTPHandler):
     library: PhotoLibrary
 
     def _in_thumbs(self, path) -> bool:
-        # realpath folds case, trailing dots and short names on Windows, where ".THUMBS" is the same folder.
-        thumbs = os.path.normcase(os.path.realpath(self.library.directory / THUMBS_DIR))
-        target = os.path.normcase(os.path.realpath(path))
-        return target == thumbs or target.startswith(thumbs + os.sep)
+        # Relative to the session's own root, not the library's current folder: a camera still logged in from
+        # before a folder switch could otherwise plant thumbnails in the old folder, served again on switching back.
+        # realpath expands short names; Windows also ignores case and trailing dots or spaces, macOS ignores case.
+        try:
+            relative = os.path.relpath(os.path.realpath(path), os.path.realpath(self.fs.root))
+        except ValueError:
+            return False
+        return any(part.lower().rstrip(". ") == THUMBS_DIR for part in relative.split(os.sep))
 
     def _refuse_thumbs(self, path) -> bool:
         if not self._in_thumbs(path):

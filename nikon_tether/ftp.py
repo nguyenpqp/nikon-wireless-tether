@@ -37,10 +37,6 @@ class _TetherHandler(FTPHandler):
         target = os.path.normcase(os.path.realpath(path))
         return target == thumbs or target.startswith(thumbs + os.sep)
 
-    def _is_library_photo(self, path) -> bool:
-        real = Path(os.path.realpath(path))
-        return real.parent == Path(os.path.realpath(self.library.directory)) and self.library.has(real.name)
-
     def _refuse_thumbs(self, path) -> bool:
         if not self._in_thumbs(path):
             return False
@@ -52,12 +48,15 @@ class _TetherHandler(FTPHandler):
         if self._refuse_thumbs(file):
             return None
         if self._restart_position:
-            # Resuming rewrites bytes in place, which must never touch a photo the viewer already serves.
-            if not os.path.isfile(file) or self._is_library_photo(file):
-                self._restart_position = 0
-                self.respond("550 Only an unfinished upload can be resumed.")
-                return None
-        elif mode == "w":
+            # A dropped upload is deleted, so there is never a partial to resume, and REST would rewrite a served photo in place.
+            self._restart_position = 0
+            self.respond("550 Resume is not supported.")
+            return None
+        if ":" in Path(file).name:
+            # NTFS alternate data streams ("x.jpg:evil") would write into an existing photo behind the viewer's back.
+            self.respond("550 Invalid file name.")
+            return None
+        if mode == "w":
             file = str(unused_path(Path(file)))
         return super().ftp_STOR(file, mode)
 

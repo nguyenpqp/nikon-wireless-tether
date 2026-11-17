@@ -322,28 +322,23 @@ class FtpIntegrityTests(AppCase):
         """REST + STOR overwrites bytes in place, which would swap a shot the viewer already shows."""
         ftp = self.connect_ftp()
         original = self.add_photo(ftp)
-        names = ["DSC_0001.JPG"]
-        if (self.photos_dir / "dsc_0001.jpg").exists():
-            names.append("dsc_0001.jpg")
-        for name in names:
+        for name in ["DSC_0001.JPG", "dsc_0001.jpg", "DSC_0001.JPG::$DATA", "DSC_00~1.JPG", "NEW.TXT"]:
             with self.subTest(name):
                 with self.assertRaises(ftplib.error_perm) as ctx:
                     ftp.storbinary(f"STOR {name}", io.BytesIO(b"overwritten"), rest=5)
                 self.assertTrue(str(ctx.exception).startswith("550"))
         self.assertEqual((self.photos_dir / "DSC_0001.JPG").read_bytes(), original)
 
-    def test_resume_completes_an_unfinished_upload(self):
-        """A dropped Wi-Fi link mid-transfer is the one case REST exists for."""
-        (self.photos_dir / "NOTE.TXT").write_bytes(b"hello")
+    def test_stream_syntax_cannot_write_into_an_existing_photo(self):
+        """On NTFS "x.jpg:s" targets a hidden stream of x.jpg, a path the no-overwrite check never sees."""
         ftp = self.connect_ftp()
-        ftp.storbinary("STOR NOTE.TXT", io.BytesIO(b" world"), rest=5)
-        self.assertTrue(wait_until(lambda: (self.photos_dir / "NOTE.TXT").read_bytes() == b"hello world"))
-
-    def test_resume_without_an_existing_file_is_refused(self):
-        ftp = self.connect_ftp()
-        with self.assertRaises(ftplib.error_perm):
-            ftp.storbinary("STOR NEW.TXT", io.BytesIO(b"x"), rest=5)
-        self.assertFalse((self.photos_dir / "NEW.TXT").exists())
+        original = self.add_photo(ftp)
+        for name in ["DSC_0001.JPG:evil", "DSC_0001.JPG::$DATA"]:
+            with self.subTest(name):
+                with self.assertRaises(ftplib.error_perm):
+                    ftp.storbinary(f"STOR {name}", io.BytesIO(b"overwritten"))
+        self.assertEqual((self.photos_dir / "DSC_0001.JPG").read_bytes(), original)
+        self.assertEqual(sorted(p.name for p in self.photos_dir.iterdir() if p.is_file()), ["DSC_0001.JPG"])
 
 
 class PasswordTests(unittest.TestCase):

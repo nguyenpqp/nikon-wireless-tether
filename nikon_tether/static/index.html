@@ -44,7 +44,7 @@ header h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.04em
 #dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
 #count { margin-left: auto; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
 button { font: inherit; color: inherit; }
-#live {
+#live, #open-archive {
   border: 1px solid var(--accent);
   background: transparent;
   color: var(--accent);
@@ -52,8 +52,9 @@ button { font: inherit; color: inherit; }
   padding: 3px 12px;
   font-size: 12px;
   cursor: pointer;
+  white-space: nowrap;
 }
-#live:hover { background: rgba(255, 106, 61, 0.14); }
+#live:hover, #open-archive:hover { background: rgba(255, 106, 61, 0.14); }
 #stage { position: relative; flex: 1; min-height: 0; background: var(--stage); }
 #scroller {
   position: absolute;
@@ -133,10 +134,52 @@ button { font: inherit; color: inherit; }
 }
 .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .thumb.sel { border-color: var(--accent); }
+#archive {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#archive header { justify-content: space-between; }
+#close-archive {
+  border: 1px solid var(--line);
+  background: transparent;
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+#archive-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  padding: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+}
+.cell {
+  aspect-ratio: 3 / 2;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background: #1a1a1e;
+  overflow: hidden;
+  cursor: pointer;
+}
+.cell img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cell.picked { border-color: var(--accent); }
 [hidden] { display: none !important; }
 @media (max-width: 600px) {
   #exposure { font-size: 16px; }
   .thumb { width: 90px; height: 60px; }
+  #archive-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+  header { gap: 8px; padding: 0 10px; }
+  #live, #open-archive { padding: 3px 10px; }
 }
 </style>
 </head>
@@ -145,6 +188,7 @@ button { font: inherit; color: inherit; }
   <h1>NIKON TETHER</h1>
   <div id="status"><span id="dot"></span><span id="status-text">Đang kết nối…</span></div>
   <button id="live" hidden>Về ảnh mới nhất</button>
+  <button id="open-archive" hidden>Xem ảnh cũ</button>
   <span id="count"></span>
 </header>
 <main id="stage">
@@ -155,6 +199,13 @@ button { font: inherit; color: inherit; }
   <div id="loading" class="chip" hidden>Đang tải ảnh gốc…</div>
 </main>
 <nav id="strip" aria-label="Danh sách ảnh"></nav>
+<div id="archive" role="dialog" aria-modal="true" aria-label="Ảnh cũ" hidden>
+  <header>
+    <h1>ẢNH CŨ</h1>
+    <button id="close-archive">Đóng</button>
+  </header>
+  <div id="archive-grid"></div>
+</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const scroller = $("scroller");
@@ -164,6 +215,8 @@ const state = {
   photos: [],
   byName: new Map(),
   thumbs: new Map(),
+  picked: new Set(),
+  archive: [],
   current: null,
   zoomed: false,
   fullReady: false,
@@ -173,24 +226,32 @@ const state = {
 const fullUrl = (p) => `/photos/${encodeURIComponent(p.name)}?v=${p.received_at}`;
 const thumbUrl = (p) => `/thumbs/${encodeURIComponent(p.name)}?v=${p.received_at}`;
 const currentIndex = () => state.photos.findIndex((p) => p.name === state.current);
+// Picked old photos sit in state.photos too, so the live photo is the newest one that was not picked.
+const newestLive = () => state.photos.findLast((p) => !state.picked.has(p.name));
 
 function ingest(list) {
   const fresh = list.filter((p) => !state.byName.has(p.name));
   if (fresh.length === 0) return;
-  const newest = state.photos[state.photos.length - 1];
-  const wasLive = state.current === null || (state.current === newest.name && !state.zoomed);
-  for (const p of fresh) {
-    state.photos.push(p);
-    state.byName.set(p.name, p);
-    addThumb(p);
-  }
+  const newest = newestLive();
+  const following = state.picked.has(state.current) || (newest && state.current === newest.name);
+  const wasLive = state.current === null || (following && !state.zoomed);
+  for (const p of fresh) insertPhoto(p);
   // Only the last one is shown, so a long backlog does not start a full-size download per photo.
   if (wasLive) select(fresh[fresh.length - 1].name);
   else state.unseenNew = true;
   renderChrome();
 }
 
-function addThumb(p) {
+function insertPhoto(p) {
+  let i = state.photos.length;
+  while (i > 0 && state.photos[i - 1].received_at > p.received_at) i--;
+  state.photos.splice(i, 0, p);
+  state.byName.set(p.name, p);
+  // The strip is newest first, so a photo goes right before the next older one.
+  addThumb(p, i > 0 ? state.thumbs.get(state.photos[i - 1].name) : null);
+}
+
+function addThumb(p, before) {
   const b = document.createElement("button");
   b.className = "thumb";
   b.title = p.name;
@@ -202,7 +263,7 @@ function addThumb(p) {
   b.append(t);
   b.onclick = () => select(p.name);
   state.thumbs.set(p.name, b);
-  $("strip").prepend(b);
+  $("strip").insertBefore(b, before);
 }
 
 function select(name) {
@@ -210,7 +271,7 @@ function select(name) {
   if (!p) return;
   const changed = state.current !== name;
   state.current = name;
-  if (name === state.photos[state.photos.length - 1].name) state.unseenNew = false;
+  if (name === newestLive()?.name) state.unseenNew = false;
   if (changed) {
     setZoom(false);
     showImage(p);
@@ -266,7 +327,8 @@ function setZoom(on, clickEvent) {
 function renderChrome() {
   const n = state.photos.length;
   const idx = currentIndex();
-  const isLive = idx === n - 1;
+  const newest = newestLive();
+  const isLive = !newest || state.current === newest.name;
   $("empty").hidden = n > 0;
   $("count").textContent = n ? `${n} ảnh` : "";
   $("live").hidden = n === 0 || isLive;
@@ -292,11 +354,52 @@ function renderInfo(p) {
 }
 
 function goLive() {
-  const newest = state.photos[state.photos.length - 1];
+  const newest = newestLive();
   if (newest) select(newest.name);
 }
 
 $("live").onclick = goLive;
+
+function pick(p) {
+  if (!state.byName.has(p.name)) {
+    state.picked.add(p.name);
+    insertPhoto(p);
+  }
+  closeArchive();
+  select(p.name);
+}
+
+function renderArchive() {
+  const cells = state.archive.map((p) => {
+    const b = document.createElement("button");
+    b.className = "cell";
+    b.title = p.name;
+    b.classList.toggle("picked", state.byName.has(p.name));
+    const t = document.createElement("img");
+    t.loading = "lazy";
+    t.decoding = "async";
+    t.alt = p.name;
+    t.src = thumbUrl(p);
+    b.append(t);
+    b.onclick = () => pick(p);
+    return b;
+  });
+  $("archive-grid").replaceChildren(...cells);
+}
+
+function openArchive() {
+  renderArchive();
+  $("archive").hidden = false;
+  $("close-archive").focus();
+}
+
+function closeArchive() {
+  $("archive").hidden = true;
+  $("archive-grid").replaceChildren();
+}
+
+$("open-archive").onclick = openArchive;
+$("close-archive").onclick = closeArchive;
 
 let suppressClick = false;
 img.addEventListener("click", (e) => {
@@ -335,6 +438,10 @@ scroller.addEventListener("pointerup", endDrag);
 scroller.addEventListener("pointercancel", endDrag);
 
 document.addEventListener("keydown", (e) => {
+  if (!$("archive").hidden) {
+    if (e.key === "Escape") closeArchive();
+    return;
+  }
   const idx = currentIndex();
   if (e.key === "Escape") setZoom(false);
   else if (e.key === "ArrowLeft" && idx > 0) select(state.photos[idx - 1].name);
@@ -351,6 +458,10 @@ async function sync() {
   try {
     const r = await fetch("/api/photos", { cache: "no-store" });
     ingest(await r.json());
+    state.archive = await (await fetch("/api/archive", { cache: "no-store" })).json();
+    $("open-archive").textContent = `Xem ảnh cũ (${state.archive.length})`;
+    $("open-archive").hidden = state.archive.length === 0;
+    if (!$("archive").hidden) renderArchive();
   } catch {
     // The next successful EventSource open syncs again.
   }

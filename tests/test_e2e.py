@@ -402,6 +402,18 @@ class FolderWatcherTests(unittest.TestCase):
         self.assertEqual(photo.name, "DSC_0010.JPG")
         self.assertEqual(photo.exif.shutter, "1/250")
 
+    def test_watcher_does_not_announce_files_present_at_startup(self):
+        """With --no-ftp the folder already holds earlier shots; only files that arrive later are new."""
+        (self.dir / "OLD.JPG").write_bytes(make_jpeg(seed=1))
+        self.library.scan()
+        watcher = FolderWatcher(self.library)
+        (self.dir / "NEW.JPG").write_bytes(make_jpeg(seed=2))
+        for _ in range(3):
+            watcher.poll()
+
+        self.assertEqual([p.name for p in self.library.session()], ["NEW.JPG"])
+        self.assertEqual([p.name for p in self.library.archive()], ["OLD.JPG"])
+
     def test_watcher_waits_for_file_to_stop_growing(self):
         """A copy in progress must not be listed half-written."""
         watcher = FolderWatcher(self.library)
@@ -421,8 +433,8 @@ class FolderWatcherTests(unittest.TestCase):
 
 
 class RestartTests(unittest.TestCase):
-    def test_scan_lists_existing_jpegs_only_oldest_first(self):
-        """After a restart the viewer must still show the day's shots, but not thumbnails or other files."""
+    def test_scan_puts_existing_jpegs_in_archive_newest_first(self):
+        """After a restart the old shots are offered separately, newest first, without thumbnails or other files."""
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)
             (directory / "B.jpeg").write_bytes(make_jpeg(seed=1))
@@ -436,8 +448,47 @@ class RestartTests(unittest.TestCase):
 
             library = PhotoLibrary(directory)
             library.scan()
-            self.assertEqual([p.name for p in library.list()], ["B.jpeg", "A.JPG"])
-            self.assertEqual(library.list()[0].exif.model, "NIKON Z5_2")
+            self.assertEqual([p.name for p in library.archive()], ["A.JPG", "B.jpeg"])
+            self.assertEqual(library.archive()[1].exif.model, "NIKON Z5_2")
+            self.assertEqual(library.session(), [])
+
+
+class OldPhotoTests(AppCase):
+    def start_over_old_folder(self) -> list[str]:
+        """Stands in for a restart: shots already in the folder when the app starts."""
+        names = ["DSC_0001.JPG", "DSC_0002.JPG"]
+        for i, name in enumerate(names):
+            (self.photos_dir / name).write_bytes(make_jpeg(seed=i))
+            mtime = time.time() - 3600 + i
+            os.utime(self.photos_dir / name, (mtime, mtime))
+        self.library.scan()
+        return names
+
+    def api(self, path: str) -> list[str]:
+        status, _, body = self.http_get(path)
+        self.assertEqual(status, 200)
+        return [p["name"] for p in json.loads(body)]
+
+    def test_restart_shows_no_old_photos_live_but_offers_them_as_archive(self):
+        """The viewer must start empty so only today's new shots appear, while old ones stay reachable on request."""
+        names = self.start_over_old_folder()
+
+        self.assertEqual(self.api("/api/photos"), [])
+        self.assertEqual(self.api("/api/archive"), ["DSC_0002.JPG", "DSC_0001.JPG"])
+        for name in names:
+            self.assertEqual(self.http_get(f"/photos/{name}")[0], 200)
+            self.assertEqual(self.http_get(f"/thumbs/{name}")[0], 200)
+
+    def test_new_upload_after_restart_is_live_and_not_archived(self):
+        """A shot taken now must show up live, and it must not also be listed among the old ones."""
+        self.start_over_old_folder()
+        sse = SSEClient(self.web.port)
+        self.addCleanup(sse.close)
+        self.upload(self.connect_ftp(), "DSC_0003.JPG", make_jpeg(seed=9))
+
+        self.assertEqual(sse.events.get(timeout=5)[1]["name"], "DSC_0003.JPG")
+        self.assertEqual(self.api("/api/photos"), ["DSC_0003.JPG"])
+        self.assertEqual(self.api("/api/archive"), ["DSC_0002.JPG", "DSC_0001.JPG"])
 
 
 if __name__ == "__main__":

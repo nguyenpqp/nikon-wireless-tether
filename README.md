@@ -40,6 +40,8 @@ Khi khởi động, chương trình in ra các địa chỉ IPv4 của máy, đ�
 
 Quy tắc lưu file: ảnh vào thẳng thư mục đã chọn (không chia thư mục theo ngày). Trùng tên không bao giờ ghi đè, file sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`... Chỉ JPEG hiện trong trình xem. File khác vẫn được giữ trong thư mục nhưng không hiện. File tải dở (mất kết nối giữa chừng) bị xóa và không bao giờ vào danh sách. Ảnh thu nhỏ nằm trong thư mục ẩn `.thumbs`.
 
+Trình xem chỉ hiện ảnh mới nhận được kể từ lần khởi động này, ảnh đã có sẵn trong thư mục không tự thêm vào. Muốn xem ảnh cũ, bấm "Xem ảnh cũ" để mở lưới ảnh thu nhỏ rồi chọn ảnh: ảnh đó được thêm vào dải ảnh và hiện lớn. Lựa chọn này chỉ có tác dụng trên trình duyệt đang mở và mất khi tải lại trang.
+
 ## Thiết lập máy ảnh Z5II
 
 Menu thực tế có thể khác nhẹ tùy phiên bản firmware, hãy đối chiếu với sách hướng dẫn của Nikon.

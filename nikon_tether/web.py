@@ -59,8 +59,9 @@ class _Handler(BaseHTTPRequestHandler):
             if path == "/":
                 self._send_file(INDEX, "text/html; charset=utf-8", "no-cache")
             elif path == "/api/photos":
-                body = json.dumps([p.to_dict() for p in self.server.library.list()]).encode()
-                self._send(200, body, "application/json", "no-store")
+                self._send_photos(self.server.library.session())
+            elif path == "/api/archive":
+                self._send_photos(self.server.library.archive())
             elif path == "/events":
                 self._stream_events()
             elif path.startswith("/photos/"):
@@ -79,6 +80,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(body)
+
+    def _send_photos(self, photos):
+        body = json.dumps([p.to_dict() for p in photos]).encode()
+        self._send(200, body, "application/json", "no-store")
 
     def _send_file(self, path: Path, content_type: str, cache: str):
         with path.open("rb") as f:

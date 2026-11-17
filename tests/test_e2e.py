@@ -672,12 +672,12 @@ class FolderSwitchTests(AppCase):
         return [p["name"] for p in json.loads(self.http_get("/api/photos")[2])]
 
     def test_viewer_on_this_computer_sees_the_full_path_and_may_change_it(self):
-        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True})
+        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True})
 
     def test_lan_viewer_sees_only_the_folder_name_and_cannot_change_it(self):
         """Anyone on the shoot's Wi-Fi can open the viewer; they must not learn the PC's paths or move the shoot."""
         with mock.patch("nikon_tether.web.is_loopback", return_value=False):
-            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False})
+            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False, "local": False})
             self.assertEqual(self.choose()[0], 403)
         self.chooser.assert_not_called()
 
@@ -722,7 +722,7 @@ class FolderSwitchTests(AppCase):
         status, body = self.choose()
 
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True})
+        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True})
         self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2"}))
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])
         self.assertEqual(self.http_get("/photos/DSC_0100.JPG")[2], (self.other / "DSC_0100.JPG").read_bytes())
@@ -871,7 +871,9 @@ class FolderSwitchLaunchTests(unittest.TestCase):
             [self.request("GET", "/api/folder"), self.request("POST", "/api/folder/choose")]
         ))
 
-        self.assertEqual(json.loads(results[0][1])["can_change"], False)
+        folder = json.loads(results[0][1])
+        self.assertEqual(folder["can_change"], False)
+        self.assertEqual(folder["local"], True, "the PC's own viewer still opens in single-photo mode")
         self.assertEqual(results[1][0], 403)
         self.assertEqual(json.loads(self.config.read_text())["last_dir"], str(self.root / "photos"))
 

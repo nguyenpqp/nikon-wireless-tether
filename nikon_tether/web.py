@@ -146,6 +146,7 @@ class _Handler(BaseHTTPRequestHandler):
             "name": folder_name(directory),
             "path": str(directory) if self._is_local() else None,
             "can_change": self._can_change_folder(),
+            "local": self._is_local(),
         }
 
     def _send_json(self, status: int, data: dict):

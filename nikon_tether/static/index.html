@@ -444,8 +444,9 @@ document.addEventListener("keydown", (e) => {
   }
   const idx = currentIndex();
   if (e.key === "Escape") setZoom(false);
-  else if (e.key === "ArrowLeft" && idx > 0) select(state.photos[idx - 1].name);
-  else if (e.key === "ArrowRight" && idx >= 0 && idx < state.photos.length - 1) select(state.photos[idx + 1].name);
+  // The strip shows newest on the left, so Left moves toward newer photos.
+  else if (e.key === "ArrowLeft" && idx >= 0 && idx < state.photos.length - 1) select(state.photos[idx + 1].name);
+  else if (e.key === "ArrowRight" && idx > 0) select(state.photos[idx - 1].name);
   else if (e.key === "End") goLive();
 });
 

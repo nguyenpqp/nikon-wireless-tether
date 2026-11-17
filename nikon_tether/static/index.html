@@ -199,7 +199,9 @@ header h1, #status { flex: none; white-space: nowrap; }
   .thumb { width: 90px; }
   header { gap: 8px; padding: 0 10px; }
   #live { padding: 3px 10px; }
-  header h1, #status-text { display: none; }
+  header h1, #dot.on + #status-text { display: none; }
+  #status { flex: 0 1 auto; min-width: 0; }
+  #status-text { overflow: hidden; text-overflow: ellipsis; }
   #folder.local #folder-name { display: block; }
   #folder.local #folder-path { display: none; }
 }

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import queue
+import re
 import shutil
 import socket
 import threading
@@ -18,6 +20,22 @@ INDEX = Path(__file__).parent / "static" / "index.html"
 HEARTBEAT_SECONDS = 15
 # Photo names are unique (uploads never overwrite) and the page adds ?v=<received_at>, so caching is safe.
 IMMUTABLE = "public, max-age=31536000, immutable"
+_HOST_HEADER = re.compile(r"(?:\[(?P<v6>[0-9a-fA-F:.]+)\]|(?P<name>[^:\[\]@/\s]+))(?::\d*)?")
+
+
+def host_allowed(header: str | None) -> bool:
+    """A DNS rebinding page reaches this server under its own domain name, so only localhost and IP literals pass."""
+    match = _HOST_HEADER.fullmatch(header or "")
+    if not match:
+        return False
+    try:
+        if match["v6"]:
+            ipaddress.IPv6Address(match["v6"])
+        elif match["name"].lower() != "localhost":
+            ipaddress.IPv4Address(match["name"])
+    except ValueError:
+        return False
+    return True
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -33,6 +51,9 @@ class _Handler(BaseHTTPRequestHandler):
         log.debug("%s %s", self.address_string(), format % args)
 
     def do_GET(self):
+        if not host_allowed(self.headers.get("Host")):
+            self._send(403, b"forbidden host", "text/plain")
+            return
         path = unquote(urlsplit(self.path).path)
         try:
             if path == "/":

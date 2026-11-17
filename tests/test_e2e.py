@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nikon_tether.ftp import FtpService  # noqa: E402
 from nikon_tether.library import FolderWatcher, PhotoLibrary  # noqa: E402
 from nikon_tether.web import ViewerServer  # noqa: E402
+from tether import build_parser, resolve_password  # noqa: E402
 
 logging.basicConfig(level=logging.ERROR)
 
@@ -244,6 +245,143 @@ class ViewerSecurityTests(AppCase):
             with self.subTest(path):
                 self.assertEqual(self.http_get(path)[0], 404)
         self.assertEqual(self.http_get("/photos/DSC_0001.JPG")[0], 200)
+
+
+class HostHeaderTests(AppCase):
+    def get(self, host: str | None) -> int:
+        conn = http.client.HTTPConnection("127.0.0.1", self.web.port, timeout=10)
+        try:
+            conn.putrequest("GET", "/api/photos", skip_host=True)
+            if host is not None:
+                conn.putheader("Host", host)
+            conn.endheaders()
+            response = conn.getresponse()
+            response.read()
+            return response.status
+        finally:
+            conn.close()
+
+    def test_domain_names_are_refused_so_dns_rebinding_cannot_read_photos(self):
+        """A rebinding page reaches this server under an attacker domain; the browser then treats it as same-origin."""
+        port = self.web.port
+        for host in (
+            f"evil.example.com:{port}",
+            "evil.example.com",
+            f"localhost.evil.example.com:{port}",
+            f"127.0.0.1.evil.example.com:{port}",
+            f"127.0.0.1@evil.example.com:{port}",
+            "",
+            None,
+        ):
+            with self.subTest(host=host):
+                self.assertEqual(self.get(host), 403)
+
+    def test_localhost_and_ip_literals_still_work_for_lan_viewers(self):
+        port = self.web.port
+        for host in (f"localhost:{port}", "LocalHost", f"127.0.0.1:{port}", "192.168.1.20:8080", f"[::1]:{port}", "[fe80::1]"):
+            with self.subTest(host=host):
+                self.assertEqual(self.get(host), 200)
+
+
+class FtpIntegrityTests(AppCase):
+    def add_photo(self, ftp: ftplib.FTP, name: str = "DSC_0001.JPG", seed: int = 1) -> bytes:
+        payload = make_jpeg(seed=seed)
+        self.upload(ftp, name, payload)
+        self.assertTrue(wait_until(lambda: self.library.has(name)))
+        return payload
+
+    def test_thumbnail_cache_cannot_be_written_or_entered(self):
+        """The viewer serves a cached thumb whenever it is newer than its photo, so a planted one would replace the picture."""
+        ftp = self.connect_ftp()
+        self.add_photo(ftp)
+        status, _, thumb = self.http_get("/thumbs/DSC_0001.JPG")
+        self.assertEqual(status, 200)
+
+        targets = [".thumbs/DSC_0001.JPG", "/.thumbs/DSC_0001.JPG", "sub/../.thumbs/DSC_0001.JPG"]
+        if os.name == "nt":
+            targets += [".THUMBS/DSC_0001.JPG", ".thumbs./DSC_0001.JPG"]
+        for target in targets:
+            with self.subTest(target):
+                with self.assertRaises(ftplib.error_perm) as ctx:
+                    self.upload(ftp, target, b"planted")
+                self.assertTrue(str(ctx.exception).startswith("550"))
+        with self.assertRaises(ftplib.error_perm):
+            ftp.sendcmd("STOU .thumbs/x")
+        with self.assertRaises(ftplib.error_perm):
+            ftp.cwd(".thumbs")
+        self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[2], thumb)
+        self.assertEqual(sorted(p.name for p in (self.photos_dir / ".thumbs").iterdir()), ["DSC_0001.JPG"])
+
+    def test_thumbnail_cache_folder_cannot_be_created(self):
+        ftp = self.connect_ftp()
+        with self.assertRaises(ftplib.error_perm):
+            ftp.mkd(".thumbs")
+        self.assertFalse((self.photos_dir / ".thumbs").exists())
+
+    def test_resume_never_rewrites_a_photo_already_in_the_library(self):
+        """REST + STOR overwrites bytes in place, which would swap a shot the viewer already shows."""
+        ftp = self.connect_ftp()
+        original = self.add_photo(ftp)
+        names = ["DSC_0001.JPG"]
+        if (self.photos_dir / "dsc_0001.jpg").exists():
+            names.append("dsc_0001.jpg")
+        for name in names:
+            with self.subTest(name):
+                with self.assertRaises(ftplib.error_perm) as ctx:
+                    ftp.storbinary(f"STOR {name}", io.BytesIO(b"overwritten"), rest=5)
+                self.assertTrue(str(ctx.exception).startswith("550"))
+        self.assertEqual((self.photos_dir / "DSC_0001.JPG").read_bytes(), original)
+
+    def test_resume_completes_an_unfinished_upload(self):
+        """A dropped Wi-Fi link mid-transfer is the one case REST exists for."""
+        (self.photos_dir / "NOTE.TXT").write_bytes(b"hello")
+        ftp = self.connect_ftp()
+        ftp.storbinary("STOR NOTE.TXT", io.BytesIO(b" world"), rest=5)
+        self.assertTrue(wait_until(lambda: (self.photos_dir / "NOTE.TXT").read_bytes() == b"hello world"))
+
+    def test_resume_without_an_existing_file_is_refused(self):
+        ftp = self.connect_ftp()
+        with self.assertRaises(ftplib.error_perm):
+            ftp.storbinary("STOR NEW.TXT", io.BytesIO(b"x"), rest=5)
+        self.assertFalse((self.photos_dir / "NEW.TXT").exists())
+
+
+class PasswordTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.config = Path(tmp.name) / "config.json"
+
+    def test_no_password_is_baked_into_the_source(self):
+        self.assertIsNone(build_parser().parse_args([]).password)
+
+    def test_first_run_makes_a_typeable_password_and_keeps_it(self):
+        """Eight digits are easy on the camera keypad, and the saved camera profile must survive a restart."""
+        first = resolve_password(None, self.config)
+        self.assertRegex(first, r"^\d{8}$")
+        self.assertEqual(json.loads(self.config.read_text())["password"], first)
+        self.assertEqual(resolve_password(None, self.config), first)
+
+    def test_passwords_differ_between_installs(self):
+        other = self.config.with_name("other.json")
+        self.assertNotEqual(resolve_password(None, self.config), resolve_password(None, other))
+
+    def test_explicit_password_wins_and_writes_nothing(self):
+        self.assertEqual(resolve_password("typed", self.config), "typed")
+        self.assertFalse(self.config.exists())
+
+    def test_saved_password_is_used_and_other_keys_survive(self):
+        self.config.write_text(json.dumps({"password": "12345678"}))
+        self.assertEqual(resolve_password(None, self.config), "12345678")
+        self.config.write_text(json.dumps({"note": "keep"}))
+        generated = resolve_password(None, self.config)
+        self.assertEqual(json.loads(self.config.read_text()), {"note": "keep", "password": generated})
+
+    def test_corrupt_config_stops_instead_of_being_overwritten(self):
+        self.config.write_text("{not json")
+        with self.assertRaises(SystemExit):
+            resolve_password(None, self.config)
+        self.assertEqual(self.config.read_text(), "{not json")
 
 
 class FolderWatcherTests(unittest.TestCase):

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import os
 import threading
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from pyftpdlib.handlers import FTPHandler
 from pyftpdlib.ioloop import IOLoop
 from pyftpdlib.servers import FTPServer
 
-from .library import IncompleteJpeg, PhotoLibrary, is_jpeg_name
+from .library import THUMBS_DIR, IncompleteJpeg, PhotoLibrary, is_jpeg_name
 
 log = logging.getLogger(__name__)
 
@@ -30,11 +31,51 @@ def unused_path(path: Path) -> Path:
 class _TetherHandler(FTPHandler):
     library: PhotoLibrary
 
+    def _in_thumbs(self, path) -> bool:
+        # realpath folds case, trailing dots and short names on Windows, where ".THUMBS" is the same folder.
+        thumbs = os.path.normcase(os.path.realpath(self.library.directory / THUMBS_DIR))
+        target = os.path.normcase(os.path.realpath(path))
+        return target == thumbs or target.startswith(thumbs + os.sep)
+
+    def _is_library_photo(self, path) -> bool:
+        real = Path(os.path.realpath(path))
+        return real.parent == Path(os.path.realpath(self.library.directory)) and self.library.has(real.name)
+
+    def _refuse_thumbs(self, path) -> bool:
+        if not self._in_thumbs(path):
+            return False
+        self._restart_position = 0
+        self.respond("550 Thumbnail cache is read-only.")
+        return True
+
     def ftp_STOR(self, file, mode="w"):
-        # STOR with a REST offset resumes into the existing file, so only a fresh store is redirected.
-        if mode == "w" and not self._restart_position:
+        if self._refuse_thumbs(file):
+            return None
+        if self._restart_position:
+            # Resuming rewrites bytes in place, which must never touch a photo the viewer already serves.
+            if not os.path.isfile(file) or self._is_library_photo(file):
+                self._restart_position = 0
+                self.respond("550 Only an unfinished upload can be resumed.")
+                return None
+        elif mode == "w":
             file = str(unused_path(Path(file)))
         return super().ftp_STOR(file, mode)
+
+    def ftp_STOU(self, line):
+        target = self.fs.ftp2fs(line or self.fs.cwd)
+        if self._refuse_thumbs(target):
+            return None
+        return super().ftp_STOU(line)
+
+    def ftp_MKD(self, path):
+        if self._refuse_thumbs(path):
+            return None
+        return super().ftp_MKD(path)
+
+    def ftp_CWD(self, path):
+        if self._refuse_thumbs(path):
+            return None
+        return super().ftp_CWD(path)
 
     def on_file_received(self, file):
         path = Path(file)

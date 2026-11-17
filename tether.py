@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import os
+import secrets
 import socket
 import sys
 import threading
@@ -11,10 +14,34 @@ from nikon_tether.library import FolderWatcher, PhotoLibrary
 from nikon_tether.web import ViewerServer
 
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
+CONFIG_PATH = Path.home() / ".nikon-tether.json"
 # Probe targets for the UDP-connect trick. No packet is sent; the OS only picks the
 # outgoing interface, so a camera access point (no internet, no default route) is
 # found through its own subnet.
 _PROBE_TARGETS = ("8.8.8.8", "192.168.1.1", "192.168.0.1", "10.0.0.1", "172.16.0.1")
+
+
+def resolve_password(explicit: str | None, config_path: Path) -> str:
+    if explicit is not None:
+        return explicit
+    config: dict = {}
+    if config_path.exists():
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+        except ValueError as err:
+            sys.exit(f"Không đọc được {config_path}: {err}. Sửa hoặc xóa file đó, hoặc dùng --password.")
+        if not isinstance(config, dict):
+            sys.exit(f"{config_path} phải là một đối tượng JSON. Sửa hoặc xóa file đó, hoặc dùng --password.")
+    password = config.get("password")
+    if isinstance(password, str) and password:
+        return password
+    # Digits only: the camera's keypad makes anything else slow to type.
+    password = f"{secrets.randbelow(10**8):08d}"
+    config["password"] = password
+    fd = os.open(config_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2)
+    return password
 
 
 def parse_port_range(text: str) -> range:
@@ -113,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ftp-port", type=int, default=2121)
     p.add_argument("--http-port", type=int, default=8080)
     p.add_argument("--user", default="nikon")
-    p.add_argument("--password", default="nikon123")
+    p.add_argument("--password", help="mật khẩu FTP (mặc định: đọc hoặc tạo ngẫu nhiên trong ~/.nikon-tether.json)")
     p.add_argument("--passive-ports", type=parse_port_range, default=parse_port_range("60000-60100"))
     p.add_argument("--no-ftp", action="store_true", help="chỉ chạy trình xem và theo dõi thư mục")
     return p
@@ -126,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     args.dir = args.dir.expanduser().resolve()
+    if not args.no_ftp:
+        args.password = resolve_password(args.password, CONFIG_PATH)
     library = PhotoLibrary(args.dir)
     library.scan()
 

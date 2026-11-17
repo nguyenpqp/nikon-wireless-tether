@@ -30,13 +30,13 @@ python3 -m venv .venv
 
 ```
 python tether.py [--dir THƯ_MỤC] [--ftp-port 2121] [--http-port 8080]
-                 [--user nikon] [--password nikon123]
+                 [--user nikon] [--password MẬT_KHẨU]
                  [--passive-ports 60000-60100] [--no-ftp]
 ```
 
-Mặc định ảnh lưu ở `~/Pictures/NikonTether`. Mật khẩu mặc định cố định là `nikon123` để profile trong máy ảnh vẫn dùng được sau mỗi lần khởi động lại. Đổi bằng `--password` nếu mạng không an toàn.
+Mặc định ảnh lưu ở `~/Pictures/NikonTether`. Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-tether.json` (khóa `password`). Lần chạy đầu file chưa có thì chương trình tự tạo mật khẩu ngẫu nhiên 8 chữ số, lưu vào đó và in ra khi khởi động, nên profile trong máy ảnh vẫn dùng được sau mỗi lần khởi động lại. Có thể sửa file đó hoặc truyền `--password` để tự đặt.
 
-Khi khởi động, chương trình in ra các địa chỉ IPv4 của máy, đúng các giá trị cần nhập vào máy ảnh, địa chỉ trình xem, và lệnh mở tường lửa. Mở trình xem tại `http://<IP máy tính>:8080`.
+Khi khởi động, chương trình in ra các địa chỉ IPv4 của máy, đúng các giá trị cần nhập vào máy ảnh, địa chỉ trình xem, và lệnh mở tường lửa. Mở trình xem tại `http://<IP máy tính>:8080`. Trình xem chỉ nhận địa chỉ `localhost` hoặc IP (chặn DNS rebinding), nên mở bằng IP chứ không bằng tên máy.
 
 Quy tắc lưu file: ảnh vào thẳng thư mục đã chọn (không chia thư mục theo ngày). Trùng tên không bao giờ ghi đè, file sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`... Chỉ JPEG hiện trong trình xem. File khác vẫn được giữ trong thư mục nhưng không hiện. File tải dở (mất kết nối giữa chừng) bị xóa và không bao giờ vào danh sách. Ảnh thu nhỏ nằm trong thư mục ẩn `.thumbs`.
 
@@ -54,7 +54,7 @@ Menu thực tế có thể khác nhẹ tùy phiên bản firmware, hãy đối c
    - Address: IP máy tính
    - Port: 2121
    - Anonymous login: tắt
-   - User / Password: `nikon` / `nikon123` (hoặc giá trị bạn đặt)
+   - User / Password: `nikon` / mật khẩu in ra khi khởi động (hoặc giá trị bạn đặt)
    - PASV mode: ON
    - Destination folder: `/`
 5. Lưu profile rồi kết nối. Chờ máy ảnh báo kết nối FTP thành công.

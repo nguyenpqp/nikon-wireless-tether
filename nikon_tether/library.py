@@ -142,9 +142,7 @@ class PhotoLibrary:
     def __init__(self, directory: Path):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
-        # Photos already in the folder at startup stay out of the live view; the viewer offers them separately.
-        self._archive: list[Photo] = []
-        self._session: list[Photo] = []
+        self._photos: list[Photo] = []
         self._by_name: dict[str, Photo] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
@@ -159,8 +157,7 @@ class PhotoLibrary:
                 log.warning("skipping %s: %s", path.name, err)
         found.sort(key=lambda p: (p.received_at, p.name))
         with self._lock:
-            self._archive = found
-            self._session = []
+            self._photos = found
             self._by_name = {p.name: p for p in found}
 
     def add(self, path: Path) -> Photo:
@@ -170,7 +167,7 @@ class PhotoLibrary:
             existing = self._by_name.get(photo.name)
             if existing is not None:
                 return existing
-            self._session.append(photo)
+            self._photos.append(photo)
             self._by_name[photo.name] = photo
             for q in self._subscribers:
                 q.put(photo)
@@ -189,17 +186,7 @@ class PhotoLibrary:
 
     def list(self) -> list[Photo]:
         with self._lock:
-            return self._archive + self._session
-
-    def session(self) -> list[Photo]:
-        """Photos received since startup, oldest first."""
-        with self._lock:
-            return list(self._session)
-
-    def archive(self) -> list[Photo]:
-        """Photos that were already in the folder at startup, newest first."""
-        with self._lock:
-            return self._archive[::-1]
+            return list(self._photos)
 
     def has(self, name: str) -> bool:
         with self._lock:

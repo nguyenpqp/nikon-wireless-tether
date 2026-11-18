@@ -85,6 +85,7 @@ class Albums:
             log.warning("skipping unreadable albums in %s", config.path)
         self._albums: dict[str, Album] = {album.id: album for album in albums if album is not None}
         self._own: dict[str, tuple[PhotoLibrary, FolderWatcher]] = {}
+        self._unreadable: set[str] = set()
         self._events = camera.subscribe()
         self._thread = threading.Thread(target=self._follow_camera, name="albums", daemon=True)
 
@@ -147,9 +148,12 @@ class Albums:
         try:
             library.scan()
         except OSError as err:
-            # Such as macOS refusing Desktop or Documents to a program not given access to them.
-            log.warning("cannot read album %s: %s", album.folder, err)
+            # Such as macOS refusing Desktop or Documents to a program not given access to them; every visit retries.
+            if album.id not in self._unreadable:
+                log.warning("cannot read album %s: %s", album.folder, err)
+                self._unreadable.add(album.id)
             return None
+        self._unreadable.discard(album.id)
         with self._lock:
             if album.id not in self._albums:
                 return None
@@ -394,7 +398,7 @@ class Share:
         funnel = self._funnel()
         # Funnel keeps pointing at this program across launches, so a launch changes it only when it was left behind:
         # turning off failed while Tailscale was down, --share-port moved the listener, or another program holds the port.
-        if funnel is not None and (self.server is None or funnel != self.port):
+        if (self.on and self.server is None) or (funnel is not None and (self.server is None or funnel != self.port)):
             threading.Thread(target=self._follow, name="funnel", daemon=True).start()
 
     def stop(self) -> None:
@@ -449,7 +453,8 @@ class Share:
     def _turn_on(self) -> Remote:
         with self._lock:
             self._listen_locked()
-            if self.server is not None:
+            # Kiểm tra lại turns on what is already on, and must still reach Funnel when the settings file is read-only.
+            if self.server is not None and not (self.on and self.config.get("share_port") == self.port):
                 try:
                     self.config.update(share_on=True, share_port=self.port)
                 except OSError:
@@ -458,19 +463,27 @@ class Share:
                         self.server.stop()
                         self.server = None
                     raise
+            if self.server is not None:
                 self.on = True
         # The LAN links work without Tailscale; the page explains what Funnel still needs.
         return self._follow()
 
     def _turn_off(self) -> None:
+        unsaved = None
         with self._lock:
             self.on = False
             if self.server is not None:
                 self.server.stop()
                 self.server = None
             self.error = None
+            # Saved under the lock, so a turn on that follows is not undone by this save arriving after it.
+            try:
+                self.config.update(share_on=False)
+            except OSError as err:
+                unsaved = err
         self._follow()
-        self.config.update(share_on=False)
+        if unsaved is not None:
+            raise unsaved
 
     def _follow(self) -> Remote:
         """Funnel publishes the album port only while this program answers there, or it would publish whatever else does."""

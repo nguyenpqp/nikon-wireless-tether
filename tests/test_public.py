@@ -308,9 +308,20 @@ class AlbumBoundaryTests(AlbumCase):
                 raise PermissionError("Operation not permitted")
             return scan(library)
 
-        with mock.patch.object(PhotoLibrary, "scan", refused):
-            self.assertEqual(self.get(self.link(self.b))[0], 503)
+        with mock.patch.object(PhotoLibrary, "scan", refused), self.assertLogs("nikon_tether.share", "WARNING") as logs:
+            for _ in range(3):
+                self.assertEqual(self.get(self.link(self.b))[0], 503)
             self.assertEqual(self.get(self.link(self.a, "api/folder"))[0], 200)
+        self.assertEqual(len(logs.records), 1, "each visit retries, but the log says so once")
+
+    def test_a_symlinked_partial_rendition_is_not_written_through(self):
+        """A render writes <name>.tmp first, and a link in its place would carry the thumbnail onto a file elsewhere."""
+        outside = self.root / "important.jpg"
+        outside.write_bytes(b"keep me")
+        (self.a_dir / ".thumbs").mkdir()
+        (self.a_dir / ".thumbs" / "A_0001.JPG.tmp").symlink_to(outside)
+        self.assertEqual(self.get(self.link(self.a, "thumbs/A_0001.JPG"))[0], 200)
+        self.assertEqual(outside.read_bytes(), b"keep me")
 
 
 class AlbumOnTheLanTests(AlbumCase):
@@ -721,11 +732,40 @@ class FunnelTests(ShareCase):
         """Funnel proxies to 127.0.0.1:<port>, so whatever holds the port while this program cannot would be on the internet."""
         self.act("on")
         self.share.stop()
+        # Even without the saved Funnel port, which a failed save would leave out.
+        ConfigFile(self.config_path).update(share_funnel=None)
         other = socket.create_server(("127.0.0.1", self.port))
         self.addCleanup(other.close)
         again = self.make_share()
         self.assertTrue(wait_until(lambda: self.serve() == {}), "the launch turns Funnel off")
         self.assertEqual((again.state()["listening"], again.state()["error"]), (False, "port_in_use"))
+
+    def test_turning_on_while_turning_off_is_kept_for_the_next_launch(self):
+        """An off still waiting on tailscale must not save over an on that came after it."""
+        self.act("on")
+        follow = self.share._follow
+        arrived = []
+
+        def on_arrives_meanwhile():
+            if not arrived:
+                arrived.append(None)
+                arrived[0] = self.act("on")[0]
+            return follow()
+
+        with mock.patch.object(self.share, "_follow", on_arrives_meanwhile):
+            self.act("off")
+        self.assertEqual(arrived, [200])
+        self.assertTrue(self.state()["on"])
+        self.assertIs(json.loads(self.config_path.read_text())["share_on"], True)
+
+    def test_checking_again_needs_no_save_when_sharing_is_on(self):
+        """Kiểm tra lại turns on what is already on; a read-only settings file must not stop it reaching Funnel."""
+        self.set_node({**READY, "BackendState": "Stopped"})
+        self.assertEqual(self.act("on")[1]["remote"]["state"], "stopped")
+        self.set_node(READY)
+        with mock.patch.object(ConfigFile, "update", side_effect=PermissionError("read-only")):
+            status, state = self.act("on")
+        self.assertEqual((status, state["remote"]["state"]), (200, "on"))
 
     def test_showing_the_card_starts_no_folder_watcher(self):
         """Nobody can visit while sharing is off, so the card counts photos without watching every album folder."""

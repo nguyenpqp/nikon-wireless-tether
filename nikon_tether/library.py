@@ -482,13 +482,15 @@ class PhotoLibrary:
     def _render(self, source: Path, target: Path, kind: Rendition, abandoned: Callable[[], bool] | None) -> None:
         target.parent.mkdir(exist_ok=True)
         partial = _partial(target)
-        with _acquired(self._render_slots[kind], abandoned), Image.open(source) as image:
+        # A new file, never one already there: a symlink in its place would be written through, onto a file elsewhere.
+        partial.unlink(missing_ok=True)
+        with _acquired(self._render_slots[kind], abandoned), Image.open(source) as image, partial.open("xb") as out:
             # draft() makes the decoder scale by DCT, about 10x faster on 24 MP files.
             image.draft("RGB", (kind.size, kind.size))
             image = ImageOps.exif_transpose(image)
             image.thumbnail((kind.size, kind.size))
             image.convert("RGB").save(
-                partial, format="JPEG", quality=kind.quality, icc_profile=image.info.get("icc_profile")
+                out, format="JPEG", quality=kind.quality, icc_profile=image.info.get("icc_profile")
             )
         os.replace(partial, target)
         size = target.stat().st_size

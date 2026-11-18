@@ -1783,7 +1783,6 @@ function flashHint(side) {
 
 let hoverX = null;
 let hoverSide = 0;
-// A step flashes its own side, so only a mouse move announces the side it enters; a mouse swipe would flash both.
 function hover(x, { flash = false } = {}) {
   const side = x === null || pointers.size ? 0 : sideOf(x);
   const ok = side !== 0 && canStep(side);
@@ -1904,7 +1903,7 @@ scroller.addEventListener("pointermove", (e) => {
       dropTap();
       // The first few pixels pick the axis for the whole drag, so a diagonal swipe either steps or closes, never both.
       if (!press.zoomed && !press.dismissed) press.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : e.pointerType === "mouse" ? null : "y";
-      if (!press.axis) scroller.classList.add("dragging");
+      if (press.zoomed) scroller.classList.add("dragging");
     }
     press.trail.push([...cur, e.timeStamp]);
     while (press.trail.length > 2 && e.timeStamp - press.trail[0][2] > 100) press.trail.shift();
@@ -1927,6 +1926,7 @@ scroller.addEventListener("pointerleave", (e) => {
 const endPointer = (e) => {
   const due = lastTap?.due && lastTap;
   endPress(e);
+  if (!pointers.size) hover(hoverX);
   if (!due || pointers.size) return;
   if (!due.dropped && e.type === "pointerup") due.due();
   else if (lastTap === due) lastTap = null;

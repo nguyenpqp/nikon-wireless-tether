@@ -14,10 +14,16 @@ fun localAddresses(context: Context): List<LocalAddress> {
     return NetworkInterface.getNetworkInterfaces().toList()
         .filter { it.isUp && !it.isLoopback }
         .flatMap { iface ->
-            iface.inetAddresses.toList().filterIsInstance<Inet4Address>().map {
+            iface.inetAddresses.toList().filterIsInstance<Inet4Address>().filterNot(::isClat).map {
                 LocalAddress(it.hostAddress!!, iface.name, kinds[iface.name] ?: R.string.network_unjoined)
             }
         }
+}
+
+/** 192.0.0.0/29 is the phone's own IPv4 shim on IPv6-only mobile data; no camera can reach it. */
+private fun isClat(address: Inet4Address): Boolean {
+    val b = address.address
+    return b[0] == 192.toByte() && b[1] == 0.toByte() && b[2] == 0.toByte() && b[3].toInt() and 0xF8 == 0
 }
 
 /**

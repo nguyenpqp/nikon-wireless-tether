@@ -69,7 +69,7 @@ def main() -> int:
         store(ftp, name, make_jpeg(seed=2)).startswith("226"),
         not store_truncated(ftp, f"DSC_{args.stem}_cut.JPG", full).startswith("226"),
         store(ftp, f"DSC_{args.stem}.NEF", b"\x4d\x4d\x00\x2a" + bytes(4096)).startswith("226"),
-        store(ftp, f"DSC_{args.stem}_fake.JPG", b"not a jpeg\n" * 100).startswith("226"),
+        not store(ftp, f"DSC_{args.stem}_fake.JPG", b"not a jpeg\n" * 100).startswith("226"),
     ]
     log(f"SIZE {name} -> {ftp.sendcmd(f'SIZE {name}')}")
     log(f"NLST -> {ftp.nlst()}")

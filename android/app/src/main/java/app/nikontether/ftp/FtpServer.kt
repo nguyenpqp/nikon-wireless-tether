@@ -23,17 +23,21 @@ data class FtpConfig(
 /** One STOR as the server received it. [complete] is false when the data connection failed mid-transfer. */
 class Upload(val name: String, val file: File, val complete: Boolean)
 
-/** The camera hears 226 when [onUpload] returns true, else 451. The upload's file is deleted once [onUpload] returns. */
+/** What the camera hears about an upload. Only [RETRY] answers 451, which asks the camera to send it again. */
+enum class Outcome { KEPT, IGNORED, RETRY }
+
+/** The upload's file is deleted once [onUpload] returns. */
 class FtpServer(
     private val config: FtpConfig,
     private val incomingDir: File,
-    private val onUpload: (Upload) -> Boolean,
+    private val onUpload: (Upload) -> Outcome,
     private val log: (String) -> Unit,
 ) {
     private val listener = ServerSocket()
     /** Control, passive and data sockets of every session, so [stop] also cuts transfers in progress. */
     private val open = ConcurrentHashMap.newKeySet<Closeable>()
     private val nextPassivePort = AtomicInteger(0)
+    @Volatile private var stopped = false
 
     @Throws(IOException::class)
     fun start() {
@@ -51,7 +55,11 @@ class FtpServer(
                 } catch (e: IOException) {
                     break
                 }
-                open += socket
+                try {
+                    track(socket)
+                } catch (e: IOException) {
+                    break
+                }
                 thread(name = "ftp-session", isDaemon = true) {
                     try {
                         Session(socket).run()
@@ -66,11 +74,20 @@ class FtpServer(
     }
 
     fun stop() {
+        stopped = true
         listener.close()
         open.forEach { it.close() }
     }
 
-    private fun <T : Closeable> track(closeable: T): T = closeable.also { open += it }
+    /** Added before [stopped] is read, so a socket opened while [stop] runs is closed by one or the other. */
+    private fun <T : Closeable> track(closeable: T): T {
+        open += closeable
+        if (stopped) {
+            closeTracked(closeable)
+            throw IOException("server stopped")
+        }
+        return closeable
+    }
 
     private fun closeTracked(closeable: Closeable) {
         open -= closeable
@@ -98,7 +115,7 @@ class FtpServer(
                     if (!handle(verb, arg)) return
                 }
             } finally {
-                passive?.let(::closeTracked)
+                dropPassive()
             }
         }
 
@@ -152,15 +169,22 @@ class FtpServer(
         }
 
         private fun passiveMode() {
-            val address = control.localAddress as? Inet4Address ?: return reply("425 Use EPSV on IPv6")
+            val address = control.localAddress as? Inet4Address ?: run {
+                dropPassive()
+                return reply("425 Use EPSV on IPv6")
+            }
             val port = openPassive() ?: return
             val host = address.hostAddress!!.replace('.', ',')
             reply("227 Entering Passive Mode ($host,${port shr 8},${port and 0xff})")
         }
 
-        private fun openPassive(): Int? {
+        private fun dropPassive() {
             passive?.let(::closeTracked)
             passive = null
+        }
+
+        private fun openPassive(): Int? {
+            dropPassive()
             val range = config.passivePorts
             val count = range.last - range.first + 1
             val start = nextPassivePort.getAndIncrement()
@@ -191,8 +215,10 @@ class FtpServer(
 
         /** Only the camera's own address may connect, or anyone on the network could slip in a file without the password. */
         private fun acceptData(listener: ServerSocket): Socket? {
+            val deadline = System.currentTimeMillis() + DATA_TIMEOUT_MS
             try {
                 while (true) {
+                    listener.soTimeout = (deadline - System.currentTimeMillis()).toInt().coerceAtLeast(1)
                     val socket = listener.accept()
                     if (socket.inetAddress == control.inetAddress) {
                         socket.soTimeout = DATA_TIMEOUT_MS
@@ -218,7 +244,13 @@ class FtpServer(
             val listener = takePassive() ?: return
             reply("150 Ready to receive $name")
             val data = acceptData(listener) ?: return
-            val file = File.createTempFile("upload", ".part", incomingDir)
+            val file = try {
+                File.createTempFile("upload", ".part", incomingDir)
+            } catch (e: IOException) {
+                closeTracked(data)
+                reply("451 Cannot store the upload")
+                return
+            }
             try {
                 val (bytes, complete) = try {
                     receive(data.getInputStream(), file)
@@ -226,9 +258,14 @@ class FtpServer(
                     closeTracked(data)
                 }
                 log("received $name: $bytes bytes${if (complete) "" else ", connection failed"}")
-                val accepted = onUpload(Upload(name, file, complete))
-                if (accepted) sizes[name] = bytes
-                reply(if (accepted) "226 Transfer complete" else "451 Upload discarded")
+                when (onUpload(Upload(name, file, complete))) {
+                    Outcome.KEPT -> {
+                        sizes[name] = bytes
+                        reply("226 Transfer complete")
+                    }
+                    Outcome.IGNORED -> reply("226 Received, not a JPEG")
+                    Outcome.RETRY -> reply("451 Upload discarded")
+                }
             } finally {
                 file.delete()
             }

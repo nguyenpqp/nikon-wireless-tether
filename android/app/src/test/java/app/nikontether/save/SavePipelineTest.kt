@@ -78,12 +78,18 @@ class SavePipelineTest {
     }
 
     @Test
-    fun `files that are not JPEG never reach the album`() {
+    fun `files named as another format never reach the album`() {
+        val album = FakeAlbum()
+        assertEquals(UploadResult.NotJpeg("DSC_0005.NEF"), SavePipeline(album).save(upload("DSC_0005.NEF", jpeg)))
+        assertTrue(album.photos.isEmpty())
+    }
+
+    @Test
+    fun `a JPEG name with broken content counts as truncated so the camera resends it`() {
         val album = FakeAlbum()
         val pipeline = SavePipeline(album)
-        assertEquals(UploadResult.NotJpeg("DSC_0005.NEF"), pipeline.save(upload("DSC_0005.NEF", jpeg)))
-        assertEquals(UploadResult.NotJpeg("fake.JPG"), pipeline.save(upload("fake.JPG", "not a jpeg".toByteArray())))
-        assertEquals(UploadResult.NotJpeg("empty.JPG"), pipeline.save(upload("empty.JPG", byteArrayOf())))
+        assertEquals(UploadResult.Truncated("fake.JPG"), pipeline.save(upload("fake.JPG", "not a jpeg".toByteArray())))
+        assertEquals(UploadResult.Truncated("empty.JPG"), pipeline.save(upload("empty.JPG", byteArrayOf())))
         assertTrue(album.photos.isEmpty())
     }
 

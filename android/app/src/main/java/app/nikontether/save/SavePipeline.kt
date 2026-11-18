@@ -20,9 +20,9 @@ class SavePipeline(private val album: Album) {
         return try {
             when {
                 !isJpegName(name) -> UploadResult.NotJpeg(name)
-                !upload.complete -> UploadResult.Truncated(name)
-                !startsWithJpegMarker(upload.file) -> UploadResult.NotJpeg(name)
-                !endsWithJpegMarker(upload.file) -> UploadResult.Truncated(name)
+                // A .JPG with a bad start is a broken transfer, not another format, so the camera should send it again.
+                !upload.complete || !startsWithJpegMarker(upload.file) || !endsWithJpegMarker(upload.file) ->
+                    UploadResult.Truncated(name)
                 else -> album.add(uniqueName(name, album.namesStartingWith(name.substringBeforeLast('.'))), upload.file)
             }
         } catch (e: Exception) {

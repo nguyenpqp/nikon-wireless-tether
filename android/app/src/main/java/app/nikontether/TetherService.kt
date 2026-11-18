@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import app.nikontether.ftp.FtpServer
+import app.nikontether.ftp.Outcome
 import app.nikontether.ftp.Upload
 import app.nikontether.save.MediaStoreAlbum
 import app.nikontether.save.SavePipeline
@@ -77,7 +78,7 @@ class TetherService : Service() {
         }
     }
 
-    private fun onUpload(pipeline: SavePipeline, upload: Upload): Boolean {
+    private fun onUpload(pipeline: SavePipeline, upload: Upload): Outcome {
         val result = pipeline.save(upload)
         when (result) {
             is UploadResult.Saved -> Log.i(TAG, "saved ${upload.name} as ${result.name} (${result.uri})")
@@ -92,8 +93,11 @@ class TetherService : Service() {
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
             }
         }
-        // 4xx tells the camera to retry, which helps a cut or unsaved photo but never a NEF.
-        return result is UploadResult.Saved || result is UploadResult.NotJpeg
+        return when (result) {
+            is UploadResult.Saved -> Outcome.KEPT
+            is UploadResult.NotJpeg -> Outcome.IGNORED
+            is UploadResult.Truncated, is UploadResult.Failed -> Outcome.RETRY
+        }
     }
 
     override fun onDestroy() {

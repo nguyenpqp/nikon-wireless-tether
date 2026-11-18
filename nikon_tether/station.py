@@ -115,6 +115,9 @@ class Station:
             if new.http_port != old.http_port:
                 viewer = _bind("http_port", lambda: self._new_viewer(new.http_port))
             try:
+                # Started before FTP changes, so a viewer that cannot start leaves FTP as it was.
+                if viewer is not None:
+                    viewer.start()
                 if restart_ftp:
                     self._swap_ftp(old.ftp, new.ftp)
             except Exception:
@@ -123,7 +126,6 @@ class Station:
                 raise
             retired = None
             if viewer is not None:
-                viewer.start()
                 retired, self.viewer = self.viewer, viewer
             self.settings = new
             self._save(old, new)
@@ -152,29 +154,30 @@ class Station:
             self._unsaved = set()
 
     def _swap_ftp(self, old: FtpSettings, new: FtpSettings) -> None:
-        same_port = new.port == old.port
-        if same_port:
+        stopped = self._ftp_down
+        if new.port == old.port and not stopped:
             # The same port cannot be bound twice, so the old server goes first and comes back if the new one fails.
             self._stop_ftp()
+            stopped = True
         try:
             fresh = _bind("ftp.port", lambda: self._new_ftp(new))
+            if not stopped:
+                self._stop_ftp()
+                stopped = True
+            self._start_ftp(fresh)
         except Exception as err:
-            if same_port or self._ftp_down:
+            if stopped:
                 self._restore_ftp(old, err)
             raise
-        if not same_port:
-            self._stop_ftp()
-        self._start_ftp(fresh)
 
     def _restore_ftp(self, old: FtpSettings, cause: Exception) -> None:
         try:
-            ftp = self._new_ftp(old)
+            self._start_ftp(self._new_ftp(old))
         except Exception:
             log.exception("FTP is down: the old settings could not be restored either")
             self._ftp_down = True
             errors = cause.errors if isinstance(cause, InvalidSettings) else {}
             raise InvalidSettings({**errors, "": FTP_DOWN}) from cause
-        self._start_ftp(ftp)
 
     def _stop_ftp(self) -> None:
         self.ftp.stop()

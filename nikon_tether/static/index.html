@@ -1363,7 +1363,11 @@ async function refreshSettings(withForm) {
   }
   renderSetup();
   if (withForm) fillSettingsForm();
-  if (data.saved === false) setNote(UNSAVED_TEXT, "error");
+  if (data.saved === false) {
+    // The note lives inside the folded form, and a reload after a web port change folds it again.
+    $("edit").open = true;
+    setNote(UNSAVED_TEXT, "error");
+  }
   clearInterval(admin.poll);
   if (admin.settings.ftp && !$("setup").hidden) {
     pollStatus();

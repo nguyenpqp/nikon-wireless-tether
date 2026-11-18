@@ -1282,15 +1282,44 @@ class AdminFtpSettingsTests(AdminCase):
         self.login(ftp_port).voidcmd("NOOP")
         self.assertEqual(get_json(self.http_port, "/api/admin/status")[1]["camera"]["state"], "logged_in")
 
-    def test_ftp_that_binds_but_cannot_start_is_reported_down_and_a_resave_restarts_it(self):
+    def test_ftp_that_binds_but_cannot_start_brings_the_old_server_back(self):
+        ftp_port = self.raw["ftp"]["port"]
+        real_start = FtpService.start
+        for ftp_change in ({"password": "other-pw"}, {"port": free_port()}):
+            with self.subTest(ftp_change):
+                calls = []
+
+                def fails_once(service):
+                    calls.append(service)
+                    if len(calls) == 1:
+                        raise RuntimeError("can't start new thread")
+                    real_start(service)
+
+                with mock.patch.object(FtpService, "start", fails_once):
+                    self.assertEqual(self.save({}, ftp_change)[0], 500)
+                self.login(ftp_port).voidcmd("NOOP")
+                if "port" in ftp_change:
+                    self.assertTrue(refused(ftp_change["port"]), "the port the new server bound must be released")
+
+    def test_ftp_that_cannot_start_at_all_is_reported_down_and_a_resave_restarts_it(self):
         ftp_port = self.raw["ftp"]["port"]
         with mock.patch.object(FtpService, "start", side_effect=RuntimeError("can't start new thread")):
-            self.assertEqual(self.save({}, {"password": "other-pw"})[0], 500)
-        self.assertTrue(refused(ftp_port), "the port the new server bound must be released")
+            status, body = self.save({}, {"password": "other-pw"})
+        self.assertEqual((status, body["errors"].get("")), (400, "ftp_down"))
+        self.assertTrue(refused(ftp_port))
         self.assertEqual(get_json(self.http_port, "/api/admin/status")[1]["camera"], {"state": "ftp_down"})
 
         self.assertEqual(self.save({}, {"password": "other-pw"})[0], 200)
         self.login(ftp_port, USER, "other-pw").voidcmd("NOOP")
+
+    def test_viewer_that_binds_but_cannot_start_leaves_ftp_and_the_web_port_as_they_were(self):
+        """Otherwise the camera needs a password the page does not show, and the new port stays taken by this program."""
+        ftp_port, new_http = self.raw["ftp"]["port"], free_port()
+        with mock.patch.object(ViewerServer, "start", side_effect=RuntimeError("can't start new thread")):
+            self.assertEqual(self.save({"http_port": new_http}, {"password": "other-pw"})[0], 500)
+        self.assertTrue(refused(new_http), "the new web port must be released")
+        self.login(ftp_port).voidcmd("NOOP")
+        self.assertEqual(get_json(self.http_port, "/api/admin/settings")[1]["settings"], self.raw)
 
     def test_retry_on_a_taken_port_while_ftp_is_down_brings_the_old_server_back(self):
         """The admin may try another port to recover; that port being taken must not keep the camera without a server."""

@@ -1313,7 +1313,7 @@ $("folder-label").onclick = async () => {
 };
 
 // The PC running tether is the admin: it sets up the camera and changes settings. Every other device only views.
-const admin = { on: false, settings: null, addresses: [], camera: null, autoOpened: false, poll: 0, ticks: 0, qr: null, mode: stored("setup-mode") === "ap" ? "ap" : "router" };
+const admin = { on: false, settings: null, addresses: [], camera: null, autoOpened: false, poll: 0, ticks: 0, qr: null };
 const ERROR_TEXT = {
   conflict: "Trùng với một cổng khác trong cài đặt.",
   held: "Chương trình đang dùng cổng này cho phần còn lại. Đổi cổng kia trước, lưu, rồi đổi cổng này.",
@@ -1337,17 +1337,17 @@ function startAdmin() {
 }
 
 function setSetupMode(mode) {
-  admin.mode = mode;
-  store("setup-mode", mode);
   $("setup-ftp").dataset.setup = mode;
-  $("mode-router").setAttribute("aria-selected", String(mode === "router"));
-  $("mode-ap").setAttribute("aria-selected", String(mode === "ap"));
-  if (admin.settings?.ftp) renderAddresses();
+  for (const m of ["router", "ap"]) $(`mode-${m}`).setAttribute("aria-selected", String(m === mode));
 }
 
-$("mode-router").onclick = () => setSetupMode("router");
-$("mode-ap").onclick = () => setSetupMode("ap");
-setSetupMode(admin.mode);
+for (const m of ["router", "ap"]) {
+  $(`mode-${m}`).onclick = () => {
+    store("setup-mode", m);
+    setSetupMode(m);
+  };
+}
+setSetupMode(stored("setup-mode") === "ap" ? "ap" : "router");
 
 function openSetup(auto) {
   admin.autoOpened = auto;
@@ -1379,16 +1379,10 @@ function loadQr() {
 }
 
 async function refreshSettings(withForm) {
-  let data;
-  try {
-    const r = await fetch("/api/admin/settings", { cache: "no-store" });
-    if (!r.ok) return;
-    data = await r.json();
-    admin.settings = data.settings;
-    admin.addresses = data.addresses;
-  } catch {
-    return;
-  }
+  const data = await fetchSettings();
+  if (!data) return;
+  admin.settings = data.settings;
+  admin.addresses = data.addresses;
   renderSetup();
   if (withForm) fillSettingsForm();
   if (data.saved === false) {
@@ -1409,16 +1403,18 @@ function pollSetup() {
   if (++admin.ticks % 2 === 0) pollAddresses();
 }
 
-async function pollAddresses() {
-  let addresses;
+async function fetchSettings() {
   try {
     const r = await fetch("/api/admin/settings", { cache: "no-store" });
-    if (!r.ok) return;
-    addresses = (await r.json()).addresses;
+    return r.ok ? await r.json() : null;
   } catch {
-    return;
+    return null;
   }
-  if (JSON.stringify(addresses) === JSON.stringify(admin.addresses)) return;
+}
+
+async function pollAddresses() {
+  const addresses = (await fetchSettings())?.addresses;
+  if (!addresses || JSON.stringify(addresses) === JSON.stringify(admin.addresses)) return;
   admin.addresses = addresses;
   renderAddresses();
   renderQr();
@@ -1448,8 +1444,7 @@ function renderAddresses() {
   if (admin.addresses.length === 0) address.append("<IP của máy tính này>", hint(NO_LAN_HINT));
   else {
     address.append(admin.addresses.join(", "));
-    if (admin.mode === "ap") address.append(hint("Chọn IP mới hiện ra sau khi máy tính nối vào Wi-Fi của máy ảnh."));
-    else if (admin.addresses.length > 1) address.append(hint("Chọn một IP cùng mạng với máy ảnh."));
+    if (admin.addresses.length > 1) address.append(hint("Chọn một IP cùng mạng với máy ảnh."));
   }
 }
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import errno
 import logging
+import socket
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -109,6 +110,8 @@ class Station:
                 raise InvalidSettings({"": FOLDER_MISSING})
             viewer = None
             if new.http_port != old.http_port:
+                if _listening_on_loopback(new.http_port):
+                    raise InvalidSettings({"http_port": IN_USE})
                 viewer = _bind("http_port", lambda: self._new_viewer(new.http_port))
             try:
                 if restart_ftp:
@@ -203,6 +206,20 @@ def _refuse_ports_held_by_the_other_server(old: Settings, new: Settings) -> None
         held["ftp.port"] = HELD
     if held:
         raise InvalidSettings(held)
+
+
+def _listening_on_loopback(port: int) -> bool:
+    """SO_REUSEADDR lets the viewer bind 0.0.0.0 beside a program on 127.0.0.1, and IPv4 never clashes with [::1].
+
+    Either one would then answer http://localhost:<port>, so the page would move to the other program.
+    """
+    for host in ("127.0.0.1", "::1"):
+        try:
+            socket.create_connection((host, port), timeout=1).close()
+        except OSError:
+            continue
+        return True
+    return False
 
 
 def _bind(field: str, make):

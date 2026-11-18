@@ -1075,6 +1075,7 @@ class AdminCase(unittest.TestCase):
     """The admin page on the PC changes the FTP and web settings of the running servers."""
 
     ftp_enabled = True
+    host = "127.0.0.1"
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -1094,7 +1095,7 @@ class AdminCase(unittest.TestCase):
             parse_settings(self.raw, self.ftp_enabled),
             ConfigFile(self.config_path),
             lambda: ["192.168.1.20"],
-            host="127.0.0.1",
+            host=self.host,
             on_applied=self.applied,
             auth_failed_timeout=0.05,
         )
@@ -1437,6 +1438,28 @@ class AdminHttpPortTests(AdminCase):
             return r.status, r.read()
         finally:
             conn.close()
+
+
+class AdminWildcardHostTests(AdminCase):
+    """A real launch listens on every address, and SO_REUSEADDR lets that bind succeed beside a loopback-only listener."""
+
+    host = "0.0.0.0"
+
+    def test_web_port_another_program_holds_on_loopback_keeps_the_old_viewer(self):
+        """The page would move to http://localhost:<port>, reach the other program, and lose the admin page for good."""
+        old_port = self.http_port
+        for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+            with self.subTest(address), socket.socket(family) as blocker:
+                try:
+                    blocker.bind((address, 0))
+                except OSError:
+                    self.skipTest(f"{address} cannot be bound here")
+                blocker.listen()
+
+                self.assertEqual(self.save({"http_port": blocker.getsockname()[1]}), (400, {"errors": {"http_port": "in_use"}}))
+                self.assertEqual(self.http_port, old_port)
+                self.assertEqual(AdminHttpPortTests.http_get(old_port, "/")[0], 200)
+        self.assertNotIn("http_port", self.saved())
 
 
 class AdminAccessTests(AdminCase):

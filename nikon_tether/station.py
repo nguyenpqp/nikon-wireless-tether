@@ -7,6 +7,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .config import ConfigFile
 from .ftp import CameraEvent, Disconnected, FtpService, LoggedIn, LoginFailed, Uploaded
@@ -26,6 +27,9 @@ from .settings import (
     settings_to_json,
 )
 from .web import CameraChanged, ViewerServer
+
+if TYPE_CHECKING:
+    from .share import Share
 
 log = logging.getLogger(__name__)
 _ADDRESS_IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}
@@ -66,6 +70,7 @@ class Station:
         on_folder_changed: Callable[[Path], None] | None = None,
         on_applied: Callable[[Settings], None] = lambda settings: None,
         auth_failed_timeout: float = 3,
+        share: "Share | None" = None,
     ):
         self.library = library
         self.settings = settings
@@ -75,6 +80,7 @@ class Station:
         self.on_folder_changed = on_folder_changed
         self.on_applied = on_applied
         self.auth_failed_timeout = auth_failed_timeout
+        self.share = share
         self.camera = Camera()
         self.ftp: FtpService | None = None
         self._ftp_down = False
@@ -248,7 +254,13 @@ class Station:
         if _listening_on_loopback(port):
             raise OSError(errno.EADDRINUSE, f"another program listens on localhost:{port}")
         return ViewerServer(
-            self.library, self.host, port, on_folder_changed=self.on_folder_changed, station=self, dialog_lock=self._dialog_lock
+            self.library,
+            self.host,
+            port,
+            on_folder_changed=self.on_folder_changed,
+            station=self,
+            dialog_lock=self._dialog_lock,
+            share=self.share,
         )
 
 

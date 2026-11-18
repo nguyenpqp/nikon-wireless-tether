@@ -1398,12 +1398,12 @@ class FolderSwitchTests(AppCase):
         return [p["name"] for p in self.json_get("/api/photos")["photos"]]
 
     def test_viewer_on_this_computer_sees_the_full_path_and_may_change_it(self):
-        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True})
+        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True, "album": False})
 
     def test_lan_viewer_sees_only_the_folder_name_and_cannot_change_it(self):
         """Anyone on the shoot's Wi-Fi can open the viewer; they must not learn the PC's paths or move the shoot."""
         with mock.patch("nikon_tether.web.is_loopback", return_value=False):
-            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False, "local": False})
+            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False, "local": False, "album": False})
             self.assertEqual(self.choose()[0], 403)
         self.chooser.assert_not_called()
 
@@ -1437,7 +1437,7 @@ class FolderSwitchTests(AppCase):
         status, body = self.choose()
 
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True})
+        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True, "album": False})
         self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2", "epoch": self.json_get("/api/photos")["epoch"]}))
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])
         self.assertEqual(self.http_get("/photos/DSC_0100.JPG")[2], (self.other / "DSC_0100.JPG").read_bytes())

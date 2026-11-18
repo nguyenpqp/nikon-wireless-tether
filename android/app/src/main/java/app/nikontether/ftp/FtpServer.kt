@@ -99,6 +99,7 @@ class FtpServer(
         private val output = control.getOutputStream().bufferedWriter(Charsets.UTF_8)
         private var user: String? = null
         private var loggedIn = false
+        private var failedLogins = 0
         private var cwd = "/"
         private var passive: ServerSocket? = null
         private val sizes = HashMap<String, Long>()
@@ -132,7 +133,17 @@ class FtpServer(
                 }
                 "PASS" -> {
                     loggedIn = user == config.user && arg == config.password
-                    reply(if (loggedIn) "230 Logged in" else "530 Login incorrect")
+                    if (loggedIn) {
+                        reply("230 Logged in")
+                        return true
+                    }
+                    // Same as pyftpdlib on the PC: an 8-digit password on a shared router must not be guessable at line speed.
+                    Thread.sleep(FAILED_LOGIN_DELAY_MS)
+                    if (++failedLogins >= MAX_LOGIN_ATTEMPTS) {
+                        reply("421 Too many failed logins")
+                        return false
+                    }
+                    reply("530 Login incorrect")
                 }
                 "SYST" -> reply("215 UNIX Type: L8")
                 "FEAT" -> reply("211-Features:\r\n EPSV\r\n PASV\r\n SIZE\r\n UTF8\r\n211 End")
@@ -307,6 +318,8 @@ class FtpServer(
     private companion object {
         val PRE_LOGIN = setOf("USER", "PASS", "QUIT", "SYST", "FEAT", "OPTS", "NOOP")
         const val DATA_TIMEOUT_MS = 30_000
+        const val FAILED_LOGIN_DELAY_MS = 3_000L
+        const val MAX_LOGIN_ATTEMPTS = 3
 
         fun baseName(path: String) = path.substringAfterLast('/').substringAfterLast('\\').trim()
     }

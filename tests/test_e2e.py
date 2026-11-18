@@ -844,6 +844,13 @@ class FolderSwitchTests(AppCase):
         self.assertFalse((self.photos_dir / "DSC_0102.JPG").exists())
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG", "DSC_0102.JPG"])
 
+    def test_photos_in_the_chosen_folder_are_rendered_before_anyone_opens_them(self):
+        """After a switch the viewer opens the newest photo of the new folder at once, so its preview must already be waiting."""
+        self.chooser.return_value = self.other
+        self.assertEqual(self.choose()[0], 200)
+        rendered = [self.other / folder / name for folder in (".thumbs", ".previews") for name in ("DSC_0100.JPG", "DSC_0101.JPG")]
+        self.assertTrue(wait_until(lambda: all(p.exists() for p in rendered), timeout=10))
+
     def test_camera_still_logged_in_from_before_the_switch_uploads_into_the_new_folder(self):
         """The camera keeps its FTP session for the whole shoot, so its next photo must not land in the folder just left."""
         ftp = self.connect_ftp()
@@ -869,20 +876,26 @@ class FolderSwitchTests(AppCase):
         self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
         old_thumbs = self.photos_dir / ".thumbs"
         before = sorted(p.name for p in old_thumbs.iterdir())
+        old_preview = self.photos_dir / ".previews" / "DSC_0001.JPG"
+        self.assertTrue(wait_until(old_preview.exists, timeout=10))
+        preview = old_preview.read_bytes()
         self.chooser.return_value = self.other
         self.assertEqual(self.choose()[0], 200)
 
-        targets = [".thumbs/DSC_0001.JPG", ".thumbs/x.jpg", "/.thumbs/x.jpg"]
+        targets = [".thumbs/DSC_0001.JPG", ".thumbs/x.jpg", "/.thumbs/x.jpg", ".previews/DSC_0001.JPG", "/.previews/x.jpg"]
         if os.name == "nt":
-            targets += [".THUMBS/x.jpg", ".thumbs./x.jpg", ".thumbs /x.jpg"]
+            targets += [".THUMBS/x.jpg", ".thumbs./x.jpg", ".thumbs /x.jpg", ".PREVIEWS/x.jpg", ".previews./x.jpg"]
         for target in targets:
             with self.subTest(target):
                 with self.assertRaises(ftplib.error_perm) as ctx:
                     self.upload(ftp, target, b"planted")
                 self.assertTrue(str(ctx.exception).startswith("550"))
-        with self.assertRaises(ftplib.error_perm):
-            ftp.cwd(".thumbs")
+        for folder in (".thumbs", ".previews"):
+            with self.assertRaises(ftplib.error_perm):
+                ftp.cwd(folder)
         self.assertEqual(sorted(p.name for p in old_thumbs.iterdir()), before)
+        self.assertEqual(sorted(p.name for p in old_preview.parent.iterdir()), ["DSC_0001.JPG"])
+        self.assertEqual(old_preview.read_bytes(), preview)
 
     def test_truncated_upload_from_an_old_session_leaves_nothing_behind(self):
         ftp = self.connect_ftp()

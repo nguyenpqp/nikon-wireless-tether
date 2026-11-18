@@ -5,6 +5,7 @@ import json
 import logging
 import queue
 import re
+import select
 import shutil
 import socket
 import sys
@@ -16,7 +17,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import folder_dialog
-from .library import PREVIEW, THUMB, FolderChanged, PhotoLibrary, Rendition, folder_name
+from .library import PREVIEW, THUMB, Abandoned, FolderChanged, PhotoLibrary, Rendition, folder_name
 from .settings import INVALID, Busy, InvalidSettings
 
 if TYPE_CHECKING:
@@ -268,7 +269,10 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_photo(self, name: str, kind: Rendition | None):
         library = self.server.library
         try:
-            path = library.path(name) if kind is None else library.rendition(name, kind)
+            path = library.path(name) if kind is None else library.rendition(name, kind, self._client_gone)
+        except Abandoned:
+            self.close_connection = True
+            return
         except KeyError:
             self._send(404, b"not found", "text/plain")
             return
@@ -277,6 +281,14 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(500, b"cannot read photo", "text/plain")
             return
         self._send_file(path, "image/jpeg", IMMUTABLE)
+
+    def _client_gone(self) -> bool:
+        # A browser cancels an image it no longer shows by closing the connection, so the socket reads as ended.
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+            return bool(readable) and not self.connection.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return True
 
     def _stream_events(self):
         library = self.server.library

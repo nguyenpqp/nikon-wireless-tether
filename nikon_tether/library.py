@@ -8,6 +8,8 @@ import shutil
 import threading
 import time
 import uuid
+from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -46,6 +48,10 @@ RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
 
 class IncompleteJpeg(ValueError):
     """The file does not end with a JPEG end-of-image marker."""
+
+
+class Abandoned(Exception):
+    """Nobody waits for the rendition any more."""
 
 
 @dataclass(frozen=True)
@@ -283,7 +289,7 @@ class PhotoLibrary:
                 raise KeyError(name)
             return self.directory / name
 
-    def rendition(self, name: str, kind: Rendition) -> Path:
+    def rendition(self, name: str, kind: Rendition, abandoned: Callable[[], bool] = lambda: False) -> Path:
         source = self.path(name)
         target = source.parent / kind.dir / name
         if _is_fresh(target, source):
@@ -291,12 +297,12 @@ class PhotoLibrary:
         # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
         with self._lock:
             render_lock = self._render_locks.setdefault(target, threading.Lock())
-        with render_lock:
+        with _acquired(render_lock, abandoned):
             if _is_fresh(target, source):
                 return target
             target.parent.mkdir(exist_ok=True)
             partial = target.with_name(target.name + ".tmp")
-            with self._render_slots[kind], Image.open(source) as image:
+            with _acquired(self._render_slots[kind], abandoned), Image.open(source) as image:
                 # draft() makes the decoder scale by DCT, about 10x faster on 24 MP files.
                 image.draft("RGB", (kind.size, kind.size))
                 image = ImageOps.exif_transpose(image)
@@ -306,6 +312,17 @@ class PhotoLibrary:
                 )
             os.replace(partial, target)
         return target
+
+
+@contextmanager
+def _acquired(lock, abandoned: Callable[[], bool]):
+    while not lock.acquire(timeout=0.05):
+        if abandoned():
+            raise Abandoned
+    try:
+        yield
+    finally:
+        lock.release()
 
 
 def _is_fresh(target: Path, source: Path) -> bool:

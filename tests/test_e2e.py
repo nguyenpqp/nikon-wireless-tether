@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nikon_tether.config import ConfigFile  # noqa: E402
 from nikon_tether.ftp import FtpService  # noqa: E402
-from nikon_tether.library import RENDITIONS, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
+from nikon_tether.library import RENDER_SLOTS_PER_KIND, RENDITIONS, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
 from nikon_tether.settings import parse_settings  # noqa: E402
 from nikon_tether.station import Station  # noqa: E402
 from nikon_tether.web import IMMUTABLE, ViewerServer, is_loopback  # noqa: E402
@@ -405,6 +405,44 @@ class LargeFolderTests(AppCase):
         for t in threads:
             t.join(30)
         self.assertEqual(results, [(200, 320)] * 16)
+
+    def test_previews_a_viewer_skipped_past_are_not_rendered_ahead_of_a_new_shot(self):
+        """Holding an arrow key asks for a preview of every photo passed and cancels each; rendering those would hold up the photo the user stops on and the next shot."""
+        self.seed(RENDER_SLOTS_PER_KIND + 6)
+        names = [p.name for p in self.library.list()]
+        busy, skipped = names[:RENDER_SLOTS_PER_KIND], names[RENDER_SLOTS_PER_KIND:]
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        rendering: list[str] = []
+        real_open = Image.open
+
+        def held_open(path, *args, **kwargs):
+            if Path(path).name in busy:
+                rendering.append(Path(path).name)
+                gate.wait(10)
+            return real_open(path, *args, **kwargs)
+
+        let_go = []
+        shutdown_request = self.web.shutdown_request
+
+        def release(request):
+            let_go.append(request)
+            shutdown_request(request)
+
+        with mock.patch("nikon_tether.library.Image.open", held_open), mock.patch.object(self.web, "shutdown_request", release):
+            for name in busy:
+                threading.Thread(target=self.http_get, args=(f"/previews/{name}",), daemon=True).start()
+            self.assertTrue(wait_until(lambda: len(rendering) == len(busy)))
+            for name in skipped:
+                with socket.create_connection(("127.0.0.1", self.web.port), timeout=10) as sock:
+                    sock.sendall(f"GET /previews/{name} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode())
+            self.assertTrue(wait_until(lambda: len(let_go) == len(skipped)), "a cancelled request must give up while every render slot is taken")
+
+            self.upload(self.connect_ftp(), "DSC_NEW.JPG", make_jpeg(seed=8))
+            gate.set()
+            previews = self.photos_dir / ".previews"
+            self.assertTrue(wait_until(lambda: (previews / "DSC_NEW.JPG").exists()))
+        self.assertEqual(sorted(p.name for p in previews.glob("*.JPG")), sorted(busy + ["DSC_NEW.JPG"]))
 
 
 class ViewerSecurityTests(AppCase):

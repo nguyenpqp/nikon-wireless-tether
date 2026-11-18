@@ -10,8 +10,7 @@ android {
     defaultConfig {
         applicationId = "app.nikontether"
         minSdk = 29
-        // 37 blocks incoming LAN connections without the ACCESS_LOCAL_NETWORK runtime permission.
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
     }

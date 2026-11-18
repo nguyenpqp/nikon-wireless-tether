@@ -64,6 +64,7 @@ private val permissions = buildList {
     } else {
         add(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) add(Manifest.permission.ACCESS_LOCAL_NETWORK)
 }.toTypedArray()
 
 @Composable
@@ -105,7 +106,7 @@ private fun MainScreen() {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
-            StatusCard(state)
+            StatusCard(state, Manifest.permission.ACCESS_LOCAL_NETWORK in denied)
             CameraSetupCard(addresses, password)
             PermissionNotes(denied)
         }
@@ -113,10 +114,13 @@ private fun MainScreen() {
 }
 
 @Composable
-private fun StatusCard(state: TetherState) {
+private fun StatusCard(state: TetherState, localNetworkDenied: Boolean) {
     val context = LocalContext.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (localNetworkDenied) {
+                Text(stringResource(R.string.local_network_denied), color = MaterialTheme.colorScheme.error)
+            }
             when (state) {
                 is TetherState.Running -> {
                     Text(stringResource(R.string.status_running), style = MaterialTheme.typography.titleMedium)
@@ -174,7 +178,7 @@ private fun PermissionNotes(denied: Set<String>) {
     if (Manifest.permission.POST_NOTIFICATIONS in denied) {
         Text(stringResource(R.string.notifications_denied), style = MaterialTheme.typography.bodySmall)
     }
-    if (denied.any { it != Manifest.permission.POST_NOTIFICATIONS }) {
+    if (Manifest.permission.READ_MEDIA_IMAGES in denied || Manifest.permission.READ_EXTERNAL_STORAGE in denied) {
         Text(stringResource(R.string.read_denied), style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -26,5 +26,6 @@
     <string name="network_vpn">VPN</string>
     <string name="network_other">Mạng khác</string>
     <string name="notifications_denied">Thông báo đang tắt. App vẫn nhận và lưu ảnh, nhưng không hiện thông báo khi đang chạy.</string>
+    <string name="local_network_denied">Chưa có quyền Thiết bị ở gần, nên máy ảnh chưa kết nối được. Cho phép trong Cài đặt > Ứng dụng > Nikon Tether > Quyền > Thiết bị ở gần.</string>
     <string name="read_denied">Không có quyền xem ảnh. App vẫn lưu ảnh, nhưng chỉ tránh trùng tên với ảnh do chính app lưu.</string>
 </resources>

@@ -892,6 +892,7 @@ function tileList(el, pick) {
 
   function restore(a) {
     if (a && !a.top) {
+      render();
       setPos(lineStart(state.total - 1 - a.index) - a.offset);
       a.pos = pos();
     }

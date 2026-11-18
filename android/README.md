@@ -112,7 +112,7 @@ Test JVM cho phần lưu ảnh (dấu kết thúc JPEG, đặt tên `-1`, `-2`):
 cd android && ./gradlew testDebugUnitTest
 ```
 
-Test đầu cuối trên emulator: cài APK, mở app, bấm **Bắt đầu**, rồi từ thư mục gốc của repo chạy:
+Test đầu cuối trên emulator: cài APK, mở app, cho phép các quyền (trên API 37 phải cho phép Thiết bị ở gần, nếu không kết nối bị chặn và script báo timeout sau 30 giây), bấm **Bắt đầu**, rồi từ thư mục gốc của repo chạy:
 
 ```bash
 .venv/bin/python android/tools/emulator_check.py --serial emulator-5554

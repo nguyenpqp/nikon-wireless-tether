@@ -79,6 +79,14 @@ Bấm **Lưu và áp dụng** thì FTP server khởi động lại với giá tr
 
 Ở chế độ `--no-ftp`, thẻ chỉ nói rằng FTP đang tắt, hiện mã QR và cho đổi cổng trình xem.
 
+### Xóa ảnh
+
+Chỉ trang quản trị xóa được ảnh. Xóa một ảnh: nút thùng rác trên thanh ảnh khi đang xem từng ảnh, hoặc phím Delete (⌫ trên Mac). Xóa nhiều ảnh: ở lưới ảnh bấm nút **Chọn ảnh để xóa** (ô có dấu tích ở đầu trang), bấm từng ảnh để chọn hoặc bỏ chọn, giữ Shift khi bấm để chọn cả dãy từ ảnh bấm trước, rồi bấm **Xóa** (hoặc phím Delete). Esc thoát chế độ chọn.
+
+Trước khi xóa, trang hỏi lại bằng một hộp thoại nói số ảnh và nơi chúng sẽ tới. Ảnh vào Thùng rác của máy tính (Thùng rác trên macOS, Recycle Bin trên Windows, thùng rác freedesktop trên Linux), lấy lại được bằng **Put Back** / **Restore**; ảnh lấy lại hiện trong trình xem từ lần chạy sau (với `--no-ftp` thì ngay, như một ảnh mới tới). Ảnh thu nhỏ và ảnh xem trước của chúng bị xóa hẳn (sẽ được làm lại khi cần). Nếu thư mục nằm trên ổ không có Thùng rác (ổ mạng, ổ chỉ đọc; trên Windows là mọi ổ không phải ổ cứng gắn trong, kể cả USB), hộp thoại nói trước rằng ảnh sẽ bị xóa vĩnh viễn. Mọi máy đang xem bỏ các ảnh đó ngay, giữ nguyên chỗ đang cuộn; ảnh đang mở bị xóa thì chuyển sang ảnh cũ hơn kế bên. Ảnh còn đang được ghi vào (khi một FTP server khác ghi tiếp) và ảnh mà máy tính không cho xóa được báo riêng từng ảnh, các ảnh khác vẫn được xóa.
+
+Thùng rác được gọi qua hệ điều hành bằng thư viện chuẩn của Python (ctypes), không cần cài thêm gì: trên macOS là `NSFileManager trashItemAtURL`, không cần quyền điều khiển Finder; trên Windows là `SHFileOperationW` với `FOF_ALLOWUNDO`.
+
 Giới hạn đã biết: một giá trị sửa trên trang mà chỉ hợp lệ khi đi cùng một cờ của lần chạy này (ví dụ cổng FTP 8080 khi đang chạy với `--http-port 9000`) vẫn được lưu, nên lần chạy sau không có cờ đó dừng ngay với thông báo cổng trùng; và nếu `~/.nikon-tether.json` là symlink thì lần ghi đầu tiên (lưu cài đặt hoặc đổi thư mục) thay symlink bằng một file thường, file đích giữ nguyên.
 
 ## Thiết lập máy ảnh Z5II
@@ -169,7 +177,7 @@ Nếu máy ảnh không chịu kết nối, phương án dự phòng:
 
 Trang xem ảnh dùng các route dưới đây. Một server khác phục vụ cùng trang (ví dụ app Android) cần làm đúng như vậy.
 
-Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính từ ảnh cũ nhất (0). Khi lập danh sách, ảnh có sẵn được xếp theo giờ sửa file rồi theo tên; ảnh mới tới nhận index kế tiếp. Ảnh không bao giờ bị bỏ khỏi danh sách, nên index của một ảnh giữ nguyên cho tới khi danh sách được lập lại (khởi động, đổi thư mục). Mỗi lần lập lại, `epoch` (một chuỗi bất kỳ) đổi theo; trang thấy `epoch` khác thì bỏ mọi index đã biết và tải lại từ đầu.
+Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính từ ảnh cũ nhất (0). Khi lập danh sách, ảnh có sẵn được xếp theo giờ sửa file rồi theo tên; ảnh mới tới nhận index kế tiếp. Danh sách được gọi tên bằng `epoch` (một chuỗi bất kỳ), và trong một `epoch` index của một ảnh không bao giờ đổi. `epoch` đổi khi danh sách được lập lại (khởi động, đổi thư mục) và khi xóa ảnh: các ảnh còn lại giữ thứ tự, được đánh số lại liền từ 0. Trang thấy `epoch` lạ thì bỏ mọi index đã biết và tải lại từ đầu; riêng khi xóa ảnh, sự kiện `photos-deleted` cho trang tự đánh số lại mà không phải tải lại.
 
 - `GET /api/photos?before=<i>&limit=<n>`: các ảnh có index từ `max(0, b - n)` tới `b - 1`, với `b` là `before` kẹp vào 0 tới `total` (thiếu `before` thì `b = total`, tức các ảnh mới nhất). `limit` mặc định 200, kẹp vào 1 tới 1000. Tham số không phải số nguyên thì `400`. Ảnh cũ trước, mới sau:
 
@@ -180,12 +188,12 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
 
   `received_at` là giây Unix: giờ sửa file với ảnh có sẵn, giờ nhận với ảnh mới. Trang thêm nó vào URL ảnh (`?v=`) để trình duyệt giữ ảnh trong cache. Danh sách không mở file ảnh nên không có EXIF.
 - `GET /api/photos/<tên>`: các trường trên, cộng `width` và `height` (đã xoay theo EXIF Orientation) và `exif` gồm `model`, `lens`, `shutter` (như `"1/250"`), `aperture` (như `"f/2.8"`), `iso` (số nguyên), `focal_length` (như `"50mm"`). Trường nào không đọc được thì là `null`. Các trường này nằm ở đầu file, nên ảnh bị cắt ngắn vẫn có chúng; file không mở được như JPEG thì mọi trường đó `null`. Tên không có trong danh sách thì `404`. Trang gọi route này khi hiện một ảnh, và cho hai ảnh hai bên.
-- `GET /events` (Server-Sent Events): `photo-added` có data là một mục của danh sách như trên cộng `epoch` của danh sách đó, với `index` bằng `total` trước đó, hoặc bằng index của một ảnh đã có khi file của nó đổi cỡ (với `--no-ftp`, lúc server FTP kia tải tiếp một ảnh bị ngắt từ trước khi khởi động): trang thay mục đó, giữ nguyên chỗ của nó; `folder-changed` có data `{"name": "<tên thư mục>", "epoch": "<epoch mới>"}`. Trang thấy `index` lớn hơn số ảnh nó biết thì tự tải phần thiếu.
+- `GET /events` (Server-Sent Events): `photo-added` có data là một mục của danh sách như trên cộng `epoch` của danh sách đó, với `index` bằng `total` trước đó, hoặc bằng index của một ảnh đã có khi file của nó đổi cỡ (với `--no-ftp`, lúc server FTP kia tải tiếp một ảnh bị ngắt từ trước khi khởi động): trang thay mục đó, giữ nguyên chỗ của nó; `folder-changed` có data `{"name": "<tên thư mục>", "epoch": "<epoch mới>"}`; `photos-deleted` có data `{"epoch": "<epoch cũ>", "next_epoch": "<epoch mới>", "indexes": [3, 7, 8], "total": 97}`, với `indexes` (tăng dần) là index trong `epoch` cũ của các ảnh vừa bị xóa và `total` là số ảnh còn lại. Ảnh có index `i` không bị xóa có index mới `i - (số phần tử của indexes nhỏ hơn i)`. Trang đang ở `epoch` cũ thì đánh số lại các ảnh, lựa chọn và chỗ cuộn của nó theo cách đó rồi dùng `next_epoch`; trang đã ở `next_epoch` thì bỏ qua; trang ở `epoch` khác thì tải lại từ đầu. Trang thấy `index` lớn hơn số ảnh nó biết thì tự tải phần thiếu.
 - `GET /thumbs/<tên>` (cạnh dài 320px), `GET /previews/<tên>` (1500px), `GET /photos/<tên>` (file gốc): JPEG, `Cache-Control: private, max-age=21600` (trình duyệt giữ tối đa 6 giờ, để dùng lâu với nhiều ảnh không dồn cache). Ảnh thu nhỏ và ảnh xem trước được làm khi được hỏi lần đầu (ảnh mới tới thì làm ngay), nên lần hỏi đầu có thể chậm. Ảnh hỏng trả `500`.
 
 ## API của trang quản trị
 
-Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh**) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải). Một server khác (ví dụ app Android) phục vụ cùng trang đó cần làm đúng các route này, ngoài các route xem ảnh ở [API danh sách ảnh](#api-danh-sách-ảnh) và `/`.
+Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; trường `trash` là `true` khi ổ chứa thư mục có Thùng rác, `false` khi không, `null` với máy khác trong mạng) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải). Một server khác (ví dụ app Android) phục vụ cùng trang đó cần làm đúng các route này, ngoài các route xem ảnh ở [API danh sách ảnh](#api-danh-sách-ảnh) và `/`.
 
 Mọi route quản trị chỉ trả lời khi kết nối đến từ loopback (`127.0.0.0/8`, `::1`); máy khác nhận `403`. Route ghi còn yêu cầu header `Origin` là `http://localhost:<cổng>`, `http://127.0.0.1:<cổng>` hoặc `http://[::1]:<cổng>` với đúng cổng trình xem, và `Content-Type: application/json`; thiếu thì `403`. Header `Host` phải là `localhost` hoặc một địa chỉ IP (chặn DNS rebinding), như mọi route khác. Thứ tự kiểm tra: `Host`, route có tồn tại (`404`), nguồn gửi (`403`), rồi mới phân tích body JSON.
 
@@ -233,6 +241,18 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 - `500` với một dòng chữ khi lỗi không lường trước; server cũ đã được mở lại như trước lần lưu, chi tiết nằm trong log ở Terminal.
 
 Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200` với `"saved": false`; lỗi được ghi vào log ở Terminal. Lần lưu sau, kể cả lưu lại đúng các giá trị đó, ghi lại những giá trị chưa ghi được.
+
+`POST /api/photos/delete` (là route ghi, cùng điều kiện loopback, `Origin` và `Content-Type` như trên; có cả khi chạy `--no-ftp`) với body:
+
+```json
+{"epoch": "3f9c1a2b7d4e", "indexes": [3, 7, 8], "permanent": false}
+```
+
+`epoch` và `indexes` là những gì trang thấy khi mở hộp thoại hỏi lại; `permanent` là `true` khi hộp thoại đã nói ảnh sẽ bị xóa vĩnh viễn (tức `GET /api/folder` trả `trash: false`). Body tới 1 MiB.
+
+- `200` với `{"deleted": ["DSC_0003.JPG"], "failed": [{"name": "DSC_0007.JPG", "reason": "receiving"}]}`. Mỗi ảnh được chuyển vào Thùng rác (hoặc xóa hẳn khi `permanent`), ảnh thu nhỏ và ảnh xem trước của nó bị xóa, rồi danh sách được đánh số lại dưới `epoch` mới và mọi luồng `/events` nhận `photos-deleted` (chỉ khi có ít nhất một ảnh bị xóa). Ảnh mà file đã không còn trong thư mục cũng tính là đã xóa. `reason` là `receiving` (cỡ file khác với danh sách, tức còn đang được ghi) hoặc `failed` (Thùng rác hay ổ đĩa từ chối; chi tiết trong log ở Terminal). Ảnh không xóa được vẫn ở trong danh sách.
+- `409` với `{"error": "stale"}` khi `epoch` không còn là danh sách hiện tại (ảnh vừa bị xóa từ trang khác, hoặc đã đổi thư mục): index lúc đó có thể trỏ tới ảnh khác, nên không ảnh nào bị xóa. `{"error": "trash"}` khi `permanent` không khớp với việc ổ có Thùng rác hay không.
+- `400` khi body sai dạng (`indexes` phải là mảng số nguyên JSON, `permanent` là `true`/`false`) hoặc có index ngoài danh sách.
 
 ## Chạy test
 

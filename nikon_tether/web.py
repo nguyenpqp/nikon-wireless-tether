@@ -363,7 +363,7 @@ class _Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": heartbeat\n\n")
                     continue
                 if isinstance(item, CameraChanged):
-                    # A viewer is not told of a failed login, so its status often stays the same.
+                    # Most changes leave a stream's status as it was, such as a failed login for a viewer.
                     if (status := station.camera_status(detail=local)) == camera:
                         continue
                     event, data = "camera", status

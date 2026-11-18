@@ -53,9 +53,7 @@ header h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.04em
 #status:not([data-state="off"]) #status-text { display: none; }
 #camera { display: flex; align-items: center; gap: 6px; transition: opacity 0.2s; }
 #camera .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
-#camera[data-state="connected"] .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
 #camera:is([data-state="login_failed"], [data-state="ftp_down"]) { color: var(--warn); }
-#camera:is([data-state="login_failed"], [data-state="ftp_down"]) .dot { background: var(--warn); }
 #status[data-state="off"] #camera { opacity: 0.45; }
 #camera .short { display: none; }
 #change-folder { display: grid; }
@@ -401,8 +399,8 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 .values dd small { display: block; font: 12px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--dim); }
 #camera-status { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: baseline; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
 #camera-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); transform: translateY(-1px); }
-#camera-status[data-state="connected"] .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-#camera-status:is([data-state="login_failed"], [data-state="ftp_down"]) .dot { background: var(--warn); }
+:is(#camera, #camera-status)[data-state="connected"] .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+:is(#camera, #camera-status):is([data-state="login_failed"], [data-state="ftp_down"]) .dot { background: var(--warn); }
 #camera-status:is([data-state="login_failed"], [data-state="ftp_down"]) #camera-text { color: var(--warn); }
 #camera-photo { grid-column: 2; color: var(--dim); font-size: 13px; }
 #qr-list { display: flex; flex-wrap: wrap; gap: 16px; }

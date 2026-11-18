@@ -36,17 +36,17 @@ class Camera:
     """What the running FTP server has seen of the camera."""
 
     sessions: frozenset[int] = frozenset()
-    attempt: LoggedIn | LoginFailed | None = None
     login: LoggedIn | None = None
+    failed: LoginFailed | None = None
     last_sent: float | None = None
 
 
 def after(camera: Camera, event: CameraEvent) -> Camera:
     match event:
         case LoggedIn(session=session):
-            return replace(camera, sessions=camera.sessions | {session}, attempt=event, login=event)
+            return replace(camera, sessions=camera.sessions | {session}, login=event, failed=None)
         case LoginFailed():
-            return replace(camera, attempt=event)
+            return replace(camera, failed=event)
         case Disconnected(session=session):
             return replace(camera, sessions=camera.sessions - {session})
         case Uploaded(at=at):
@@ -114,7 +114,7 @@ class Station:
             state = "ftp_down"
         elif camera.sessions:
             state = "connected"
-        elif detail and isinstance(camera.attempt, LoginFailed):
+        elif detail and camera.failed is not None:
             state = "login_failed"
         elif camera.login is not None:
             state = "idle"
@@ -124,7 +124,7 @@ class Station:
         if detail and state in ("connected", "idle"):
             status |= {"ip": camera.login.ip, "at": camera.login.at}
         elif state == "login_failed":
-            status |= {"ip": camera.attempt.ip, "at": camera.attempt.at, "wrong": camera.attempt.wrong}
+            status |= {"ip": camera.failed.ip, "at": camera.failed.at, "wrong": camera.failed.wrong}
         return status
 
     def apply(self, raw: object) -> ViewerServer | None:
@@ -222,15 +222,12 @@ class Station:
             ftp.stop()
             raise
         self.ftp = ftp
-        if self._ftp_down:
-            self._ftp_down = False
-            self.library.notify(CameraChanged())
+        self._ftp_down = False
+        self.library.notify(CameraChanged())
 
     def _record(self, event: CameraEvent) -> None:
-        camera = after(self.camera, event)
-        if camera != self.camera:
-            self.camera = camera
-            self.library.notify(CameraChanged())
+        self.camera = after(self.camera, event)
+        self.library.notify(CameraChanged())
 
     def _new_ftp(self, ftp: FtpSettings) -> FtpService:
         return FtpService(

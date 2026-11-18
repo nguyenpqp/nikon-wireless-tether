@@ -722,6 +722,7 @@ function grow(total, entries) {
 
 const TOP_SLACK = 8;
 const FULL_AFTER_MS = 1000;
+const SETTLE_MS = 150;
 // One of the browser's six connections to the server is the event stream, and previews and pages need the others.
 const THUMB_MAX = 4;
 const thumbs = { limit: THUMB_MAX, active: new Set(), queue: [] };
@@ -1000,10 +1001,12 @@ const stripRow = () => (getComputedStyle($("strip")).display === "grid" ? 2 : 1)
 
 // Replaced by every showImage call, so a slow request from an earlier one never lands, even for the same photo.
 let showing = null;
+let shownAt = -Infinity;
 
 // Flicking through photos would otherwise leave full camera JPEGs downloading ahead of the current preview.
 function dropShowing() {
   clearTimeout(showing?.dwell);
+  clearTimeout(showing?.settle);
   for (const loader of showing?.loaders ?? []) loader.removeAttribute("src");
   showing = null;
   img.classList.remove("full");
@@ -1011,8 +1014,10 @@ function dropShowing() {
 }
 
 function showImage(p) {
+  const flipping = performance.now() - shownAt < SETTLE_MS;
+  shownAt = performance.now();
   dropShowing();
-  const shown = (showing = { p, sharpness: 0, loaders: [], pending: 0, preview: null, full: false, saveHint: false, dwell: 0 });
+  const shown = (showing = { p, sharpness: 0, loaders: [], pending: 0, preview: null, full: false, saveHint: false, dwell: 0, settle: 0 });
   img.hidden = false;
   img.alt = p.name;
   img.src = thumbUrl(p);
@@ -1028,18 +1033,22 @@ function showImage(p) {
     if (p.details.width !== view.w || p.details.height !== view.h) setSize(p.details.width, p.details.height);
     renderChrome();
   });
-  sharpen(shown, previewUrl(p), 1, (ok, loader) => {
-    if (!ok) return;
-    shown.preview = [loader.naturalWidth, loader.naturalHeight];
-    wantFull();
-    for (const j of [p.index - 1, p.index + 1]) {
-      const q = state.photos[j];
-      if (q) {
-        loadDetails(q);
-        new Image().src = previewUrl(q);
-      } else if (j >= 0 && j < state.total) need(j);
-    }
-  });
+  const loadPreview = () =>
+    sharpen(shown, previewUrl(p), 1, (ok, loader) => {
+      if (!ok) return;
+      shown.preview = [loader.naturalWidth, loader.naturalHeight];
+      wantFull();
+      for (const j of [p.index - 1, p.index + 1]) {
+        const q = state.photos[j];
+        if (q) {
+          loadDetails(q);
+          new Image().src = previewUrl(q);
+        } else if (j >= 0 && j < state.total) need(j);
+      }
+    });
+  // A held arrow key passes photos faster than their previews can be rendered, so only the photo it stops on asks for one.
+  if (flipping) shown.settle = setTimeout(loadPreview, SETTLE_MS);
+  else loadPreview();
   dwell();
 }
 

@@ -1358,7 +1358,15 @@ function choose(mode) {
   applyMode();
 }
 
+let opening = null;
 function openFromGrid(i) {
+  opening = i;
+  if (!state.photos[i]) {
+    // Opened at once, the view would show the photo opened before until this tile's page arrives.
+    const epoch = state.epoch;
+    need(i).then(() => opening === i && epoch === state.epoch && state.photos[i] && openFromGrid(i));
+    return;
+  }
   state.openedFromGrid = true;
   history.pushState({ opened: true }, "");
   // A focused tile under the lightbox would reopen on Space and scroll the grid on Page Down.

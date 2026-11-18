@@ -265,7 +265,9 @@ class PhotoLibrary:
                 image.draft("RGB", (kind.size, kind.size))
                 image = ImageOps.exif_transpose(image)
                 image.thumbnail((kind.size, kind.size))
-                image.convert("RGB").save(partial, format="JPEG", quality=kind.quality)
+                image.convert("RGB").save(
+                    partial, format="JPEG", quality=kind.quality, icc_profile=image.info.get("icc_profile")
+                )
             os.replace(partial, target)
         return target
 

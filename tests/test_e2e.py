@@ -19,7 +19,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from PIL import Image
+from PIL import Image, ImageCms
 from PIL.TiffImagePlugin import IFDRational
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -247,6 +247,20 @@ class CameraUploadTests(AppCase):
                 self.assertEqual((status, ctype), (200, "image/jpeg"))
                 with Image.open(io.BytesIO(body)) as preview:
                     self.assertEqual(preview.size, expected)
+
+    def test_preview_and_thumb_keep_the_photos_colour_profile(self):
+        """An Adobe RGB photo read without its profile is drawn as sRGB, so its colours would jump when the full photo replaces the preview."""
+        profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+        source = Image.open(io.BytesIO(make_jpeg(seed=9, size=(3000, 2000))))
+        buf = io.BytesIO()
+        source.save(buf, "JPEG", quality=90, exif=source.getexif(), icc_profile=profile)
+        self.upload(self.connect_ftp(), "DSC_0008.JPG", buf.getvalue())
+        self.assertTrue(wait_until(lambda: self.library.has("DSC_0008.JPG")))
+        for route in ("/previews/", "/thumbs/"):
+            with self.subTest(route):
+                _, _, body = self.http_get(f"{route}DSC_0008.JPG")
+                with Image.open(io.BytesIO(body)) as rendered:
+                    self.assertEqual(rendered.info.get("icc_profile"), profile)
 
     def test_photo_from_the_camera_is_rendered_before_anyone_opens_it(self):
         """The viewer opens the newest shot at once, so its thumb and preview must not wait for the first request."""

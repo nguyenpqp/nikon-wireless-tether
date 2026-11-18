@@ -184,7 +184,7 @@ class PhotoLibrary:
         self._by_name: dict[str, Photo] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
-        self._render_lock = threading.Lock()
+        self._render_locks: dict[Path, threading.Lock] = {}
 
     def scan(self) -> None:
         found = _scan(self.directory)
@@ -252,7 +252,10 @@ class PhotoLibrary:
         target = source.parent / kind.dir / name
         if _is_fresh(target, source):
             return target
-        with self._render_lock:
+        # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
+        with self._lock:
+            render_lock = self._render_locks.setdefault(target, threading.Lock())
+        with render_lock:
             if _is_fresh(target, source):
                 return target
             target.parent.mkdir(exist_ok=True)
@@ -367,5 +370,5 @@ class Prerenderer:
             self.library.rendition(name, kind)
         except KeyError:
             pass
-        except Exception:
-            log.exception("cannot render %s %s", kind.dir, name)
+        except Exception as err:
+            log.warning("cannot render %s %s: %s", kind.dir, name, err)

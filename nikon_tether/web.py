@@ -5,7 +5,6 @@ import json
 import logging
 import queue
 import re
-import select
 import shutil
 import socket
 import sys
@@ -284,11 +283,16 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _client_gone(self) -> bool:
         # A browser cancels an image it no longer shows by closing the connection, so the socket reads as ended.
+        timeout = self.connection.gettimeout()
+        self.connection.settimeout(0)
         try:
-            readable, _, _ = select.select([self.connection], [], [], 0)
-            return bool(readable) and not self.connection.recv(1, socket.MSG_PEEK)
+            return not self.connection.recv(1, socket.MSG_PEEK)
+        except BlockingIOError:
+            return False
         except OSError:
             return True
+        finally:
+            self.connection.settimeout(timeout)
 
     def _stream_events(self):
         library = self.server.library

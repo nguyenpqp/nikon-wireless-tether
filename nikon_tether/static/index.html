@@ -938,9 +938,12 @@ function tileList(el, pick) {
       const now = performance.now();
       const p = pos();
       // Over the last 100 ms, since one scroll event to the next can be a frame or two apart and their speeds jump.
+      // After a pause the list sat still where the last event left it, and this movement began at most 100 ms ago.
+      const before = trail.at(-1);
+      if (now - before.t > 100) trail = [{ pos: before.pos, t: now - 100 }];
       trail.push({ pos: p, t: now });
       while (now - trail[1].t >= 100) trail.shift();
-      const speed = Math.abs(p - trail[0].pos) / Math.min(Math.max(now - trail[0].t, 1), 100);
+      const speed = Math.abs(p - trail[0].pos) / (now - trail[0].t);
       const limit = (2 * span()) / 1000;
       if (speed > limit) fast = true;
       else if (speed < limit / 2) fast = false;
@@ -1380,7 +1383,7 @@ function choose(mode) {
 
 function openFromGrid(i) {
   // Opened at once, the view would show the photo opened before until this tile's page arrives.
-  if (!state.photos[i]) return pickOnceKnown(i, openFromGrid);
+  if (!state.photos[i]) return pickOnceKnown(i, () => state.openedFromGrid || openFromGrid(i));
   state.openedFromGrid = true;
   history.pushState({ opened: true }, "");
   // A focused tile under the lightbox would reopen on Space and scroll the grid on Page Down.

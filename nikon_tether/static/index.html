@@ -324,9 +324,6 @@ body.client .thumb.got::after {
 .seg { display: flex; gap: 4px; margin-bottom: 16px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--stage); }
 .seg button { flex: 1; padding: 6px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
-#setup-ftp[data-setup="router"] [data-mode]:not([data-mode~="router"]),
-#setup-ftp[data-setup="ap"] [data-mode]:not([data-mode~="ap"]),
-#setup-ftp[data-setup="hotspot"] [data-mode]:not([data-mode~="hotspot"]) { display: none; }
 .os-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; color: var(--dim); font-size: 12px; }
 .os-pick button { min-height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; font-size: 12px; cursor: pointer; }
 .os-pick button:hover { background: rgba(255, 255, 255, 0.08); }
@@ -1665,8 +1662,12 @@ function startAdmin() {
 
 const SETUP_MODES = ["router", "ap", "hotspot"];
 
+function showVariant(key, value) {
+  for (const el of $("setup-ftp").querySelectorAll(`[data-${key}]`)) el.hidden = el.dataset[key] !== value;
+}
+
 function setSetupMode(mode) {
-  $("setup-ftp").dataset.setup = mode;
+  showVariant("mode", mode);
   for (const m of SETUP_MODES) $(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
 }
 
@@ -1676,10 +1677,11 @@ for (const m of SETUP_MODES) {
     setSetupMode(m);
   };
 }
-setSetupMode(SETUP_MODES.includes(stored("setup-mode")) ? stored("setup-mode") : "router");
+const savedMode = stored("setup-mode");
+setSetupMode(SETUP_MODES.includes(savedMode) ? savedMode : "router");
 
 function setHotspotOs(os) {
-  for (const el of $("setup-ftp").querySelectorAll("[data-os]")) el.hidden = el.dataset.os !== os;
+  showVariant("os", os);
   for (const b of $("setup-ftp").querySelectorAll("[data-pick]")) b.hidden = b.dataset.pick === os;
 }
 

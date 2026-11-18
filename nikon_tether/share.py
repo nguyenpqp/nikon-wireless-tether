@@ -17,7 +17,7 @@ from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
 from .config import ConfigFile
-from .library import FolderChanged, FolderWatcher, PhotoLibrary, folder_name, same_dir
+from .library import FolderChanged, FolderWatcher, PhotoLibrary, folder_name, list_jpegs, same_dir
 from .station import _listening_on_loopback
 from .web import AlbumServer, EndStream, ShareChanged
 
@@ -123,7 +123,12 @@ class Albums:
             if (own := self._own_library(album)) is not None or album.id not in self._albums or not album.folder.is_dir():
                 return own
             library = PhotoLibrary(album.folder)
-            library.scan()
+            try:
+                library.scan()
+            except OSError as err:
+                # Such as macOS refusing Desktop or Documents to a program not given access to them.
+                log.warning("cannot read album %s: %s", album.folder, err)
+                return None
             with self._lock:
                 if album.id not in self._albums:
                     return None
@@ -131,6 +136,16 @@ class Albums:
                 watcher.start()
                 self._own[album.id] = (library, watcher)
         return library
+
+    def count(self, album: Album) -> int | None:
+        """Without building a library, so showing the card starts no folder watcher while nobody can visit."""
+        library = self.camera if same_dir(album.folder, self.camera.directory) else self._own_library(album)
+        if library is not None:
+            return len(library.list())
+        try:
+            return len(list_jpegs(album.folder))
+        except OSError:
+            return None
 
     def _own_library(self, album: Album) -> PhotoLibrary | None:
         with self._lock:
@@ -367,11 +382,11 @@ class Share:
         if self.on:
             with self._lock:
                 self._listen_locked()
-        funnel = self.config.get("share_funnel")
+        funnel = self._funnel()
         # Funnel keeps pointing at this program across launches, so a launch changes it only when it was left behind:
-        # turning off failed while Tailscale was down, or --share-port moved the listener.
-        if funnel is not None and (not self.on or funnel != self.port):
-            threading.Thread(target=self._reconcile, name="funnel", daemon=True).start()
+        # turning off failed while Tailscale was down, --share-port moved the listener, or another program holds the port.
+        if funnel is not None and (self.server is None or funnel != self.port):
+            threading.Thread(target=self._follow, name="funnel", daemon=True).start()
 
     def stop(self) -> None:
         """Funnel stays on, so the links work again as soon as the program runs."""
@@ -382,13 +397,10 @@ class Share:
         self.albums.stop()
 
     def state(self, remote: Remote | None = None) -> dict:
-        albums = []
-        for album in self.albums.list():
-            library = self.albums.library(album)
-            albums.append({
-                "id": album.id, "name": album.name, "path": str(album.folder), "secret": album.secret,
-                "count": None if library is None else len(library.list()),
-            })
+        albums = [
+            {"id": album.id, "name": album.name, "path": str(album.folder), "secret": album.secret, "count": self.albums.count(album)}
+            for album in self.albums.list()
+        ]
         return {
             "on": self.on,
             "listening": self.server is not None,
@@ -425,23 +437,21 @@ class Share:
         self.albums.on_change()
         return 200, self.state(remote)
 
-    def _turn_on(self) -> Remote | None:
+    def _turn_on(self) -> Remote:
         with self._lock:
             self._listen_locked()
-            if self.server is None:
-                return None
-            try:
-                self.config.update(share_on=True, share_port=self.port)
-            except OSError:
-                # The card still says off, so nothing may answer on the album port.
-                if not self.on:
-                    self.server.stop()
-                    self.server = None
-                raise
-            self.on = True
+            if self.server is not None:
+                try:
+                    self.config.update(share_on=True, share_port=self.port)
+                except OSError:
+                    # The card still says off, so nothing may answer on the album port.
+                    if not self.on:
+                        self.server.stop()
+                        self.server = None
+                    raise
+                self.on = True
         # The LAN links work without Tailscale; the page explains what Funnel still needs.
-        with self._funnel_lock:
-            return self._remember(self.tailscale.enable(self.port, self._funnel()))
+        return self._follow()
 
     def _turn_off(self) -> None:
         with self._lock:
@@ -450,14 +460,15 @@ class Share:
                 self.server.stop()
                 self.server = None
             self.error = None
-            self.config.update(share_on=False)
-        with self._funnel_lock:
-            self._remember(self.tailscale.disable(self.port, self._funnel()))
+        self._follow()
+        self.config.update(share_on=False)
 
-    def _reconcile(self) -> None:
+    def _follow(self) -> Remote:
+        """Funnel publishes the album port only while this program answers there, or it would publish whatever else does."""
         with self._funnel_lock:
-            switch = self.tailscale.enable if self.on else self.tailscale.disable
-            self._remember(switch(self.port, self._funnel()))
+            serving = self.on and self.server is not None
+            switch = self.tailscale.enable if serving else self.tailscale.disable
+            return self._remember(switch(self.port, self._funnel()))
 
     def _funnel(self) -> int | None:
         port = self.config.get("share_funnel")
@@ -466,7 +477,10 @@ class Share:
     def _remember(self, remote: Remote) -> Remote:
         funnel = {"on": self.port, "off": None}.get(remote.state, self._funnel())
         if funnel != self._funnel():
-            self.config.update(share_funnel=funnel)
+            try:
+                self.config.update(share_funnel=funnel)
+            except OSError as err:
+                log.warning("cannot save which port Funnel points at: %s", err)
         return remote
 
     def _listen_locked(self) -> None:

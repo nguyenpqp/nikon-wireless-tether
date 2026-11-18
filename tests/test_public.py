@@ -8,6 +8,7 @@ import logging
 import os
 import queue
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -293,8 +294,23 @@ class AlbumBoundaryTests(AlbumCase):
         write_photos(gone, ["U.JPG"], seed=5)
         album = self.albums.add(gone)
         shutil.rmtree(gone)
-        self.assertEqual(self.get(self.link(album))[0], 403)
+        status, _, body = self.get(self.link(album))
+        self.assertEqual(status, 503, "a drive may come back, so the link is not shown as gone")
+        self.assertNotEqual(body, web.GONE_PAGE)
         self.assertFalse(gone.exists())
+
+    def test_an_unreadable_folder_is_unavailable_and_the_other_albums_still_work(self):
+        """macOS refuses Desktop and Documents to a program not given access, though the folder is there."""
+        scan = PhotoLibrary.scan
+
+        def refused(library):
+            if library.directory == self.b_dir:
+                raise PermissionError("Operation not permitted")
+            return scan(library)
+
+        with mock.patch.object(PhotoLibrary, "scan", refused):
+            self.assertEqual(self.get(self.link(self.b))[0], 503)
+            self.assertEqual(self.get(self.link(self.a, "api/folder"))[0], 200)
 
 
 class AlbumOnTheLanTests(AlbumCase):
@@ -467,7 +483,7 @@ class LiveAlbumTests(AlbumCase):
         library = self.albums.library(self.a)
         self.a_dir.rename(self.root / "unplugged")
         time.sleep(0.3)
-        self.assertEqual(self.get(self.link(self.a, "api/photos"))[0], 403, "not the stale listing")
+        self.assertEqual(self.get(self.link(self.a, "api/photos"))[0], 503, "not the stale listing")
         (self.root / "unplugged").rename(self.a_dir)
         write_photos(self.a_dir, ["A_0003.JPG"], seed=30)
         self.assertTrue(wait_until(lambda: library.has("A_0003.JPG"), timeout=5), "the watcher outlived the missing folder")
@@ -675,6 +691,33 @@ class FunnelTests(ShareCase):
             self.assertEqual(self.act("off"), (500, {"error": "unsaved"}))
         with self.assertRaises(OSError):
             self.album_get(f"/a/{album['secret']}/")
+        self.assertEqual(json.loads(self.tailscale_state.read_text())["serve"], {}, "Funnel is off with the listener")
+
+    def test_a_late_funnel_step_follows_the_latest_switch(self):
+        """'Kiểm tra lại' then 'Tắt chia sẻ' can overlap; Funnel must end as the last switch left it."""
+        self.act("on")
+        self.act("off")
+        self.share._follow()
+        self.assertEqual(json.loads(self.tailscale_state.read_text())["serve"], {})
+
+    def test_funnel_never_publishes_another_program_on_the_album_port(self):
+        """Funnel proxies to 127.0.0.1:<port>, so whatever holds the port while this program cannot would be on the internet."""
+        self.act("on")
+        self.share.stop()
+        other = socket.create_server(("127.0.0.1", self.port))
+        self.addCleanup(other.close)
+        again = self.make_share()
+        self.assertTrue(wait_until(lambda: json.loads(self.tailscale_state.read_text())["serve"] == {}), "the launch turns Funnel off")
+        self.assertEqual((again.state()["listening"], again.state()["error"]), (False, "port_in_use"))
+
+    def test_showing_the_card_starts_no_folder_watcher(self):
+        """Nobody can visit while sharing is off, so the card counts photos without watching every album folder."""
+        watchers = lambda: sum(t.name == "folder-watcher" for t in threading.enumerate())
+        before = watchers()
+        album = self.add_album(self.a_dir)
+        self.assertEqual(album["count"], 1)
+        self.state()
+        self.assertEqual(watchers(), before)
 
     def test_a_cli_error_is_shown(self):
         self.act("on")
@@ -703,6 +746,15 @@ class LaunchTests(ShareCase):
             with self.subTest(port), self.assertRaises(SystemExit):
                 tether.resolve_share_port(tether.build_parser().parse_args(["--share-port", str(port)]), config)
         self.assertEqual(tether.resolve_share_port(tether.build_parser().parse_args([]), config), 8090)
+        config.update.assert_not_called()
+
+    def test_a_new_share_port_is_kept_even_when_sharing_is_already_on(self):
+        """Sharing that is on is never turned on again, and the LAN links sent with the new port must keep working."""
+        import tether
+
+        config = mock.Mock(get=lambda key: {"share_port": 8090, "share_on": True}.get(key))
+        self.assertEqual(tether.resolve_share_port(tether.build_parser().parse_args(["--share-port", "9000"]), config), 9000)
+        config.update.assert_called_once_with(share_port=9000)
 
     def test_a_clash_with_the_viewer_port_shows_on_the_card_instead_of_stopping_the_launch(self):
         """Someone who never shares may well use 8090 for the viewer or the FTP passive range."""

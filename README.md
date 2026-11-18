@@ -129,7 +129,7 @@ Cổng cho link album đổi bằng `--share-port` (giá trị đó được lư
 
 An toàn: link là chìa khóa duy nhất (mã ngẫu nhiên 144 bit), nên chỉ gửi cho người cần xem. Cổng 8090 không bao giờ là trang quản trị, kể cả với kết nối từ chính máy này (Funnel đi vào từ `127.0.0.1`): mọi yêu cầu ở đó chỉ xem được album có trong link, các route khác trả `404`, mã sai hoặc cũ trả trang `403`. File trong album là symlink trỏ ra ngoài thư mục album không được gửi. Mỗi người xem được tối đa khoảng 200 yêu cầu mỗi giây (đủ để lướt nhanh qua album vài nghìn ảnh) và 16 luồng cập nhật mở cùng lúc, nên một link bị lộ không làm treo máy.
 
-Album nằm trên thư mục máy ảnh đang gửi vào thì ảnh mới hiện cho người xem cùng lúc với trang trong mạng LAN, và ảnh xóa trên trang quản trị cũng biến mất ở họ. Album trên thư mục khác thấy ảnh chép vào bằng tay sau khoảng một đến hai giây (chương trình kiểm tra thư mục mỗi giây). Album trên ổ đã rút trả trang `403` cho tới khi ổ được cắm lại.
+Album nằm trên thư mục máy ảnh đang gửi vào thì ảnh mới hiện cho người xem cùng lúc với trang trong mạng LAN, và ảnh xóa trên trang quản trị cũng biến mất ở họ. Album trên thư mục khác thấy ảnh chép vào bằng tay sau khoảng một đến hai giây (chương trình kiểm tra thư mục mỗi giây). Album trên ổ đã rút (hoặc thư mục máy này không được đọc) trả trang `503` báo album tạm thời chưa mở được và tự thử lại; trang đang mở giữ ảnh cũ và tự cập nhật khi ổ được cắm lại.
 
 ## Thiết lập máy ảnh Z5II
 
@@ -220,7 +220,7 @@ Nếu máy ảnh không chịu kết nối, phương án dự phòng:
 
 Trang xem ảnh dùng các route dưới đây, với đường dẫn tương đối, nên cùng một trang chạy ở `/` (trình xem trong LAN) và ở `/a/<mã>/` (album; mọi route bên dưới nằm sau tiền tố đó). Một server khác phục vụ cùng trang (ví dụ app Android) cần làm đúng như vậy.
 
-Ngoài `/events`, trang hỏi `GET api/photos?limit=1` mỗi 10 giây (khi tab đang hiện), khi tab hiện lại, khi cửa sổ được chọn, khi có mạng lại, và khi luồng sự kiện bị server từ chối; `epoch` hoặc `total` khác với trang đang có thì nó đồng bộ lại. Trả `403` thì trang tải lại, để hiện trang báo link không dùng được.
+Ngoài `/events`, trang hỏi `GET api/photos?limit=1` mỗi 10 giây (khi tab đang hiện), khi tab hiện lại, khi cửa sổ được chọn, khi có mạng lại, và khi luồng sự kiện bị server từ chối; `epoch` hoặc `total` khác với trang đang có thì nó đồng bộ lại. Trả `403` thì trang tải lại, để hiện trang báo link không dùng được. Trả `503` (thư mục album tạm thời không đọc được) thì trang giữ nguyên và hỏi lại lần sau.
 
 Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính từ ảnh cũ nhất (0). Khi lập danh sách, ảnh có sẵn được xếp theo giờ sửa file rồi theo tên; ảnh mới tới nhận index kế tiếp. Danh sách được gọi tên bằng `epoch` (một chuỗi bất kỳ), và trong một `epoch` index của một ảnh không bao giờ đổi. `epoch` đổi khi danh sách được lập lại (khởi động, đổi thư mục) và khi xóa ảnh: các ảnh còn lại giữ thứ tự, được đánh số lại liền từ 0. Trang thấy `epoch` lạ thì bỏ mọi index đã biết và tải lại từ đầu; riêng khi xóa ảnh, sự kiện `photos-deleted` cho trang tự đánh số lại mà không phải tải lại.
 
@@ -302,7 +302,7 @@ Các route ghi của thẻ, cùng điều kiện như mọi route ghi, body là 
 - `POST /api/admin/share/albums/add` (body `{}`): mở hộp thoại chọn thư mục trên máy này (`409` khi một hộp thoại đang mở); bấm hủy thì không đổi gì.
 - `POST /api/admin/share/albums/rename` `{"id": "...", "name": "..."}`, `.../albums/link` `{"id": "..."}` (đổi mã), `.../albums/remove` `{"id": "..."}`.
 
-Lỗi trả `{"error": "<mã>"}`: `400` `invalid_name` (tên 1 đến 80 ký tự in được) hoặc `not_a_folder`, `404` `no_album`, `409` `duplicate` (thư mục đã là một album), `500` `unsaved` (không ghi được file cấu hình; không có gì thay đổi).
+Lỗi trả `{"error": "<mã>"}`: `400` `invalid_name` (tên 1 đến 80 ký tự in được) hoặc `not_a_folder`, `404` `no_album`, `409` `duplicate` (thư mục đã là một album), `500` `unsaved` (không ghi được file cấu hình: album không đổi, bật chia sẻ không có tác dụng, còn tắt chia sẻ vẫn tắt ngay nhưng lần chạy sau lại bật).
 
 `POST /api/admin/settings` với body là settings đầy đủ:
 

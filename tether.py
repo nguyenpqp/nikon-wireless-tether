@@ -100,6 +100,9 @@ def resolve_share_port(args: argparse.Namespace, config: ConfigFile) -> int:
     port = args.share_port if args.share_port is not None else saved if saved is not None else DEFAULTS["share_port"]
     if not (isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535):
         sys.exit(f"Cổng chia sẻ album (--share-port, share_port) phải là một số từ 1 đến 65535: {port!r}")
+    # Sharing that is already on keeps the port it was turned on with, so the flag is saved here, not only by turning it on.
+    if args.share_port is not None and port != saved:
+        config.update(share_port=port)
     return port
 
 

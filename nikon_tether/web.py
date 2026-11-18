@@ -92,13 +92,26 @@ _LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
 _HOST_HEADER = re.compile(r"(?:\[(?P<v6>[0-9a-fA-F:.]+)\]|(?P<name>[^:\[\]@/\s]+))(?::\d*)?")
 _ALBUM_PATH = re.compile(r"/a/([A-Za-z0-9_-]+)(/.*)?", re.DOTALL)
 _ALBUM_IN_LOG = re.compile(r"/a/[^/\s]+")
-GONE_PAGE = (
-    '<!doctype html><html lang="vi"><meta charset="utf-8">'
-    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Link không dùng được</title>'
-    '<body style="margin:15vh auto 0;padding:0 16px;max-width:30em;font:16px/1.5 system-ui,sans-serif;color:#e8e8e8;background:#111">'
-    '<h1 style="font-size:20px">Link này không dùng được nữa</h1>'
-    "<p>Album đã đổi link hoặc không còn được chia sẻ. Hãy xin người gửi một link mới.</p>"
-).encode()
+
+
+def _notice_page(title: str, heading: str, text: str, head: str = "") -> bytes:
+    return (
+        f'<!doctype html><html lang="vi"><meta charset="utf-8">{head}'
+        f'<meta name="viewport" content="width=device-width, initial-scale=1"><title>{title}</title>'
+        '<body style="margin:15vh auto 0;padding:0 16px;max-width:30em;font:16px/1.5 system-ui,sans-serif;color:#e8e8e8;background:#111">'
+        f'<h1 style="font-size:20px">{heading}</h1><p>{text}</p>'
+    ).encode()
+
+
+GONE_PAGE = _notice_page(
+    "Link không dùng được", "Link này không dùng được nữa",
+    "Album đã đổi link hoặc không còn được chia sẻ. Hãy xin người gửi một link mới.",
+)
+UNAVAILABLE_PAGE = _notice_page(
+    "Album tạm thời chưa mở được", "Album tạm thời chưa mở được",
+    "Máy tính chứa album chưa đọc được thư mục ảnh, có thể ổ đĩa đang rút ra. Trang này tự thử lại sau 30 giây.",
+    '<meta http-equiv="refresh" content="30">',
+)
 # A flick through a grid of 3000 photos asks for about 200 thumbnails a second for 15 s.
 RATE_PER_SECOND, RATE_BURST = 200.0, 2000
 # Each open stream holds a server thread; a family's phones behind one address need only a few.
@@ -697,9 +710,12 @@ class AlbumServer(ViewerServer):
             return Reply(429, b"too many requests")
         match = _ALBUM_PATH.fullmatch(urlsplit(handler.path).path)
         album = self.albums.find(match[1]) if match else None
-        library = None if album is None else self.albums.library(album)
-        if library is None:
+        if album is None:
             return Reply(403, GONE_PAGE, "text/html; charset=utf-8")
+        library = self.albums.library(album)
+        if library is None:
+            # An unplugged drive comes back, so open pages keep their photos and retry instead of showing the link as gone.
+            return Reply(503, UNAVAILABLE_PAGE, "text/html; charset=utf-8")
         if match[2] is None:
             return Reply(308, b"", location=f"/a/{match[1]}/")
         return Scope(Role.VISITOR, library, unquote(match[2]), album, client)

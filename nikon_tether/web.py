@@ -506,8 +506,8 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
             self.wfile.write(b"retry: 2000\n\n")
-            # A stream that subscribed after the camera moved off the album's folder would never hear FolderChanged.
-            if self._album_moved():
+            # A stream that subscribed after its album changed library or link came too late to hear FolderChanged or EndStream.
+            if album is not None and not self.server.albums.serves(album, library):
                 return
             camera = None
             # An album visitor is not on the camera's network, and the album may not be the camera's folder.
@@ -639,7 +639,9 @@ class ViewerServer(ThreadingHTTPServer):
     def scope(self, handler: _Handler) -> Scope | Reply:
         if not host_allowed(handler.headers.get("Host")):
             return Reply(403, b"forbidden host")
-        role = Role.ADMIN if is_loopback(handler.client_address[0]) else Role.VIEWER
+        # Tailscale Funnel connects from loopback too, and adds X-Forwarded-For.
+        local = is_loopback(handler.client_address[0]) and "X-Forwarded-For" not in handler.headers
+        role = Role.ADMIN if local else Role.VIEWER
         return Scope(role, self.library, unquote(urlsplit(handler.path).path))
 
     def start(self) -> None:

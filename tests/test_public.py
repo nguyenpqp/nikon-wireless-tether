@@ -566,6 +566,63 @@ class LiveAlbumTests(AlbumCase):
                 self.assertEqual(status, 404, body[:200])
             self.camera.switch(self.camera_dir)
 
+    def test_a_stream_caught_by_a_link_change_ends(self):
+        """A stream whose request passed the old link just before it changed subscribes too late to hear EndStream."""
+        pick = self.albums.library
+
+        def picked_then_changed(album):
+            library = pick(album)
+            self.albums.change_link(album.id)
+            return library
+
+        with mock.patch.object(self.albums, "library", picked_then_changed):
+            stream = self.stream(self.link(self.a, "events"))
+        self.assertTrue(stream.closed.wait(5), "the old link's page hears nothing more of the album")
+
+    def test_a_stream_caught_by_the_camera_moving_onto_its_album_ends(self):
+        """The album's own library is retired at once, and a stream subscribing to it afterwards would never hear another photo."""
+        own = self.albums.library(self.b)
+        retired = own.subscribe()
+        self.addCleanup(own.unsubscribe, retired)
+        pick = self.albums.library
+        heard = []
+
+        def picked_then_moved(album):
+            library = pick(album)
+            if library is own:
+                self.camera.switch(self.b_dir)
+                heard.append(retired.get(timeout=5))
+            return library
+
+        with mock.patch.object(self.albums, "library", picked_then_moved):
+            stream = self.stream(self.link(self.b, "events"))
+        self.assertEqual([type(item) for item in heard], [web.EndStream], "the own library was retired before the stream subscribed")
+        self.assertTrue(stream.closed.wait(5), "the page reconnects to the camera's live library")
+
+    def test_the_camera_moving_onto_an_album_during_its_first_scan_leaves_one_library(self):
+        """One folder has one library, or two would render and trim the same cache folders against each other."""
+        scan = PhotoLibrary.scan
+
+        def scan_then_move(library):
+            scan(library)
+            if library is not self.camera and library.directory == self.b_dir:
+                self.camera.switch(self.b_dir)
+
+        with mock.patch.object(PhotoLibrary, "scan", scan_then_move):
+            self.assertIs(self.albums.library(self.b), self.camera)
+        self.assertNotIn(self.b.id, self.albums._own, "no second library left on the camera's folder")
+
+    def test_funnel_pointed_at_the_lan_viewer_is_never_admin(self):
+        """Funnel connects from loopback too; were it ever to point at the viewer's port, its visitors must not be the admin."""
+        # Host as an internet visitor may set it: Funnel routes by the TLS name.
+        funnel = {"Host": "localhost", "X-Forwarded-For": "198.51.100.1", "Origin": f"http://localhost:{self.lan.port}",
+                  "Content-Type": "application/json"}
+        status, _, body = request(self.lan.port, "/api/folder", headers=funnel)
+        self.assertEqual(status, 200)
+        self.assertEqual({k: json.loads(body)[k] for k in ("local", "path", "can_change")}, {"local": False, "path": None, "can_change": False})
+        self.assertEqual(request(self.lan.port, "/api/folder/open", "POST", funnel, b"{}")[0], 403)
+        self.assertTrue(json.loads(request(self.lan.port, "/api/folder")[2])["local"], "the admin's own browser still is")
+
     def test_camera_moving_away_leaves_the_album_on_its_folder(self):
         album = self.stream(self.link(self.on_camera, "events"))
         shoot2 = self.root / "shoot2"

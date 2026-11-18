@@ -134,6 +134,11 @@ class Albums:
         library, watcher = built
         return None if watcher is not None and watcher.missing else library
 
+    def serves(self, album: Album, library: PhotoLibrary) -> bool:
+        """Whether the album's link still works and this library still serves it; builds nothing."""
+        built = self._built(album)
+        return self.find(album.secret) is not None and built is not None and built[0] is library
+
     def count(self, album: Album) -> int | None:
         """Without building a library, so showing the card starts no folder watcher while nobody can visit."""
         built = self._built(album)
@@ -151,7 +156,7 @@ class Albums:
         with self._lock:
             return self._own.get(album.id)
 
-    def _build(self, album: Album) -> tuple[PhotoLibrary, FolderWatcher] | None:
+    def _build(self, album: Album) -> tuple[PhotoLibrary, FolderWatcher | None] | None:
         if album.id not in self._albums or not album.folder.is_dir():
             return None
         library = PhotoLibrary(album.folder)
@@ -167,6 +172,10 @@ class Albums:
         with self._lock:
             if album.id not in self._albums:
                 return None
+            # A camera move after this check retires the library once listed, but one during the scan came too early,
+            # and two libraries on one folder would render and trim the same cache folders against each other.
+            if same_dir(album.folder, self.camera.directory):
+                return self.camera, None
             library.set_cap(PREVIEW, self._preview_cap)
             watcher = FolderWatcher(library, self.watch_seconds)
             watcher.start()

@@ -17,7 +17,7 @@ from urllib.parse import unquote, urlsplit
 
 from . import folder_dialog
 from .library import PREVIEW, THUMB, FolderChanged, PhotoLibrary, Rendition, folder_name
-from .settings import Busy, InvalidSettings
+from .settings import INVALID, Busy, InvalidSettings
 
 if TYPE_CHECKING:
     from .station import Station
@@ -155,13 +155,21 @@ class _Handler(BaseHTTPRequestHandler):
     def _apply_settings(self, body: bytes):
         station = self.server.station
         try:
-            retired = station.apply(json.loads(body))
-        except ValueError as err:
-            errors = err.errors if isinstance(err, InvalidSettings) else {"": "invalid"}
-            self._send_json(400, {"errors": errors})
+            raw = json.loads(body)
+        except ValueError:
+            self._send_json(400, {"errors": {"": INVALID}})
+            return
+        try:
+            retired = station.apply(raw)
+        except InvalidSettings as err:
+            self._send_json(400, {"errors": err.errors})
             return
         except Busy:
             self._send(409, b"other settings are still being applied", "text/plain")
+            return
+        except Exception:
+            log.exception("cannot apply the new settings")
+            self._send(500, b"cannot apply the new settings, see the terminal", "text/plain")
             return
         try:
             self._send_json(200, station.admin_settings())

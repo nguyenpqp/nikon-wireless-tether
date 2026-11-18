@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import ftplib
 import http.client
 import io
@@ -1249,6 +1250,52 @@ class AdminFtpSettingsTests(AdminCase):
         self.assertEqual((status, body), (400, {"errors": {"ftp.port": "in_use"}}))
         self.login(self.raw["ftp"]["port"]).voidcmd("NOOP")
         self.assertEqual(self.saved()["password"], PASSWORD)
+
+    def test_vanished_photo_folder_keeps_the_running_servers_and_says_so(self):
+        """pyftpdlib needs the folder to start, so a restart would leave the camera with no server and the page blaming the input."""
+        ftp_port = self.raw["ftp"]["port"]
+        shutil.rmtree(self.root / "photos")
+        new_http = free_port()
+        for change in ({}, {"http_port": new_http}):
+            with self.subTest(change):
+                self.assertEqual(self.save(change, {"password": "other-pw"}), (400, {"errors": {"": "folder_missing"}}))
+                self.login(ftp_port).voidcmd("NOOP")
+        self.assertTrue(refused(new_http), "the new web port must not stay bound")
+
+        (self.root / "photos").mkdir()
+        self.assertEqual(self.save({"http_port": new_http}, {"password": "other-pw"})[0], 200)
+        self.login(ftp_port, USER, "other-pw").voidcmd("NOOP")
+
+    def test_ftp_that_cannot_be_brought_back_is_reported_and_a_resave_restarts_it(self):
+        """Saving the same values again is how the admin retries, so it must not be skipped while the camera has no server."""
+        ftp_port = self.raw["ftp"]["port"]
+        taken = OSError(errno.EADDRINUSE, "Address already in use")
+        with mock.patch.object(self.station, "_new_ftp", side_effect=taken):
+            status, body = self.save({}, {"password": "other-pw"})
+        self.assertEqual((status, body["errors"].get("")), (400, "ftp_down"))
+        self.assertTrue(refused(ftp_port))
+        self.assertEqual(get_json(self.http_port, "/api/admin/status")[1]["camera"], {"state": "ftp_down"})
+
+        self.assertEqual(self.save({})[0], 200)
+        self.login(ftp_port).voidcmd("NOOP")
+        self.assertEqual(get_json(self.http_port, "/api/admin/status")[1]["camera"]["state"], "logged_in")
+
+    def test_unexpected_failure_while_switching_keeps_the_old_servers(self):
+        ftp_port, old_http, new_http = self.raw["ftp"]["port"], self.http_port, free_port()
+        real, calls = self.station._new_ftp, []
+
+        def fails_once(ftp):
+            calls.append(ftp)
+            if len(calls) == 1:
+                raise RuntimeError("boom")
+            return real(ftp)
+
+        with mock.patch.object(self.station, "_new_ftp", side_effect=fails_once):
+            status, _ = self.save({"http_port": new_http}, {"password": "other-pw"})
+        self.assertEqual(status, 500)
+        self.login(ftp_port).voidcmd("NOOP")
+        self.assertTrue(refused(new_http), "the new web port must not stay bound")
+        self.assertEqual(get_json(old_http, "/api/admin/settings")[1]["settings"], self.raw)
 
     def test_saving_keeps_other_keys_and_writes_only_what_changed(self):
         """A --password given for one launch must not be saved by an unrelated edit, and the folder must survive."""

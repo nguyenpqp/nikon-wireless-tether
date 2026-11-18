@@ -177,10 +177,11 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 
 `addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address và mã QR `http://<ip>:<http_port>`.
 
-`GET /api/admin/status` trả `200` với lần đăng nhập FTP gần nhất. Mật khẩu đã thử không bao giờ có trong đây. `at` là số giây Unix. Trạng thái về `none` mỗi khi cài đặt FTP đổi.
+`GET /api/admin/status` trả `200` với lần đăng nhập FTP gần nhất. Mật khẩu đã thử không bao giờ có trong đây. `at` là số giây Unix. Trạng thái về `none` mỗi khi cài đặt FTP đổi, và là `ftp_down` khi server FTP đang dừng (xem mã `ftp_down` bên dưới).
 
 ```json
 {"camera": {"state": "none"}}
+{"camera": {"state": "ftp_down"}}
 {"camera": {"state": "logged_in", "ip": "192.168.1.31", "at": 1763441234.5}}
 {"camera": {"state": "login_failed", "ip": "192.168.1.31", "at": 1763441230.1, "wrong": "password"}}
 ```
@@ -190,8 +191,9 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 `POST /api/admin/settings` với body là settings đầy đủ:
 
 - `200` với cùng body như `GET /api/admin/settings`, khi đã áp dụng xong. Nếu `http_port` đổi, server đã mở cổng mới trước khi trả lời và đóng cổng cũ (kể cả các luồng `/events` đang mở) ngay sau khi trả lời. Trang chuyển sang cổng mới, cùng tên host.
-- `400` với `{"errors": {"<trường>": "<mã>"}}` khi có lỗi. Không có gì thay đổi và server cũ vẫn chạy. Trường là `http_port`, `ftp.user`, `ftp.password`, `ftp.port`, `ftp.passive_ports`; `ftp` khi có `ftp` mà FTP đang tắt hoặc ngược lại; `""` khi body không phải một object JSON. Mã là `invalid` (sai quy tắc), `conflict` (trùng cổng khác), `held` (cổng đang được server kia của chính chương trình giữ, ví dụ đổi chỗ cổng FTP và cổng trình xem trong một lần lưu; cổng mới luôn được mở trước khi cổng cũ đóng nên việc này phải làm qua hai lần lưu), `in_use` (cổng đang có chương trình khác dùng), `unavailable` (không mở được cổng vì lý do khác), hoặc `reserved` (`ftp.user` là `anonymous`: pyftpdlib cho tên này đăng nhập với mật khẩu bất kỳ). Trang tự viết câu báo lỗi tiếng Việt từ mã.
+- `400` với `{"errors": {"<trường>": "<mã>"}}` khi có lỗi. Không có gì thay đổi và server cũ vẫn chạy, trừ khi có mã `ftp_down`. Trường là `http_port`, `ftp.user`, `ftp.password`, `ftp.port`, `ftp.passive_ports`; `ftp` khi có `ftp` mà FTP đang tắt hoặc ngược lại; `""` cho lỗi của cả lần lưu, với mã `invalid` (body không phải một object JSON), `folder_missing` (thư mục ảnh không còn, mà FTP cần nó để khởi động lại; server cũ vẫn chạy) hoặc `ftp_down` (server FTP cũ đã dừng để nhường cổng và không mở lại được; máy ảnh không gửi được ảnh cho tới khi một lần lưu sau thành công, kể cả lưu lại đúng các giá trị cũ). Mã là `invalid` (sai quy tắc), `conflict` (trùng cổng khác), `held` (cổng đang được server kia của chính chương trình giữ, ví dụ đổi chỗ cổng FTP và cổng trình xem trong một lần lưu; cổng mới luôn được mở trước khi cổng cũ đóng nên việc này phải làm qua hai lần lưu), `in_use` (cổng đang có chương trình khác dùng), `unavailable` (không mở được cổng vì lý do khác), hoặc `reserved` (`ftp.user` là `anonymous`: pyftpdlib cho tên này đăng nhập với mật khẩu bất kỳ). Trang tự viết câu báo lỗi tiếng Việt từ mã.
 - `409` khi một lần lưu khác đang được áp dụng.
+- `500` với một dòng chữ khi lỗi không lường trước; server cũ đã được mở lại như trước lần lưu, chi tiết nằm trong log ở Terminal.
 
 Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200`; lỗi được ghi vào log ở Terminal.
 

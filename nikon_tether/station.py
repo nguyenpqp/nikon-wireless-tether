@@ -10,6 +10,8 @@ from .config import ConfigFile
 from .ftp import CameraEvent, FtpService, LoggedIn
 from .library import PhotoLibrary
 from .settings import (
+    FOLDER_MISSING,
+    FTP_DOWN,
     HELD,
     IN_USE,
     UNAVAILABLE,
@@ -77,6 +79,8 @@ class Station:
         return {"settings": settings_to_json(self.settings), "addresses": self.addresses()}
 
     def camera_status(self) -> dict:
+        if self._ftp_down():
+            return {"camera": {"state": "ftp_down"}}
         event = self.camera
         if event is None:
             return {"camera": {"state": "none"}}
@@ -85,7 +89,7 @@ class Station:
         return {"camera": {"state": "login_failed", "ip": event.ip, "at": event.at, "wrong": event.wrong}}
 
     def apply(self, raw: object) -> ViewerServer | None:
-        """Raises InvalidSettings with the old servers still running.
+        """Raises InvalidSettings with the old servers still running, unless its errors say FTP_DOWN.
 
         When the web port moved, returns the viewer the request came in on; the caller stops it once its reply is sent.
         """
@@ -94,16 +98,20 @@ class Station:
             raise Busy
         try:
             old = self.settings
-            if new == old:
+            restart_ftp = new.ftp != old.ftp or self._ftp_down()
+            if new == old and not restart_ftp:
                 return None
             _refuse_ports_held_by_the_other_server(old, new)
+            # Checked before anything stops, because the old FTP server cannot come back without the folder either.
+            if restart_ftp and not self.library.directory.is_dir():
+                raise InvalidSettings({"": FOLDER_MISSING})
             viewer = None
             if new.http_port != old.http_port:
                 viewer = _bind("http_port", lambda: self._new_viewer(new.http_port))
             try:
-                if new.ftp != old.ftp:
+                if restart_ftp:
                     self._swap_ftp(old.ftp, new.ftp)
-            except InvalidSettings:
+            except BaseException:
                 if viewer is not None:
                     viewer.stop()
                 raise
@@ -124,27 +132,36 @@ class Station:
         finally:
             self._applying.release()
 
+    def _ftp_down(self) -> bool:
+        return self.settings.ftp is not None and self.ftp is None
+
     def _swap_ftp(self, old: FtpSettings, new: FtpSettings) -> None:
-        if new.port != old.port:
-            fresh = _bind("ftp.port", lambda: self._new_ftp(new))
-            self.ftp.stop()
-        else:
+        if self.ftp is not None and new.port == old.port:
             # The same port cannot be bound twice, so the old server goes first and comes back if the new one fails.
             self.ftp.stop()
-            try:
-                fresh = _bind("ftp.port", lambda: self._new_ftp(new))
-            except InvalidSettings:
-                try:
-                    self.ftp = self._new_ftp(old)
-                except OSError:
-                    log.exception("FTP is down: the old settings could not be restored either")
-                    raise InvalidSettings({"ftp.port": UNAVAILABLE}) from None
-                self.ftp.start()
-                raise
+            self.ftp = None
+        try:
+            fresh = _bind("ftp.port", lambda: self._new_ftp(new))
+        except BaseException as err:
+            if self.ftp is None:
+                self._restore_ftp(old, err)
+            raise
+        if self.ftp is not None:
+            self.ftp.stop()
         # The restart logged the camera out, so its old login no longer says anything about the new settings.
         self.camera = None
         fresh.start()
         self.ftp = fresh
+
+    def _restore_ftp(self, old: FtpSettings, cause: BaseException) -> None:
+        try:
+            ftp = self._new_ftp(old)
+        except Exception:
+            log.exception("FTP is down: the old settings could not be restored either")
+            errors = cause.errors if isinstance(cause, InvalidSettings) else {}
+            raise InvalidSettings({**errors, "": FTP_DOWN}) from cause
+        ftp.start()
+        self.ftp = ftp
 
     def _record(self, event: CameraEvent) -> None:
         self.camera = event

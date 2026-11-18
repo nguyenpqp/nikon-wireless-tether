@@ -356,8 +356,8 @@ body.client .thumb.got::after {
 #camera-status { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: baseline; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
 #camera-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); transform: translateY(-1px); }
 #camera-status[data-state="logged_in"] .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-#camera-status[data-state="login_failed"] .dot { background: var(--warn); }
-#camera-status[data-state="login_failed"] #camera-text { color: var(--warn); }
+#camera-status:is([data-state="login_failed"], [data-state="ftp_down"]) .dot { background: var(--warn); }
+#camera-status:is([data-state="login_failed"], [data-state="ftp_down"]) #camera-text { color: var(--warn); }
 #camera-photo { grid-column: 2; color: var(--dim); font-size: 13px; }
 #qr-list { display: flex; flex-wrap: wrap; gap: 16px; }
 .qr { display: grid; gap: 8px; justify-items: center; }
@@ -1306,6 +1306,11 @@ const ERROR_TEXT = {
   unavailable: "Không mở được cổng này (bị chặn hoặc cần quyền quản trị).",
   reserved: "Tên anonymous là đăng nhập ẩn danh, máy chủ FTP không hỏi mật khẩu. Chọn tên khác.",
 };
+// Errors about the save as a whole rather than one field.
+const SAVE_ERROR_TEXT = {
+  folder_missing: "Chưa lưu: thư mục ảnh không còn nữa (bị xóa hoặc đổi tên). Bấm Đổi thư mục, rồi lưu lại.",
+  ftp_down: "Máy chủ FTP đã dừng và không mở lại được, nên máy ảnh chưa gửi ảnh được. Sửa ô báo lỗi nếu có rồi bấm Lưu để thử lại, hoặc khởi động lại tether.",
+};
 
 function startAdmin() {
   admin.on = true;
@@ -1489,7 +1494,9 @@ $("settings-form").onsubmit = async (e) => {
   if (r.status === 400) {
     const { errors } = await r.json();
     showErrors(errors);
-    setNote(errors.ftp || errors[""] ? "Trang cần tải lại để khớp với máy chủ." : "Chưa lưu. Sửa các ô báo lỗi.", "error");
+    const whole = SAVE_ERROR_TEXT[errors[""]];
+    setNote(whole ?? (errors.ftp || errors[""] ? "Trang cần tải lại để khớp với máy chủ." : "Chưa lưu. Sửa các ô báo lỗi."), "error");
+    if (errors[""] === "ftp_down") pollStatus();
     return;
   }
   if (!r.ok) {
@@ -1509,7 +1516,7 @@ $("settings-form").onsubmit = async (e) => {
   }
   const ftpChanged = JSON.stringify(before.ftp) !== JSON.stringify(data.settings.ftp);
   // The server logged the camera out, so a login shown from before would claim the camera already has the new values.
-  if (ftpChanged) admin.camera = null;
+  if (ftpChanged || admin.camera?.state === "ftp_down") admin.camera = null;
   admin.settings = data.settings;
   admin.addresses = data.addresses;
   renderSetup();
@@ -1536,6 +1543,7 @@ function clock(seconds) {
 
 const CAMERA_TEXT = {
   none: () => "Chưa thấy máy ảnh kết nối.",
+  ftp_down: () => "Máy chủ FTP đang dừng, máy ảnh không kết nối được. Bấm Lưu và áp dụng trong Sửa cài đặt để thử lại.",
   logged_in: (c) => `Máy ảnh đã đăng nhập từ ${c.ip} lúc ${clock(c.at)}.`,
   login_failed: (c) =>
     `Máy ảnh ở ${c.ip} đăng nhập sai ${c.wrong === "user" ? "User" : "Password"} lúc ${clock(c.at)}. Kiểm tra lại ô đó trong profile FTP.`,

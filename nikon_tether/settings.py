@@ -14,6 +14,8 @@ IN_USE = "in_use"
 HELD = "held"
 UNAVAILABLE = "unavailable"
 RESERVED = "reserved"
+FOLDER_MISSING = "folder_missing"
+FTP_DOWN = "ftp_down"
 
 
 @dataclass(frozen=True)

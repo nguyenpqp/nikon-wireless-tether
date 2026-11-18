@@ -3,6 +3,9 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from pyftpdlib.authorizers import DummyAuthorizer
@@ -19,6 +22,22 @@ _PERMISSIONS = "elw"
 _CACHE_DIRS = {r.dir for r in RENDITIONS}
 
 
+@dataclass(frozen=True)
+class LoggedIn:
+    ip: str
+    at: float
+
+
+@dataclass(frozen=True)
+class LoginFailed:
+    ip: str
+    at: float
+    wrong: str  # "user" or "password"
+
+
+CameraEvent = LoggedIn | LoginFailed
+
+
 class _LibraryAuthorizer(DummyAuthorizer):
     """Each login starts in the library's current folder, so a folder switch reaches the camera's next connection."""
 
@@ -32,6 +51,14 @@ class _LibraryAuthorizer(DummyAuthorizer):
 
 class _TetherHandler(FTPHandler):
     library: PhotoLibrary
+    user: str
+    on_camera: Callable[[CameraEvent], None]
+
+    def on_login(self, username):
+        self.on_camera(LoggedIn(self.remote_ip, time.time()))
+
+    def on_login_failed(self, username, password):
+        self.on_camera(LoginFailed(self.remote_ip, time.time(), "password" if username == self.user else "user"))
 
     def _in_cache(self, path) -> bool:
         # Relative to the session's own root, not the library's current folder: a camera still logged in from
@@ -107,13 +134,19 @@ class FtpService:
         host: str = "0.0.0.0",
         port: int = 2121,
         passive_ports: range | None = None,
+        on_camera: Callable[[CameraEvent], None] = lambda event: None,
+        auth_failed_timeout: float = 3,
     ):
+        """Binds the port at once, so a port in use raises OSError here, before anything is stopped."""
         authorizer = _LibraryAuthorizer(library)
         authorizer.add_user(user, password, str(library.directory), perm=_PERMISSIONS)
         handler = type("Handler", (_TetherHandler,), {})
         handler.library = library
+        handler.user = user
+        handler.on_camera = staticmethod(on_camera)
         handler.authorizer = authorizer
         handler.passive_ports = passive_ports
+        handler.auth_failed_timeout = auth_failed_timeout
         # A private loop: pyftpdlib's default is a process-wide singleton.
         self._server = FTPServer((host, port), handler, ioloop=IOLoop())
         self._stop = threading.Event()
@@ -127,6 +160,9 @@ class FtpService:
         self._thread.start()
 
     def stop(self) -> None:
+        if self._thread.ident is None:
+            self._server.close_all()
+            return
         self._stop.set()
         self._thread.join(timeout=5)
 

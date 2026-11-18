@@ -24,8 +24,11 @@ from PIL.TiffImagePlugin import IFDRational
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from nikon_tether.config import ConfigFile  # noqa: E402
 from nikon_tether.ftp import FtpService  # noqa: E402
 from nikon_tether.library import RENDITIONS, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
+from nikon_tether.settings import parse_settings  # noqa: E402
+from nikon_tether.station import Station  # noqa: E402
 from nikon_tether.web import IMMUTABLE, ViewerServer, is_loopback  # noqa: E402
 import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
@@ -409,30 +412,30 @@ class PasswordTests(unittest.TestCase):
 
     def test_first_run_makes_a_typeable_password_and_keeps_it(self):
         """Eight digits are easy on the camera keypad, and the saved camera profile must survive a restart."""
-        first = resolve_password(None, self.config)
+        first = resolve_password(None, ConfigFile(self.config))
         self.assertRegex(first, r"^\d{8}$")
         self.assertEqual(json.loads(self.config.read_text())["password"], first)
-        self.assertEqual(resolve_password(None, self.config), first)
+        self.assertEqual(resolve_password(None, ConfigFile(self.config)), first)
 
     def test_passwords_differ_between_installs(self):
         other = self.config.with_name("other.json")
-        self.assertNotEqual(resolve_password(None, self.config), resolve_password(None, other))
+        self.assertNotEqual(resolve_password(None, ConfigFile(self.config)), resolve_password(None, ConfigFile(other)))
 
     def test_explicit_password_wins_and_writes_nothing(self):
-        self.assertEqual(resolve_password("typed", self.config), "typed")
+        self.assertEqual(resolve_password("typed", ConfigFile(self.config)), "typed")
         self.assertFalse(self.config.exists())
 
     def test_saved_password_is_used_and_other_keys_survive(self):
         self.config.write_text(json.dumps({"password": "12345678"}))
-        self.assertEqual(resolve_password(None, self.config), "12345678")
+        self.assertEqual(resolve_password(None, ConfigFile(self.config)), "12345678")
         self.config.write_text(json.dumps({"note": "keep"}))
-        generated = resolve_password(None, self.config)
+        generated = resolve_password(None, ConfigFile(self.config))
         self.assertEqual(json.loads(self.config.read_text()), {"note": "keep", "password": generated})
 
     def test_corrupt_config_stops_instead_of_being_overwritten(self):
         self.config.write_text("{not json")
         with self.assertRaises(SystemExit):
-            resolve_password(None, self.config)
+            resolve_password(None, ConfigFile(self.config))
         self.assertEqual(self.config.read_text(), "{not json")
 
 
@@ -569,7 +572,7 @@ class FolderChoiceTests(unittest.TestCase):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         self.assertEqual(tether.main(["--no-ftp", "--http-port", str(port), *flags]), 0)
-        return self.instructions.call_args.args[0].dir
+        return self.instructions.call_args.args[0]
 
     def saved(self) -> dict:
         return json.loads(self.config.read_text())
@@ -623,7 +626,7 @@ class FolderChoiceTests(unittest.TestCase):
         """The camera profile stores the password, so losing it when last_dir is written would break the camera."""
         self.config.write_text(json.dumps({"password": "12345678"}))
 
-        tether.save_last_dir(self.config, self.root / "x")
+        self.run_main("--dir", str(self.root / "x"))
         self.assertEqual(self.saved(), {"password": "12345678", "last_dir": str(self.root / "x")})
 
     def test_corrupt_config_stops_before_any_dialog(self):
@@ -1016,6 +1019,443 @@ class FolderSwitchLaunchTests(unittest.TestCase):
             self.run_main("--no-ftp", while_running=lambda: results.append(self.request("POST", "/api/folder/open")))
         self.assertEqual(results[0][0], 204)
         opener.assert_called_once_with((self.root / "photos").resolve())
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def free_ports(count: int) -> list[int]:
+    """Distinct ports that were all free at once."""
+    sockets = [socket.socket() for _ in range(count)]
+    try:
+        for s in sockets:
+            s.bind(("127.0.0.1", 0))
+        return [s.getsockname()[1] for s in sockets]
+    finally:
+        for s in sockets:
+            s.close()
+
+
+def get_json(port: int, path: str) -> tuple[int, dict | bytes]:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        conn.request("GET", path)
+        r = conn.getresponse()
+        data = r.read()
+        return r.status, json.loads(data) if r.getheader("Content-Type") == "application/json" else data
+    finally:
+        conn.close()
+
+
+def ftp_login(port: int, user: str, password: str) -> ftplib.FTP:
+    ftp = ftplib.FTP()
+    ftp.connect("127.0.0.1", port, timeout=10)
+    try:
+        ftp.login(user, password)
+    except BaseException:
+        ftp.close()
+        raise
+    ftp.set_pasv(True)
+    return ftp
+
+
+def refused(port: int) -> bool:
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=2).close()
+    except ConnectionRefusedError:
+        return True
+    return False
+
+
+class AdminCase(unittest.TestCase):
+    """The admin page on the PC changes the FTP and web settings of the running servers."""
+
+    ftp_enabled = True
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.config_path = self.root / "config.json"
+        self.config_path.write_text(json.dumps({"password": PASSWORD, "last_dir": "/kept"}))
+        self.library = PhotoLibrary(self.root / "photos")
+        self.library.scan()
+        ftp_port, http_port, low = free_ports(3)
+        self.raw = {"http_port": http_port, "ftp": None}
+        if self.ftp_enabled:
+            self.raw["ftp"] = {"user": USER, "password": PASSWORD, "port": ftp_port, "passive_ports": [low, low]}
+        self.applied = mock.Mock()
+        self.station = Station(
+            self.library,
+            parse_settings(self.raw, self.ftp_enabled),
+            ConfigFile(self.config_path),
+            lambda: ["192.168.1.20"],
+            host="127.0.0.1",
+            on_applied=self.applied,
+            auth_failed_timeout=0.05,
+        )
+        self.station.start()
+        self.addCleanup(lambda: self.station.stop())
+
+    @property
+    def http_port(self) -> int:
+        return self.station.viewer.port
+
+    def save(self, change: dict, ftp_change: dict | None = None, origin: str | None = "",
+             content_type: str | None = "application/json") -> tuple[int, dict | bytes]:
+        raw = {**self.raw, **change}
+        if ftp_change is not None:
+            raw["ftp"] = {**raw["ftp"], **ftp_change}
+        port = self.http_port
+        return post_from_viewer(port, "/api/admin/settings", origin, content_type, json.dumps(raw).encode())
+
+    def login(self, port: int, user: str = USER, password: str = PASSWORD) -> ftplib.FTP:
+        ftp = ftp_login(port, user, password)
+        self.addCleanup(AppCase._quit, ftp)
+        return ftp
+
+    def saved(self) -> dict:
+        return json.loads(self.config_path.read_text())
+
+
+class AdminFtpSettingsTests(AdminCase):
+    def test_camera_logs_in_with_the_new_settings_and_the_old_ones_fail(self):
+        """The admin types new values on the page, the camera is re-entered with them, and nothing is restarted by hand."""
+        old_port = self.raw["ftp"]["port"]
+        new_port = free_port()
+        status, body = self.save({}, {"user": "z5ii", "password": "n3w_Pass!", "port": new_port})
+
+        self.assertEqual(status, 200)
+        self.assertEqual(body["settings"]["ftp"], {"user": "z5ii", "password": "n3w_Pass!", "port": new_port,
+                                                   "passive_ports": self.raw["ftp"]["passive_ports"]})
+        camera = self.login(new_port, "z5ii", "n3w_Pass!")
+        camera.storbinary("STOR DSC_0001.JPG", io.BytesIO(make_jpeg(seed=1)))
+        self.assertTrue(wait_until(lambda: self.library.has("DSC_0001.JPG")))
+        self.assertTrue(refused(old_port), "the old FTP port must be released")
+        for user, password in ((USER, PASSWORD), ("z5ii", PASSWORD), (USER, "n3w_Pass!")):
+            with self.subTest(user=user, password=password):
+                with self.assertRaises(ftplib.error_perm) as ctx:
+                    self.login(new_port, user, password)
+                self.assertTrue(str(ctx.exception).startswith("530"))
+
+    def test_new_password_on_the_same_port_logs_the_camera_out(self):
+        """A session kept open from before would hide a wrong password in the camera until its next reconnect."""
+        port = self.raw["ftp"]["port"]
+        session = self.login(port)
+
+        self.assertEqual(self.save({}, {"password": "other-pw"})[0], 200)
+
+        with self.assertRaises((EOFError, OSError, ftplib.Error)):
+            session.voidcmd("NOOP")
+        with self.assertRaises(ftplib.error_perm):
+            self.login(port)
+        self.login(port, USER, "other-pw").voidcmd("NOOP")
+
+    def test_passive_range_is_the_one_saved(self):
+        """The firewall is opened for exactly this range, so a data port outside it would block every upload."""
+        low = next(p for p in free_ports(20) if p + 2 <= 65535 and all(refused(q) for q in (p + 1, p + 2)))
+        self.assertEqual(self.save({}, {"passive_ports": [low, low + 2]})[0], 200)
+
+        camera = self.login(self.raw["ftp"]["port"])
+        for _ in range(3):
+            _, data_port = camera.makepasv()
+            self.assertIn(data_port, range(low, low + 3))
+        camera.storbinary("STOR DSC_0002.JPG", io.BytesIO(make_jpeg(seed=2)))
+        self.assertTrue(wait_until(lambda: self.library.has("DSC_0002.JPG")))
+
+    def test_invalid_values_are_refused_field_by_field_and_nothing_changes(self):
+        """The page puts each error under its own field, and the camera keeps working on the old values meanwhile."""
+        before = self.saved()
+        status, body = self.save(
+            {"http_port": "8080"},
+            {"user": "has space", "password": "abc", "port": 70000, "passive_ports": [61000, 60000]},
+        )
+
+        self.assertEqual(status, 400)
+        self.assertEqual(body, {"errors": {
+            "http_port": "invalid", "ftp.user": "invalid", "ftp.password": "invalid",
+            "ftp.port": "invalid", "ftp.passive_ports": "invalid",
+        }})
+        self.login(self.raw["ftp"]["port"]).voidcmd("NOOP")
+        self.assertEqual(self.saved(), before)
+        self.assertEqual(get_json(self.http_port, "/api/admin/settings")[1]["settings"], self.raw)
+        self.applied.assert_not_called()
+
+    def test_rules_shown_on_the_page_accept_what_cameras_need(self):
+        """Eight digits are what a first run generates; the edges of each rule must hold."""
+        accepted = [
+            ({}, {"password": "12345678"}),
+            ({}, {"password": "!#$%&'()*+,-./:;<=>?@[]^_`{|}~" + "ab"}),
+            ({}, {"user": "a"}),
+            ({}, {"user": "A" * 32, "password": "p" * 32}),
+            ({}, {"passive_ports": [1024, 1024]}),
+        ]
+        for change, ftp_change in accepted:
+            with self.subTest(ftp_change):
+                self.assertEqual(self.save(change, ftp_change)[0], 200)
+        refused_values = [
+            {"user": ""}, {"user": "A" * 33}, {"user": "tên"}, {"password": "abc"}, {"password": "p" * 33},
+            {"password": "has space"}, {"password": "mật-khẩu"}, {"port": 0}, {"port": True}, {"port": 21.0},
+            {"passive_ports": [1023, 2000]}, {"passive_ports": [60000]}, {"passive_ports": "60000-60100"},
+        ]
+        for ftp_change in refused_values:
+            with self.subTest(ftp_change):
+                status, body = self.save({}, ftp_change)
+                self.assertEqual(status, 400)
+                self.assertEqual(list(body["errors"]), ["ftp." + next(iter(ftp_change))])
+
+    def test_ports_that_clash_with_each_other_are_refused(self):
+        """FTP, its data ports and the viewer cannot share a port, and only one of them would get it."""
+        http_port = self.http_port
+        low = self.raw["ftp"]["passive_ports"][0]
+        cases = [
+            ({}, {"port": http_port}, {"ftp.port": "conflict", "http_port": "conflict"}),
+            ({}, {"passive_ports": [low, low + 10], "port": low + 5}, {"ftp.passive_ports": "conflict"}),
+            ({"http_port": low}, {}, {"ftp.passive_ports": "conflict"}),
+        ]
+        for change, ftp_change, errors in cases:
+            with self.subTest(change=change, ftp_change=ftp_change):
+                self.assertEqual(self.save(change, ftp_change), (400, {"errors": errors}))
+
+    def test_taken_ftp_port_keeps_the_old_server_and_says_so(self):
+        """Another program on the chosen port must not leave the camera with no server at all."""
+        with socket.socket() as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            blocker.listen()
+            taken = blocker.getsockname()[1]
+
+            status, body = self.save({}, {"port": taken, "password": "other-pw"})
+
+        self.assertEqual((status, body), (400, {"errors": {"ftp.port": "in_use"}}))
+        self.login(self.raw["ftp"]["port"]).voidcmd("NOOP")
+        self.assertEqual(self.saved()["password"], PASSWORD)
+
+    def test_saving_keeps_other_keys_and_writes_only_what_changed(self):
+        """A --password given for one launch must not be saved by an unrelated edit, and the folder must survive."""
+        new_port = free_port()
+        self.assertEqual(self.save({}, {"port": new_port})[0], 200)
+        self.assertEqual(self.saved(), {"password": PASSWORD, "last_dir": "/kept", "ftp_port": new_port})
+        self.applied.assert_called_once_with(parse_settings({**self.raw, "ftp": {**self.raw["ftp"], "port": new_port}}, True))
+
+    def test_second_save_while_one_is_being_applied_is_refused(self):
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        self.applied.side_effect = lambda settings: (entered.set(), release.wait(10))
+        first: list = []
+        worker = threading.Thread(target=lambda: first.append(self.save({}, {"password": "first-pw"})[0]))
+        worker.start()
+        self.assertTrue(entered.wait(5))
+
+        self.assertEqual(self.save({}, {"password": "second-pw"})[0], 409)
+        release.set()
+        worker.join(5)
+        self.assertEqual(first, [200])
+        self.assertEqual(self.saved()["password"], "first-pw")
+
+
+class AdminCameraStatusTests(AdminCase):
+    def status(self) -> dict:
+        status, body = get_json(self.http_port, "/api/admin/status")
+        self.assertEqual(status, 200)
+        return body["camera"]
+
+    def test_status_says_whether_the_camera_got_in_and_what_it_got_wrong(self):
+        """Wrong user and wrong password need different fixes in the camera menu."""
+        port = self.raw["ftp"]["port"]
+        self.assertEqual(self.status(), {"state": "none"})
+        cases = [("someone", PASSWORD, "user"), (USER, "wrong-pw", "password")]
+        for user, password, wrong in cases:
+            with self.subTest(wrong=wrong):
+                start = time.time()
+                with self.assertRaises(ftplib.error_perm):
+                    self.login(port, user, password)
+                self.assertTrue(wait_until(lambda: self.status()["state"] == "login_failed" and self.status()["wrong"] == wrong))
+                camera = self.status()
+                self.assertEqual(camera["ip"], "127.0.0.1")
+                self.assertGreaterEqual(camera["at"], start - 1)
+                self.assertNotIn("wrong-pw", json.dumps(camera))
+
+        self.login(port)
+        camera = self.status()
+        self.assertEqual((camera["state"], camera["ip"]), ("logged_in", "127.0.0.1"))
+
+    def test_new_settings_clear_a_login_made_with_the_old_ones(self):
+        """The restart logged the camera out, so "logged in" would claim the camera already has the new values."""
+        self.login(self.raw["ftp"]["port"])
+        self.assertEqual(self.status()["state"], "logged_in")
+        self.assertEqual(self.save({}, {"password": "other-pw"})[0], 200)
+        self.assertEqual(self.status(), {"state": "none"})
+
+
+class AdminHttpPortTests(AdminCase):
+    def test_new_web_port_serves_and_the_old_one_is_released(self):
+        """The admin page moves itself to the new port; viewers left on the old one must notice instead of hanging on."""
+        old_port = self.http_port
+        stream = socket.create_connection(("127.0.0.1", old_port), timeout=5)
+        self.addCleanup(stream.close)
+        stream.sendall(b"GET /events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        opened = b""
+        while b"retry: 2000" not in opened:
+            chunk = stream.recv(4096)
+            self.assertTrue(chunk, "the event stream must open")
+            opened += chunk
+        new_port = free_port()
+
+        status, body = self.save({"http_port": new_port})
+
+        self.assertEqual((status, body["settings"]["http_port"]), (200, new_port))
+        self.assertEqual(get_json(new_port, "/api/admin/settings")[1]["settings"]["http_port"], new_port)
+        self.assertEqual(self.http_get(new_port, "/")[0], 200)
+        self.assertTrue(wait_until(lambda: refused(old_port)))
+        self.assertEqual(stream.recv(4096), b"", "the open event stream on the old port must end")
+        self.assertEqual(self.saved()["http_port"], new_port)
+        self.login(self.raw["ftp"]["port"]).voidcmd("NOOP")
+
+    def test_taken_web_port_keeps_the_old_viewer(self):
+        with socket.socket() as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            blocker.listen()
+            taken = blocker.getsockname()[1]
+            old_port = self.http_port
+
+            self.assertEqual(self.save({"http_port": taken}), (400, {"errors": {"http_port": "in_use"}}))
+
+        self.assertEqual(self.http_port, old_port)
+        self.assertEqual(self.http_get(old_port, "/")[0], 200)
+        self.assertNotIn("http_port", self.saved())
+
+    def test_web_port_waits_for_a_valid_ftp_change_saved_with_it(self):
+        """One Save is one change: a taken FTP port must not leave the viewer moved and the camera unchanged."""
+        with socket.socket() as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            blocker.listen()
+            new_http = free_port()
+            status, _ = self.save({"http_port": new_http}, {"port": blocker.getsockname()[1]})
+        self.assertEqual(status, 400)
+        self.assertTrue(refused(new_http), "the new web port must be released again")
+        self.assertEqual(self.http_get(self.http_port, "/")[0], 200)
+
+    @staticmethod
+    def http_get(port: int, path: str) -> tuple[int, bytes]:
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        try:
+            conn.request("GET", path)
+            r = conn.getresponse()
+            return r.status, r.read()
+        finally:
+            conn.close()
+
+
+class AdminAccessTests(AdminCase):
+    def test_lan_viewer_cannot_read_or_change_settings_or_status(self):
+        """Anyone on the shoot's Wi-Fi can open the viewer, and the FTP password is write access to the PC."""
+        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+            for path in ("/api/admin/settings", "/api/admin/status"):
+                with self.subTest(path):
+                    status, body = get_json(self.http_port, path)
+                    self.assertEqual(status, 403)
+                    self.assertNotIn(PASSWORD.encode(), body)
+            self.assertEqual(self.save({}, {"password": "taken-over"})[0], 403)
+        self.assertEqual(self.saved()["password"], PASSWORD)
+        self.login(self.raw["ftp"]["port"]).voidcmd("NOOP")
+
+    def test_change_refuses_requests_not_sent_by_this_viewer(self):
+        """Any web page open in the PC's browser also connects from loopback."""
+        for origin, content_type in not_from_this_viewer(self.http_port):
+            with self.subTest(origin=origin, content_type=content_type):
+                self.assertEqual(self.save({}, {"password": "taken-over"}, origin, content_type)[0], 403)
+        self.assertEqual(self.saved()["password"], PASSWORD)
+
+    def test_viewer_on_this_computer_reads_settings_and_lan_addresses(self):
+        status, body = get_json(self.http_port, "/api/admin/settings")
+        self.assertEqual((status, body), (200, {"settings": self.raw, "addresses": ["192.168.1.20"]}))
+
+    def test_body_that_is_not_settings_is_refused(self):
+        for body in (b"not json", b"[]", b"null"):
+            with self.subTest(body):
+                status, answer = post_from_viewer(self.http_port, "/api/admin/settings", body=body)
+                self.assertEqual(status, 400)
+                self.assertIn("errors", answer)
+
+
+class AdminNoFtpTests(AdminCase):
+    """With --no-ftp an external server receives the photos, so only the viewer's port is this program's to change."""
+
+    ftp_enabled = False
+
+    def test_settings_have_no_ftp_part_and_refuse_one(self):
+        self.assertEqual(get_json(self.http_port, "/api/admin/settings")[1]["settings"], {"http_port": self.raw["http_port"], "ftp": None})
+        ftp = {"user": USER, "password": PASSWORD, "port": free_port(), "passive_ports": [60000, 60100]}
+        self.assertEqual(self.save({"ftp": ftp}), (400, {"errors": {"ftp": "invalid"}}))
+
+    def test_web_port_can_still_change(self):
+        new_port = free_port()
+        self.assertEqual(self.save({"http_port": new_port})[0], 200)
+        self.assertEqual(get_json(new_port, "/api/admin/settings")[0], 200)
+
+
+class AdminLaunchTests(unittest.TestCase):
+    """What the admin page saves is what the next launch runs with, unless a flag says otherwise for that launch."""
+
+    class _Interrupt:
+        def wait(self, timeout=None):
+            raise KeyboardInterrupt
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.config = self.root / "config.json"
+        self.config.write_text(json.dumps({"password": "12345678"}))
+
+    def run_main(self, *flags: str, while_running) -> mock.Mock:
+        with mock.patch("tether.webbrowser.open", side_effect=lambda url: while_running()), \
+                mock.patch("tether.print_instructions") as instructions, \
+                mock.patch("tether.local_ipv4_addresses", return_value=[]), \
+                mock.patch("tether.CONFIG_PATH", self.config), \
+                mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)):
+            code = tether.main(["--open", "--dir", str(self.root / "photos"), *flags])
+        self.assertEqual(code, 0)
+        return instructions
+
+    def test_settings_saved_on_the_admin_page_are_used_by_the_next_launch(self):
+        http_port, ftp_port, new_http, new_ftp = free_ports(4)
+        new = {"http_port": new_http, "ftp": {"user": "z5ii", "password": "n3w_Pass", "port": new_ftp, "passive_ports": [61000, 61010]}}
+        results = []
+        first = self.run_main("--http-port", str(http_port), "--ftp-port", str(ftp_port), while_running=lambda: results.append(
+            post_from_viewer(http_port, "/api/admin/settings", body=json.dumps(new).encode())[0]
+        ))
+        self.assertEqual(results, [200])
+        self.assertEqual(first.call_args.args[1], parse_settings(new, True), "the terminal shows the new values too")
+
+        def camera_and_viewer():
+            ftp_login(new_ftp, "z5ii", "n3w_Pass").close()
+            results.append(get_json(new_http, "/api/admin/settings")[1]["settings"])
+
+        self.run_main(while_running=camera_and_viewer)
+        self.assertEqual(results[1:], [new])
+
+    def test_flag_wins_for_its_launch_and_is_not_saved(self):
+        saved_port, flag_port, http_port = free_ports(3)
+        self.config.write_text(json.dumps({"password": "12345678", "ftp_port": saved_port}))
+        results = []
+        self.run_main("--ftp-port", str(flag_port), "--http-port", str(http_port), while_running=lambda: results.append(
+            ftp_login(flag_port, "nikon", "12345678").close()
+        ))
+        self.assertEqual(results, [None])
+        self.assertEqual(json.loads(self.config.read_text())["ftp_port"], saved_port)
+
+    def test_unusable_saved_value_stops_with_a_message_instead_of_starting(self):
+        """A hand-edited config must not start a server the camera can never log in to."""
+        self.config.write_text(json.dumps({"password": "12345678", "user": "has space"}))
+        with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.webbrowser.open") as opened:
+            with self.assertRaises(SystemExit) as ctx:
+                tether.main(["--dir", str(self.root / "photos"), "--http-port", str(free_port())])
+        self.assertIn("--user", str(ctx.exception.code))
+        opened.assert_not_called()
 
 
 if __name__ == "__main__":

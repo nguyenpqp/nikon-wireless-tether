@@ -1,10 +1,7 @@
 from __future__ import annotations
 
 import argparse
-import functools
-import json
 import logging
-import os
 import secrets
 import socket
 import sys
@@ -12,9 +9,11 @@ import threading
 import webbrowser
 from pathlib import Path
 
+from nikon_tether.config import ConfigFile
 from nikon_tether.folder_dialog import choose_folder
 from nikon_tether.library import FolderWatcher, PhotoLibrary, Prerenderer
-from nikon_tether.web import ViewerServer
+from nikon_tether.settings import CONFLICT, InvalidSettings, Settings, parse_settings
+from nikon_tether.station import Station
 
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
 CONFIG_PATH = Path.home() / ".nikon-tether.json"
@@ -22,70 +21,79 @@ CONFIG_PATH = Path.home() / ".nikon-tether.json"
 # outgoing interface, so a camera access point (no internet, no default route) is
 # found through its own subnet.
 _PROBE_TARGETS = ("8.8.8.8", "192.168.1.1", "192.168.0.1", "10.0.0.1", "172.16.0.1")
+# Keyed like the config file, which also holds what the admin page saved.
+DEFAULTS = {"user": "nikon", "ftp_port": 2121, "passive_ports": [60000, 60100], "http_port": 8080}
+_RULES = {
+    "http_port": ("--http-port", "http_port", "một số từ 1 đến 65535"),
+    "ftp.user": ("--user", "user", "1 đến 32 ký tự: chữ không dấu, số, dấu . _ -"),
+    "ftp.password": ("--password", "password", "4 đến 32 ký tự ASCII, không dấu cách, không chữ có dấu"),
+    "ftp.port": ("--ftp-port", "ftp_port", "một số từ 1 đến 65535"),
+    "ftp.passive_ports": ("--passive-ports", "passive_ports", "THẤP-CAO với 1024 ≤ THẤP ≤ CAO ≤ 65535"),
+}
 
 
-def load_config(config_path: Path) -> dict:
-    if not config_path.exists():
-        return {}
-    try:
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-    except ValueError as err:
-        sys.exit(f"Không đọc được {config_path}: {err}. Sửa hoặc xóa file đó.")
-    if not isinstance(config, dict):
-        sys.exit(f"{config_path} phải là một đối tượng JSON. Sửa hoặc xóa file đó.")
-    return config
-
-
-def save_config(config_path: Path, config: dict) -> None:
-    fd = os.open(config_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=2)
-
-
-def save_last_dir(config_path: Path, directory: Path) -> None:
-    config = load_config(config_path)
-    config["last_dir"] = str(directory)
-    save_config(config_path, config)
-
-
-def resolve_password(explicit: str | None, config_path: Path) -> str:
+def resolve_password(explicit: str | None, config: ConfigFile) -> str:
     if explicit is not None:
         return explicit
-    config = load_config(config_path)
     password = config.get("password")
     if isinstance(password, str) and password:
         return password
     # Digits only: the camera's keypad makes anything else slow to type.
     password = f"{secrets.randbelow(10**8):08d}"
-    config["password"] = password
-    save_config(config_path, config)
+    config.update(password=password)
     return password
 
 
-def resolve_photo_dir(args: argparse.Namespace, config_path: Path) -> Path:
+def resolve_photo_dir(args: argparse.Namespace, config: ConfigFile) -> Path:
     if args.dir is not None:
         chosen = args.dir.expanduser().resolve()
-        save_last_dir(config_path, chosen)
+        config.update(last_dir=str(chosen))
         return chosen
-    saved = load_config(config_path).get("last_dir")
+    saved = config.get("last_dir")
     initial = Path(saved) if isinstance(saved, str) and Path(saved).is_dir() else DEFAULT_DIR
     chosen = None if args.no_dialog else choose_folder(initial)
     if chosen is None:
         print(f"Dùng thư mục: {initial}")
         return initial.expanduser().resolve()
     chosen = chosen.expanduser().resolve()
-    save_last_dir(config_path, chosen)
+    config.update(last_dir=str(chosen))
     return chosen
 
 
-def parse_port_range(text: str) -> range:
+def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
+    """A flag wins for this launch only; without one, the value saved from the admin page, then the default."""
+
+    def pick(flag, key: str):
+        if flag is not None:
+            return flag
+        saved = config.get(key)
+        return DEFAULTS[key] if saved is None else saved
+
+    raw = {"http_port": pick(args.http_port, "http_port"), "ftp": None}
+    if not args.no_ftp:
+        raw["ftp"] = {
+            "user": pick(args.user, "user"),
+            "password": resolve_password(args.password, config),
+            "port": pick(args.ftp_port, "ftp_port"),
+            "passive_ports": pick(args.passive_ports, "passive_ports"),
+        }
+    try:
+        return parse_settings(raw, ftp_enabled=not args.no_ftp)
+    except InvalidSettings as err:
+        lines = [f"Cài đặt không dùng được (từ dòng lệnh hoặc {config.path}):"]
+        for field, code in err.errors.items():
+            flag, key, rule = _RULES.get(field, ("", field, ""))
+            reason = "trùng với một cổng khác" if code == CONFLICT else f"cần {rule}"
+            lines.append(f"  {flag} ({key}): {reason}")
+        sys.exit("\n".join(lines))
+
+
+def parse_port_range(text: str) -> list[int]:
     try:
         low, high = (int(part) for part in text.split("-"))
     except ValueError:
         raise argparse.ArgumentTypeError("expected LOW-HIGH, for example 60000-60100")
-    if not 1024 <= low <= high <= 65535:
-        raise argparse.ArgumentTypeError("ports must satisfy 1024 <= LOW <= HIGH <= 65535")
-    return range(low, high + 1)
+    return [low, high]
 
 
 def local_ipv4_addresses() -> list[str]:
@@ -110,13 +118,13 @@ def local_ipv4_addresses() -> list[str]:
     return found
 
 
-def firewall_help(args: argparse.Namespace) -> list[str]:
-    ports = [("Nikon Tether HTTP", str(args.http_port))]
-    if not args.no_ftp:
-        passive = args.passive_ports
+def firewall_help(settings: Settings) -> list[str]:
+    ports = [("Nikon Tether HTTP", str(settings.http_port))]
+    if settings.ftp is not None:
+        low, high = settings.ftp.passive_ports
         ports = [
-            ("Nikon Tether FTP", str(args.ftp_port)),
-            ("Nikon Tether FTP passive", f"{passive.start}-{passive[-1]}"),
+            ("Nikon Tether FTP", str(settings.ftp.port)),
+            ("Nikon Tether FTP passive", f"{low}-{high}"),
         ] + ports
     if sys.platform == "win32":
         lines = ["Tường lửa Windows (chạy PowerShell hoặc CMD với quyền Administrator, một lần):"]
@@ -134,10 +142,11 @@ def firewall_help(args: argparse.Namespace) -> list[str]:
     return ["Tường lửa: mở các cổng TCP " + ", ".join(port for _, port in ports) + "."]
 
 
-def print_instructions(args: argparse.Namespace, addresses: list[str]) -> None:
+def print_instructions(photo_dir: Path, settings: Settings, addresses: list[str]) -> None:
     out = print
-    out(f"Thư mục ảnh: {args.dir}")
-    if not args.no_ftp:
+    ftp = settings.ftp
+    out(f"Thư mục ảnh: {photo_dir}")
+    if ftp is not None:
         out("")
         out("Nhập vào máy ảnh (Network menu > Connect to FTP server > Network settings > Create profile):")
         out("  Server type     : FTP")
@@ -146,10 +155,10 @@ def print_instructions(args: argparse.Namespace, addresses: list[str]) -> None:
         else:
             address = addresses[0] if addresses else "<IP của máy tính này>"
         out(f"  Address         : {address}")
-        out(f"  Port            : {args.ftp_port}")
+        out(f"  Port            : {ftp.port}")
         out("  Anonymous login : tắt")
-        out(f"  User            : {args.user}")
-        out(f"  Password        : {args.password}")
+        out(f"  User            : {ftp.user}")
+        out(f"  Password        : {ftp.password}")
         out("  PASV mode       : ON")
         out("  Folder          : /")
         out("  Rồi bật Options > Auto upload và Upload RAW + JPEG as > JPEG only.")
@@ -159,10 +168,10 @@ def print_instructions(args: argparse.Namespace, addresses: list[str]) -> None:
     out("")
     out("Mở trình xem trên máy tính, điện thoại hoặc iPad cùng mạng:")
     for ip in addresses:
-        out(f"  http://{ip}:{args.http_port}")
-    out(f"  http://localhost:{args.http_port}")
+        out(f"  http://{ip}:{settings.http_port}")
+    out(f"  http://localhost:{settings.http_port} (trang này có thêm phần cài máy ảnh và sửa cài đặt)")
     out("")
-    for line in firewall_help(args):
+    for line in firewall_help(settings):
         out(line)
     out("")
     out("Nhấn Ctrl+C để dừng.")
@@ -172,11 +181,12 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Nhận ảnh JPEG từ Nikon Z5II qua FTP và xem ngay trên trình duyệt.")
     p.add_argument("--dir", type=Path, help="thư mục lưu ảnh, bỏ qua hộp thoại chọn thư mục")
     p.add_argument("--no-dialog", action="store_true", help="không hiện hộp thoại chọn thư mục, dùng thư mục lần trước (cho ssh/không có màn hình)")
-    p.add_argument("--ftp-port", type=int, default=2121)
-    p.add_argument("--http-port", type=int, default=8080)
-    p.add_argument("--user", default="nikon")
-    p.add_argument("--password", help="mật khẩu FTP (mặc định: đọc hoặc tạo ngẫu nhiên trong ~/.nikon-tether.json)")
-    p.add_argument("--passive-ports", type=parse_port_range, default=parse_port_range("60000-60100"))
+    saved = "chỉ cho lần chạy này; mặc định: giá trị đã lưu từ trang quản trị, hoặc"
+    p.add_argument("--ftp-port", type=int, help=f"{saved} 2121")
+    p.add_argument("--http-port", type=int, help=f"{saved} 8080")
+    p.add_argument("--user", help=f"{saved} nikon")
+    p.add_argument("--password", help="mật khẩu FTP, chỉ cho lần chạy này (mặc định: đọc hoặc tạo ngẫu nhiên trong ~/.nikon-tether.json)")
+    p.add_argument("--passive-ports", type=parse_port_range, help=f"{saved} 60000-60100")
     p.add_argument("--no-ftp", action="store_true", help="chỉ chạy trình xem và theo dõi thư mục")
     p.add_argument("--open", action="store_true", help="tự mở trình xem trong trình duyệt khi đã sẵn sàng")
     return p
@@ -188,41 +198,40 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
-    args.dir = resolve_photo_dir(args, CONFIG_PATH)
-    if not args.no_ftp:
-        args.password = resolve_password(args.password, CONFIG_PATH)
-    library = PhotoLibrary(args.dir)
+    config = ConfigFile(CONFIG_PATH)
+    photo_dir = resolve_photo_dir(args, config)
+    settings = resolve_settings(args, config)
+    library = PhotoLibrary(photo_dir)
     library.scan()
 
     prerenderer = Prerenderer(library)
     prerenderer.start()
     services = [prerenderer]
-    try:
-        if args.no_ftp:
-            watcher = FolderWatcher(library)
-            watcher.start()
-            services.append(watcher)
-        else:
-            from nikon_tether.ftp import FtpService
+    if args.no_ftp:
+        watcher = FolderWatcher(library)
+        watcher.start()
+        services.append(watcher)
 
-            ftp = FtpService(library, args.user, args.password, port=args.ftp_port, passive_ports=args.passive_ports)
-            ftp.start()
-            services.append(ftp)
-        # An external FTP server keeps writing to the folder it was set up with, so switching would split the shoot.
-        remember = None if args.no_ftp else functools.partial(save_last_dir, CONFIG_PATH)
-        viewer = ViewerServer(library, port=args.http_port, on_folder_changed=remember)
-        viewer.start()
-        services.append(viewer)
+    def applied(new: Settings) -> None:
+        print("\nĐã áp dụng cài đặt mới từ trang quản trị.")
+        print_instructions(library.directory, new, local_ipv4_addresses())
+
+    # An external FTP server keeps writing to the folder it was set up with, so switching would split the shoot.
+    remember = None if args.no_ftp else (lambda directory: config.update(last_dir=str(directory)))
+    station = Station(library, settings, config, local_ipv4_addresses, on_folder_changed=remember, on_applied=applied)
+    try:
+        station.start()
     except OSError as err:
         print(f"Không khởi động được (cổng đang bận?): {err}", file=sys.stderr)
         for service in reversed(services):
             service.stop()
         return 1
+    services.append(station)
 
-    print_instructions(args, local_ipv4_addresses())
+    print_instructions(photo_dir, settings, local_ipv4_addresses())
     print(f"Đã có {len(library.list())} ảnh trong thư mục.")
     if args.open:
-        webbrowser.open(f"http://localhost:{args.http_port}")
+        webbrowser.open(f"http://localhost:{settings.http_port}")
     stop = threading.Event()
     try:
         # A bare wait() cannot be interrupted by Ctrl+C on Windows.

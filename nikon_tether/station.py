@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+import errno
+import logging
+import threading
+from collections.abc import Callable
+from pathlib import Path
+
+from .config import ConfigFile
+from .ftp import CameraEvent, FtpService, LoggedIn
+from .library import PhotoLibrary
+from .settings import (
+    IN_USE,
+    UNAVAILABLE,
+    Busy,
+    FtpSettings,
+    InvalidSettings,
+    Settings,
+    config_values,
+    parse_settings,
+    settings_to_json,
+)
+from .web import ViewerServer
+
+log = logging.getLogger(__name__)
+_ADDRESS_IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}
+
+
+class Station:
+    """Runs the FTP server and the viewer with the current settings, and swaps them live when the admin page saves new ones."""
+
+    def __init__(
+        self,
+        library: PhotoLibrary,
+        settings: Settings,
+        config: ConfigFile,
+        addresses: Callable[[], list[str]],
+        host: str = "0.0.0.0",
+        on_folder_changed: Callable[[Path], None] | None = None,
+        on_applied: Callable[[Settings], None] = lambda settings: None,
+        auth_failed_timeout: float = 3,
+    ):
+        self.library = library
+        self.settings = settings
+        self.config = config
+        self.addresses = addresses
+        self.host = host
+        self.on_folder_changed = on_folder_changed
+        self.on_applied = on_applied
+        self.auth_failed_timeout = auth_failed_timeout
+        self.camera: CameraEvent | None = None
+        self.ftp: FtpService | None = None
+        self.viewer: ViewerServer | None = None
+        self._applying = threading.Lock()
+
+    def start(self) -> None:
+        """Raises OSError when a port is taken, with nothing left running."""
+        if self.settings.ftp is not None:
+            self.ftp = self._new_ftp(self.settings.ftp)
+        try:
+            self.viewer = self._new_viewer(self.settings.http_port)
+        except OSError:
+            if self.ftp is not None:
+                self.ftp.stop()
+            raise
+        if self.ftp is not None:
+            self.ftp.start()
+        self.viewer.start()
+
+    def stop(self) -> None:
+        self.viewer.stop()
+        if self.ftp is not None:
+            self.ftp.stop()
+
+    def admin_settings(self) -> dict:
+        return {"settings": settings_to_json(self.settings), "addresses": self.addresses()}
+
+    def camera_status(self) -> dict:
+        event = self.camera
+        if event is None:
+            return {"camera": {"state": "none"}}
+        if isinstance(event, LoggedIn):
+            return {"camera": {"state": "logged_in", "ip": event.ip, "at": event.at}}
+        return {"camera": {"state": "login_failed", "ip": event.ip, "at": event.at, "wrong": event.wrong}}
+
+    def apply(self, raw: object) -> ViewerServer | None:
+        """Raises InvalidSettings with the old servers still running.
+
+        When the web port moved, returns the viewer the request came in on; the caller stops it once its reply is sent.
+        """
+        new = parse_settings(raw, ftp_enabled=self.settings.ftp is not None)
+        if not self._applying.acquire(blocking=False):
+            raise Busy
+        try:
+            old = self.settings
+            viewer = None
+            if new.http_port != old.http_port:
+                viewer = _bind("http_port", lambda: self._new_viewer(new.http_port))
+            try:
+                if new.ftp != old.ftp:
+                    self._swap_ftp(old.ftp, new.ftp)
+            except InvalidSettings:
+                if viewer is not None:
+                    viewer.stop()
+                raise
+            retired = None
+            if viewer is not None:
+                viewer.start()
+                retired, self.viewer = self.viewer, viewer
+            saved = config_values(old)
+            changed = {key: value for key, value in config_values(new).items() if saved[key] != value}
+            # Only what the admin changed, so a value given by a command-line flag for this launch is not saved by an unrelated edit.
+            self.config.update(**changed)
+            self.settings = new
+            self.on_applied(new)
+            return retired
+        finally:
+            self._applying.release()
+
+    def _swap_ftp(self, old: FtpSettings, new: FtpSettings) -> None:
+        if new.port != old.port:
+            fresh = _bind("ftp.port", lambda: self._new_ftp(new))
+            self.ftp.stop()
+        else:
+            # The same port cannot be bound twice, so the old server goes first and comes back if the new one fails.
+            self.ftp.stop()
+            try:
+                fresh = _bind("ftp.port", lambda: self._new_ftp(new))
+            except InvalidSettings:
+                self.ftp = self._new_ftp(old)
+                self.ftp.start()
+                raise
+        # The restart logged the camera out, so its old login no longer says anything about the new settings.
+        self.camera = None
+        fresh.start()
+        self.ftp = fresh
+
+    def _record(self, event: CameraEvent) -> None:
+        self.camera = event
+
+    def _new_ftp(self, ftp: FtpSettings) -> FtpService:
+        return FtpService(
+            self.library,
+            ftp.user,
+            ftp.password,
+            host=self.host,
+            port=ftp.port,
+            passive_ports=ftp.passive_range,
+            on_camera=self._record,
+            auth_failed_timeout=self.auth_failed_timeout,
+        )
+
+    def _new_viewer(self, port: int) -> ViewerServer:
+        return ViewerServer(self.library, self.host, port, on_folder_changed=self.on_folder_changed, station=self)
+
+
+def _bind(field: str, make):
+    try:
+        return make()
+    except OSError as err:
+        log.warning("cannot bind %s: %s", field, err)
+        # pyftpdlib wraps the bind error in a bare OSError that has no errno of its own.
+        cause = err.args[0] if err.errno is None and err.args and isinstance(err.args[0], OSError) else err
+        raise InvalidSettings({field: IN_USE if cause.errno in _ADDRESS_IN_USE else UNAVAILABLE}) from err

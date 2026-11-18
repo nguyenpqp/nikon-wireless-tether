@@ -7,14 +7,20 @@ import queue
 import re
 import shutil
 import socket
+import sys
 import threading
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlsplit
 
 from . import folder_dialog
 from .library import PREVIEW, THUMB, FolderChanged, PhotoLibrary, Rendition, folder_name
+from .settings import Busy, InvalidSettings
+
+if TYPE_CHECKING:
+    from .station import Station
 
 log = logging.getLogger(__name__)
 
@@ -82,6 +88,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send_file(INDEX, "text/html; charset=utf-8", "no-cache")
             elif path == "/api/folder":
                 self._send_json(200, self._folder_info())
+            elif path in ("/api/admin/settings", "/api/admin/status"):
+                self._send_admin(path)
             elif path == "/api/photos":
                 body = json.dumps([p.to_dict() for p in self.server.library.list()]).encode()
                 self._send(200, body, "application/json", "no-store")
@@ -105,15 +113,18 @@ class _Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
-        self.rfile.read(min(max(length, 0), 65536))
+        body = self.rfile.read(min(max(length, 0), 65536))
         self.close_connection = True
         path = urlsplit(self.path).path
+        routes = ["/api/folder/choose", "/api/folder/open"] + (["/api/admin/settings"] if self.server.station else [])
         if not host_allowed(self.headers.get("Host")):
             self._send(403, b"forbidden host", "text/plain")
-        elif path not in ("/api/folder/choose", "/api/folder/open"):
+        elif path not in routes:
             self._send(404, b"not found", "text/plain")
         elif not self._sent_by_this_viewer():
             self._send(403, b"only the viewer on this computer can do this", "text/plain")
+        elif path == "/api/admin/settings":
+            self._apply_settings(body)
         elif path == "/api/folder/open":
             self._open_folder()
         elif not self._can_change_folder():
@@ -125,6 +136,33 @@ class _Handler(BaseHTTPRequestHandler):
                 self._choose_folder()
             finally:
                 self.server.dialog_lock.release()
+
+    def _send_admin(self, path: str):
+        station = self.server.station
+        if station is None:
+            self._send(404, b"not found", "text/plain")
+        elif not self._is_local():
+            self._send(403, b"only the viewer on this computer can see this", "text/plain")
+        elif path == "/api/admin/settings":
+            self._send_json(200, station.admin_settings())
+        else:
+            self._send_json(200, station.camera_status())
+
+    def _apply_settings(self, body: bytes):
+        station = self.server.station
+        try:
+            retired = station.apply(json.loads(body))
+        except ValueError as err:
+            errors = err.errors if isinstance(err, InvalidSettings) else {"": "invalid"}
+            self._send_json(400, {"errors": errors})
+            return
+        except Busy:
+            self._send(409, b"other settings are still being applied", "text/plain")
+            return
+        self._send_json(200, station.admin_settings())
+        if retired is not None:
+            # The reply has left, and the page goes to the new port, so nothing may keep this port open.
+            retired.stop()
 
     def _choose_folder(self):
         library = self.server.library
@@ -240,7 +278,8 @@ class _Handler(BaseHTTPRequestHandler):
 
 class ViewerServer(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # On Windows SO_REUSEADDR lets a second server bind a port that is already listening, so a taken port would go unnoticed.
+    allow_reuse_address = sys.platform != "win32"
 
     def __init__(
         self,
@@ -248,12 +287,16 @@ class ViewerServer(ThreadingHTTPServer):
         host: str = "0.0.0.0",
         port: int = 8080,
         on_folder_changed: Callable[[Path], None] | None = None,
+        station: "Station | None" = None,
     ):
-        """on_folder_changed=None turns off changing the folder from the viewer."""
+        """on_folder_changed=None turns off changing the folder from the viewer; station=None turns off the admin API."""
         super().__init__((host, port), _Handler)
         self.library = library
         self.on_folder_changed = on_folder_changed
+        self.station = station
         self.dialog_lock = threading.Lock()
+        self._connections: set[socket.socket] = set()
+        self._connections_lock = threading.Lock()
         self._thread = threading.Thread(target=self.serve_forever, name="http", daemon=True)
 
     @property
@@ -263,6 +306,24 @@ class ViewerServer(ThreadingHTTPServer):
     def start(self) -> None:
         self._thread.start()
 
+    def finish_request(self, request, client_address):
+        with self._connections_lock:
+            self._connections.add(request)
+        try:
+            super().finish_request(request, client_address)
+        finally:
+            with self._connections_lock:
+                self._connections.discard(request)
+
     def stop(self) -> None:
-        self.shutdown()
+        """Also ends open event streams and kept-alive connections, which closing the listening socket alone leaves running."""
+        if self._thread.ident is not None:
+            self.shutdown()
         self.server_close()
+        with self._connections_lock:
+            connections = list(self._connections)
+        for connection in connections:
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass

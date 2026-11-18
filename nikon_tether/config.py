@@ -1,0 +1,42 @@
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+from pathlib import Path
+
+
+class ConfigFile:
+    """The only writer of the config file, so a folder switch and a settings save from the web cannot drop each other's keys."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self._lock = threading.Lock()
+        self._data = _read(path)
+
+    def get(self, key: str):
+        with self._lock:
+            return self._data.get(key)
+
+    def update(self, **values) -> None:
+        with self._lock:
+            self._data.update(values)
+            partial = self.path.with_name(self.path.name + ".tmp")
+            fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self._data, f, indent=2)
+            # A crash mid-write would otherwise leave a file that stops the next launch.
+            os.replace(partial, self.path)
+
+
+def _read(path: Path) -> dict:
+    if not path.exists():
+        return {}
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as err:
+        sys.exit(f"Không đọc được {path}: {err}. Sửa hoặc xóa file đó.")
+    if not isinstance(config, dict):
+        sys.exit(f"{path} phải là một đối tượng JSON. Sửa hoặc xóa file đó.")
+    return config

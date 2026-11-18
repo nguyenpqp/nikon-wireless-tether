@@ -357,6 +357,19 @@ class LargeFolderTests(AppCase):
         self.assertEqual(self.http_get("/thumbs/DSC_CUT.JPG")[0], 500)
         self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
 
+    def test_details_that_cannot_be_read_yet_are_read_again_when_asked_again(self):
+        """A read can fail for a moment (a file still being copied, a scanner holding it); remembering that failure would hide the EXIF until a restart."""
+        self.seed(1)
+        whole = make_jpeg(seed=5)
+        late = self.photos_dir / "DSC_LATE.JPG"
+        late.write_bytes(whole[: len(whole) // 2])
+        os.utime(late, (time.time() - 3600,) * 2)
+        self.library.scan()
+        self.assertIsNone(self.json_get("/api/photos/DSC_LATE.JPG")["exif"]["model"])
+
+        late.write_bytes(whole)
+        self.assertEqual(self.json_get("/api/photos/DSC_LATE.JPG")["exif"]["model"], "NIKON Z5_2")
+
     def test_photo_still_arriving_when_the_folder_is_listed_is_announced_once_whole(self):
         """A folder can be re-listed while the camera is sending; listing the half file would leave it broken with no event when it completes."""
         self.seed(2)

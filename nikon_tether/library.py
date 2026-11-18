@@ -267,7 +267,7 @@ class PhotoLibrary:
                 known = describe(directory / name)
             except (OSError, ValueError) as err:
                 log.warning("cannot read %s: %s", name, err)
-                known = Details()
+                return photo, Details()
             with self._lock:
                 if self._by_name.get(name) is photo:
                     self._details[name] = known

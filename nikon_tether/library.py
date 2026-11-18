@@ -321,9 +321,12 @@ class PhotoLibrary:
 
 @contextmanager
 def _acquired(lock, abandoned: Callable[[], bool] | None):
-    while not lock.acquire(timeout=-1 if abandoned is None else 0.05):
-        if abandoned():
-            raise Abandoned
+    if abandoned is None:
+        lock.acquire()
+    else:
+        while not lock.acquire(timeout=0.05):
+            if abandoned():
+                raise Abandoned
     try:
         yield
     finally:

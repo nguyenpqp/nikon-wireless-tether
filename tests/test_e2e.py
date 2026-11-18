@@ -458,6 +458,8 @@ class LargeFolderTests(AppCase):
             self.assertTrue(wait_until(lambda: len(let_go) == len(skipped)), "a cancelled request must give up while every render slot is taken")
 
             self.upload(self.connect_ftp(), "DSC_NEW.JPG", make_jpeg(seed=8))
+            self.assertTrue(wait_until(lambda: (self.photos_dir / ".thumbs" / "DSC_NEW.JPG").exists()))
+            time.sleep(0.2)  # the prerenderer has moved on to the preview and waits for a slot
             gate.set()
             previews = self.photos_dir / ".previews"
             self.assertTrue(wait_until(lambda: (previews / "DSC_NEW.JPG").exists()))

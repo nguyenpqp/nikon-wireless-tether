@@ -10,7 +10,7 @@ from pyftpdlib.handlers import FTPHandler
 from pyftpdlib.ioloop import IOLoop
 from pyftpdlib.servers import FTPServer
 
-from .library import THUMBS_DIR, IncompleteJpeg, PhotoLibrary, is_jpeg_name, unused_path
+from .library import THUMB, IncompleteJpeg, PhotoLibrary, is_jpeg_name, unused_path
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +40,7 @@ class _TetherHandler(FTPHandler):
             relative = os.path.relpath(os.path.realpath(path), os.path.realpath(self.fs.root))
         except ValueError:
             return False
-        return any(part.lower().rstrip(". ") == THUMBS_DIR for part in relative.split(os.sep))
+        return any(part.lower().rstrip(". ") == THUMB.dir for part in relative.split(os.sep))
 
     def _refuse_thumbs(self, path) -> bool:
         if not self._in_thumbs(path):

@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from . import folder_dialog
-from .library import FolderChanged, PhotoLibrary, folder_name
+from .library import THUMB, FolderChanged, PhotoLibrary, folder_name
 
 log = logging.getLogger(__name__)
 
@@ -196,7 +196,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_photo(self, name: str, thumbnail: bool):
         library = self.server.library
         try:
-            path = library.thumbnail(name) if thumbnail else library.path(name)
+            path = library.rendition(name, THUMB) if thumbnail else library.path(name)
         except KeyError:
             self._send(404, b"not found", "text/plain")
             return

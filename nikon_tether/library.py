@@ -15,8 +15,6 @@ from PIL import Image, ImageOps
 
 log = logging.getLogger(__name__)
 
-THUMBS_DIR = ".thumbs"
-THUMB_SIZE = 320
 JPEG_SUFFIXES = {".jpg", ".jpeg"}
 
 _TAG_MODEL = 0x0110
@@ -28,6 +26,20 @@ _TAG_ISO = 0x8827
 _TAG_ISO_SPEED = 0x8833
 _TAG_FOCAL_LENGTH = 0x920A
 _TAG_LENS_MODEL = 0xA434
+
+
+@dataclass(frozen=True)
+class Rendition:
+    """A smaller copy of each photo, cached in a hidden folder next to it."""
+
+    dir: str
+    size: int
+    quality: int
+
+
+THUMB = Rendition(".thumbs", 320, 82)
+PREVIEW = Rendition(".previews", 1500, 85)
+RENDITIONS = (THUMB, PREVIEW)
 
 
 class IncompleteJpeg(ValueError):
@@ -172,7 +184,7 @@ class PhotoLibrary:
         self._by_name: dict[str, Photo] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
-        self._thumb_lock = threading.Lock()
+        self._render_lock = threading.Lock()
 
     def scan(self) -> None:
         found = _scan(self.directory)
@@ -235,22 +247,28 @@ class PhotoLibrary:
                 raise KeyError(name)
             return self.directory / name
 
-    def thumbnail(self, name: str) -> Path:
+    def rendition(self, name: str, kind: Rendition) -> Path:
         source = self.path(name)
-        thumb = source.parent / THUMBS_DIR / name
-        with self._thumb_lock:
-            if thumb.exists() and thumb.stat().st_mtime >= source.stat().st_mtime:
-                return thumb
-            thumb.parent.mkdir(exist_ok=True)
-            partial = thumb.with_name(thumb.name + ".tmp")
+        target = source.parent / kind.dir / name
+        if _is_fresh(target, source):
+            return target
+        with self._render_lock:
+            if _is_fresh(target, source):
+                return target
+            target.parent.mkdir(exist_ok=True)
+            partial = target.with_name(target.name + ".tmp")
             with Image.open(source) as image:
                 # draft() makes the decoder scale by DCT, about 10x faster on 24 MP files.
-                image.draft("RGB", (THUMB_SIZE, THUMB_SIZE))
+                image.draft("RGB", (kind.size, kind.size))
                 image = ImageOps.exif_transpose(image)
-                image.thumbnail((THUMB_SIZE, THUMB_SIZE))
-                image.convert("RGB").save(partial, format="JPEG", quality=82)
-            os.replace(partial, thumb)
-        return thumb
+                image.thumbnail((kind.size, kind.size))
+                image.convert("RGB").save(partial, format="JPEG", quality=kind.quality)
+            os.replace(partial, target)
+        return target
+
+
+def _is_fresh(target: Path, source: Path) -> bool:
+    return target.exists() and target.stat().st_mtime >= source.stat().st_mtime
 
 
 def _scan(directory: Path) -> list[Photo]:

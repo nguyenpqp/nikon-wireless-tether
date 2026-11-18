@@ -25,7 +25,7 @@ from PIL.TiffImagePlugin import IFDRational
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nikon_tether.ftp import FtpService  # noqa: E402
-from nikon_tether.library import FolderWatcher, PhotoLibrary  # noqa: E402
+from nikon_tether.library import PREVIEW, FolderWatcher, PhotoLibrary  # noqa: E402
 from nikon_tether.web import ViewerServer, is_loopback  # noqa: E402
 import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
@@ -230,6 +230,18 @@ class CameraUploadTests(AppCase):
         self.assertTrue(wait_until(lambda: len(self.library.list()) == 1))
         photo = self.library.list()[0]
         self.assertEqual((photo.width, photo.height), (800, 1200))
+
+    def test_preview_has_a_1500px_long_edge_drawn_as_the_photo_is_shown(self):
+        """The large view swaps the preview in at the photo's own layout, so it must keep the ratio and the orientation."""
+        ftp = self.connect_ftp()
+        cases = [("DSC_0004.JPG", None, (1500, 1000)), ("DSC_0005.JPG", 6, (1000, 1500))]
+        for name, orientation, expected in cases:
+            self.upload(ftp, name, make_jpeg(seed=6, size=(3000, 2000), orientation=orientation))
+        self.assertTrue(wait_until(lambda: len(self.library.list()) == 2))
+        for name, _, expected in cases:
+            with self.subTest(name):
+                with Image.open(self.library.rendition(name, PREVIEW)) as preview:
+                    self.assertEqual(preview.size, expected)
 
 
 class ViewerSecurityTests(AppCase):

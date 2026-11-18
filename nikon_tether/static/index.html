@@ -138,7 +138,6 @@ header h1, #status { flex: none; white-space: nowrap; }
 }
 #hint-prev { left: 12px; transform: scaleX(-1); }
 #hint-next { right: 12px; }
-.hint.hover { opacity: 0.8; }
 #scroller.zoomed .hint { opacity: 0; }
 #scroller.dragging > img { will-change: translate; }
 #ghost { position: fixed; left: 0; top: 0; z-index: 12; max-width: none; transform-origin: 0 0; pointer-events: none; }
@@ -1749,10 +1748,10 @@ function peekAt(by) {
 }
 
 // Only the leaving photo fades, on top, so the grid under the lightbox never shows through both.
-function slide(by, { tap = false, quick = false } = {}) {
+function slide(by, { quick = false } = {}) {
   if (!canStep(by)) return;
   cut();
-  if (tap) flashHint(Math.sign(by));
+  flashHint(Math.sign(by));
   const flipping = performance.now() - shownAt < MOTION_MS;
   const animate = !quick && !flipping && !calm() && !img.hidden && view.w && state.photos[target(by)];
   const turned = view.rotated;
@@ -1773,18 +1772,18 @@ function slide(by, { tap = false, quick = false } = {}) {
 function flashHint(side) {
   const h = hints[side];
   h.flash?.cancel();
-  const base = getComputedStyle(h).opacity;
-  const frames = calm() ? [{ opacity: 1 }, { opacity: 1 }] : [{ opacity: base }, { opacity: 0.9, offset: 0.25 }, { opacity: base }];
-  h.flash = h.animate(frames, { duration: 350, easing: "ease-out" });
+  const frames = calm() ? [{ opacity: 0.9 }, { opacity: 0.9 }] : [{ opacity: 0 }, { opacity: 0.9, offset: 0.15 }, { opacity: 0.9, offset: 0.6 }, { opacity: 0 }];
+  h.flash = h.animate(frames, { duration: 700, easing: "ease-out" });
 }
 
 let hoverX = null;
+let hoverSide = 0;
 function hover(x) {
   const side = x === null || pointers.size ? 0 : sideOf(x);
   const ok = side !== 0 && canStep(side);
-  hints[-1].classList.toggle("hover", ok && side < 0);
-  hints[1].classList.toggle("hover", ok && side > 0);
   scroller.classList.toggle("can-step", ok);
+  if (ok && side !== hoverSide) flashHint(side);
+  hoverSide = ok ? side : 0;
 }
 
 let dragOffset = 0;
@@ -1814,6 +1813,7 @@ function releaseX(dx, v) {
     peek.style.translate = `${end + by * span}px 0px`;
     anims.push(...glide(peek, `${from + by * span}px 0px`, `${end + by * span}px 0px`));
   }
+  if (go) flashHint(by);
   run(anims, () => {
     img.style.translate = "";
     if (!go) return hidePeek();
@@ -2025,7 +2025,7 @@ const endPress = (e) => {
   const go = () => {
     if (pointers.size) return void (tap.due = go);
     if (lastTap === tap) lastTap = null;
-    slide(side, { tap: true });
+    slide(side);
   };
   if (waitsForSecondTap(x, y)) tap.timer = setTimeout(go, DOUBLE_TAP_MS);
   else go();

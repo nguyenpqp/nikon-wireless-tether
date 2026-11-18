@@ -1504,7 +1504,7 @@ $("settings-form").onsubmit = async (e) => {
     return;
   }
   if (!r.ok) {
-    pollStatus();
+    if (r.status === 500) pollStatus();
     setNote(r.status === 409 ? "Đang áp dụng một thay đổi khác, thử lại sau giây lát." : `Không lưu được: ${await r.text()}`, "error");
     return;
   }

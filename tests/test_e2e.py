@@ -1282,6 +1282,18 @@ class AdminFtpSettingsTests(AdminCase):
         self.login(ftp_port).voidcmd("NOOP")
         self.assertEqual(get_json(self.http_port, "/api/admin/status")[1]["camera"]["state"], "logged_in")
 
+    def test_retry_on_a_taken_port_while_ftp_is_down_brings_the_old_server_back(self):
+        """The admin may try another port to recover; that port being taken must not keep the camera without a server."""
+        ftp_port = self.raw["ftp"]["port"]
+        with mock.patch.object(self.station, "_new_ftp", side_effect=OSError(errno.EADDRINUSE, "Address already in use")):
+            self.assertEqual(self.save({}, {"password": "other-pw"})[1]["errors"][""], "ftp_down")
+        with socket.socket() as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            blocker.listen()
+            self.assertEqual(self.save({}, {"port": blocker.getsockname()[1]}), (400, {"errors": {"ftp.port": "in_use"}}))
+        self.login(ftp_port).voidcmd("NOOP")
+        self.assertEqual(get_json(self.http_port, "/api/admin/status")[1]["camera"]["state"], "logged_in")
+
     def test_unexpected_failure_while_switching_keeps_the_old_servers(self):
         ftp_port, old_http, new_http = self.raw["ftp"]["port"], self.http_port, free_port()
         self.login(ftp_port)
@@ -1389,13 +1401,16 @@ class AdminCameraStatusTests(AdminCase):
             release.wait(10)
             return real(ftp)
 
+        saved: list = []
         with mock.patch.object(self.station, "_new_ftp", side_effect=slow_bind):
-            worker = threading.Thread(target=lambda: self.save({}, {"password": "other-pw"}))
+            worker = threading.Thread(target=lambda: saved.append(self.save({}, {"password": "other-pw"})[0]))
             worker.start()
             self.assertTrue(binding.wait(5))
             self.assertEqual(self.status(), {"state": "none"})
             release.set()
             worker.join(5)
+        self.assertEqual(saved, [200])
+        self.login(self.raw["ftp"]["port"], USER, "other-pw").voidcmd("NOOP")
 
     def test_new_settings_clear_a_login_made_with_the_old_ones(self):
         """The restart logged the camera out, so "logged in" would claim the camera already has the new values."""

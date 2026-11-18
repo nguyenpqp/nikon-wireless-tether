@@ -81,7 +81,7 @@ header h1, #status { flex: none; white-space: nowrap; }
 #folder-name { overflow: hidden; text-overflow: ellipsis; }
 #folder.local #folder-name { display: none; }
 #folder:not(.local) #folder-path { display: none; }
-#setup-open[aria-expanded="true"], #select-open[aria-pressed="true"], #info-toggle[aria-expanded="true"], #rotate[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--text); border-color: transparent; color: var(--bg); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
+#setup-open[aria-expanded="true"], #share-open[aria-expanded="true"], #select-open[aria-pressed="true"], #info-toggle[aria-expanded="true"], #rotate[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--text); border-color: transparent; color: var(--bg); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
 #change-folder:disabled { color: var(--warn); cursor: wait; }
 #modes { display: flex; flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--glass); box-shadow: var(--edge); overflow: hidden; }
 #modes button {
@@ -388,7 +388,7 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 .confirm-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 .confirm-end .barbtn { padding: 0 16px; }
 #confirm-ok.permanent { background: linear-gradient(135deg, var(--danger), #a8203f); color: #fff; box-shadow: 0 8px 24px -8px rgba(216, 58, 86, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
-#setup {
+#setup, #share {
   position: absolute;
   inset: 0;
   z-index: 3;
@@ -466,12 +466,42 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 #settings-save, #confirm-ok { box-shadow: 0 8px 24px -8px rgba(79, 163, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
 #settings-save:disabled, #confirm-ok:disabled, #confirm-cancel:disabled { opacity: 0.5; cursor: wait; }
 #settings-note { color: var(--dim); font-size: 13px; }
+#share .setup-note { margin: 14px 0 0; font-size: 12px; }
+#setup-share { display: none; }
+.pill { min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.pill:hover { background: rgba(255, 255, 255, 0.08); }
+.pill:disabled { opacity: 0.5; cursor: wait; }
+#share-toggle { min-height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent); color: #1a0b05; font: inherit; font-weight: 700; cursor: pointer; }
+#share-toggle.on { background: transparent; border: 1px solid var(--line); color: var(--text); font-weight: 600; }
+#share-toggle:disabled { opacity: 0.5; cursor: wait; }
+#share-remote { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+#share-remote:empty { display: none; }
+#share-remote[data-state="on"] { border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+#share-remote p { margin: 0; }
+#share-remote p + p { margin-top: 6px; }
+#share-remote a, .album-path a { color: var(--text); }
+#album-note { color: var(--warn); font-size: 13px; }
+#album-list { display: grid; margin-bottom: 14px; }
+.album { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
+.album:first-child { padding-top: 0; border-top: 0; }
+.album-name { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--stage); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; }
+.album-name:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.album-path { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+.album-link { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--stage); }
+.album-link > span { color: var(--dim); font-size: 12px; }
+.album-link a { min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 600 13px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-decoration: none; }
+.album-link .qr svg { width: 148px; height: 148px; }
+.album-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.album-row .pill.danger { color: var(--danger); }
 #settings-note.error { color: var(--warn); }
 #settings-note.done { color: var(--ok); }
 @media (max-width: 860px) {
   .setup-cols { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
+  /* The admin's header has no room left on a phone, so sharing opens from the setup panel there. */
+  #share-open { display: none !important; }
+  #setup-share { display: inline-flex; align-items: center; }
   .setup-inner { padding: 16px 16px 32px; }
   .setup-card { padding: 16px; }
   .values { gap: 6px 12px; padding: 10px 12px; }
@@ -542,6 +572,7 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
     <button id="change-folder" class="barbtn" title="Đổi thư mục" aria-label="Đổi thư mục" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10.5 2.25l3.25 3.25L6 13.25H2.75V10z"/><path d="M8.75 4l3.25 3.25"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 1.75h8M4 14.25h8M5 1.75v2.5L8 8l3-3.75v-2.5M5 14.25v-2.5L8 8l3 3.75v2.5"/></svg></button>
   </div>
   <button id="setup-open" class="barbtn" type="button" title="Cài máy ảnh" aria-label="Cài máy ảnh" aria-expanded="false" aria-controls="setup" hidden><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.75 5.25a1 1 0 0 1 1-1h2l1.25-1.75h4l1.25 1.75h2a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/><circle cx="8" cy="8.75" r="2.6"/></svg></button>
+  <button id="share-open" class="barbtn" type="button" title="Chia sẻ album" aria-label="Chia sẻ album" aria-expanded="false" aria-controls="share" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="3.5" r="1.75"/><circle cx="4" cy="8" r="1.75"/><circle cx="12" cy="12.5" r="1.75"/><path d="M5.55 7.15l4.9-2.8M5.55 8.85l4.9 2.8"/></svg></button>
   <button id="live" class="barbtn live" data-state="live" title="Đang ở ảnh mới nhất" aria-label="Đang ở ảnh mới nhất" disabled><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8l4-4 4 4M4 12.5l4-4 4 4"/></svg></button>
   <span id="count"></span>
   <button id="select-open" class="barbtn" type="button" title="Chọn ảnh để xóa" aria-label="Chọn ảnh để xóa" aria-pressed="false" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="12.5" height="12.5" rx="2.5"/><path d="M4.75 8.25l2.25 2.25 4.25-4.5"/></svg></button>
@@ -562,6 +593,7 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
     <div class="setup-inner">
       <div class="setup-head">
         <h2 id="setup-title">Cài máy ảnh</h2>
+        <button id="setup-share" class="pill" type="button">Chia sẻ album</button>
         <button id="setup-close" class="barbtn" type="button" title="Đóng" aria-label="Đóng phần cài máy ảnh"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
       </div>
       <div class="setup-cols">
@@ -664,6 +696,33 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
                 </div>
               </form>
             </details>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="share" aria-labelledby="share-title" hidden>
+    <div class="setup-inner">
+      <div class="setup-head">
+        <h2 id="share-title">Chia sẻ album cho gia đình</h2>
+        <button id="share-close" class="barbtn" type="button" title="Đóng" aria-label="Đóng phần chia sẻ"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+      </div>
+      <div class="setup-cols">
+        <div class="setup-col">
+          <div class="setup-card">
+            <h3>Album</h3>
+            <p>Mỗi album là một thư mục trên máy này và có link riêng. Ai có link chỉ xem và tải ảnh của đúng album đó, không xóa hay sửa được gì.</p>
+            <div id="album-list"></div>
+            <div class="form-end"><button id="album-add" class="pill" type="button">Thêm album…</button><span id="album-note" aria-live="polite"></span></div>
+          </div>
+        </div>
+        <div class="setup-col">
+          <div class="setup-card">
+            <h3>Bật chia sẻ</h3>
+            <p id="share-text"></p>
+            <div id="share-remote" aria-live="polite"></div>
+            <div class="form-end"><button id="share-toggle" type="button"></button><button id="share-check" class="pill" type="button" hidden>Kiểm tra lại</button></div>
+            <p class="setup-note">Link không đổi khi tắt mở chương trình hay khởi động lại máy. Người nhà chỉ xem được khi máy này bật và đang chạy Nikon Tether. Xem ở xa thì ảnh đi qua mạng nhà, nên tải nhanh hay chậm tùy tốc độ upload của mạng.</p>
           </div>
         </div>
       </div>
@@ -781,10 +840,10 @@ const oneToOne = () => 1 / (window.devicePixelRatio || 1);
 const isZoomed = () => view.scale > view.fit;
 const fitScale = (cw, ch) => Math.min(cw / view.w, ch / view.h, oneToOne());
 
-const fullUrl = (p) => `/photos/${encodeURIComponent(p.name)}?v=${p.received_at}`;
-const thumbUrl = (p) => `/thumbs/${encodeURIComponent(p.name)}?v=${p.received_at}`;
-const previewUrl = (p) => `/previews/${encodeURIComponent(p.name)}?v=${p.received_at}`;
-const detailsUrl = (p) => `/api/photos/${encodeURIComponent(p.name)}`;
+const fullUrl = (p) => `photos/${encodeURIComponent(p.name)}?v=${p.received_at}`;
+const thumbUrl = (p) => `thumbs/${encodeURIComponent(p.name)}?v=${p.received_at}`;
+const previewUrl = (p) => `previews/${encodeURIComponent(p.name)}?v=${p.received_at}`;
+const detailsUrl = (p) => `api/photos/${encodeURIComponent(p.name)}`;
 
 // With every connection taken the server answers 503 and Retry-After at once. An <img> sees only an error, so images wait the server's usual 2 s.
 const BUSY_MS = 2000;
@@ -812,7 +871,7 @@ function need(index) {
   if (!pages.has(block)) {
     const epoch = state.epoch;
     const forget = () => pages.get(block) === loading && pages.delete(block);
-    const loading = getJson(`/api/photos?before=${(block + 1) * PAGE}&limit=${PAGE}`).then((page) => {
+    const loading = getJson(`api/photos?before=${(block + 1) * PAGE}&limit=${PAGE}`).then((page) => {
       if (page.total < (block + 1) * PAGE) forget();
       if (page.epoch === epoch && epoch === state.epoch) fill(page.photos);
     }, forget);
@@ -2042,6 +2101,10 @@ function renderFolder(f) {
   // The PC running tether already has the file in the folder.
   document.body.classList.toggle("client", !f.local);
   state.local = f.local;
+  if (f.album) {
+    document.title = f.name;
+    $("empty").textContent = "Album chưa có ảnh.";
+  }
   applyMode();
 }
 
@@ -2138,7 +2201,7 @@ function useEpoch(epoch) {
 async function sync() {
   const asked = state.epoch;
   try {
-    const [folder, page] = await Promise.all([getJson("/api/folder"), getJson(`/api/photos?limit=${PAGE}`)]);
+    const [folder, page] = await Promise.all([getJson("api/folder"), getJson(`api/photos?limit=${PAGE}`)]);
     const overtaken = state.epoch !== asked && page.epoch !== state.epoch;
     // A delete or a folder change landed while this was in flight, so the folder may be stale too.
     if (overtaken) return sync();
@@ -2313,7 +2376,7 @@ const UNSAVED_TEXT = "Đã áp dụng nhưng chưa ghi được vào file cài �
 
 function startAdmin() {
   admin.on = true;
-  $("setup-open").hidden = false;
+  $("setup-open").hidden = $("share-open").hidden = false;
   $("select-open").hidden = $("delete").hidden = false;
   if (location.hash === "#setup") {
     history.replaceState(history.state, "", location.pathname);
@@ -2351,6 +2414,7 @@ for (const b of $("setup-ftp").querySelectorAll("[data-pick]")) b.onclick = () =
 setHotspotOs(/Android/.test(navigator.userAgent) ? "android" : /Macintosh|Mac OS X/.test(navigator.userAgent) ? "mac" : "windows");
 
 function openSetup(auto) {
+  closeShare();
   admin.autoOpened = auto;
   $("setup").hidden = false;
   $("setup-open").setAttribute("aria-expanded", "true");
@@ -2456,23 +2520,25 @@ async function renderQr() {
   try {
     await loadQr();
   } catch {}
-  list.replaceChildren(
-    ...urls.map((url, i) => {
-      const tile = document.createElement("div");
-      tile.className = "qr";
-      if (window.qrcode) {
-        const code = qrcode(0, "M");
-        code.addData(url);
-        code.make();
-        tile.innerHTML = code.createSvgTag({ cellSize: 4, margin: 16, scalable: true, alt: { text: url, id: `qr-alt-${i}` } });
-      }
-      const link = document.createElement("a");
-      link.href = url;
-      link.textContent = url;
-      tile.append(link);
-      return tile;
-    }),
-  );
+  list.replaceChildren(...urls.map((url, i) => qrTile(url, `qr-alt-${i}`, true)));
+}
+
+function qrTile(url, altId, withLink) {
+  const tile = document.createElement("div");
+  tile.className = "qr";
+  if (window.qrcode) {
+    const code = qrcode(0, "M");
+    code.addData(url);
+    code.make();
+    tile.innerHTML = code.createSvgTag({ cellSize: 4, margin: 16, scalable: true, alt: { text: url, id: altId } });
+  }
+  if (withLink) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = url;
+    tile.append(link);
+  }
+  return tile;
 }
 
 function fillSettingsForm() {
@@ -2624,16 +2690,214 @@ function renderCamera() {
   el.title = `Máy ảnh: ${long}`;
 }
 
+// Album sharing, on the admin page only. The server keeps the albums and decides; this card shows them and sends the admin's changes.
+const shareView = { data: null, qr: new Set(), ids: 0 };
+const ALBUM_ERROR = {
+  duplicate: "Thư mục này đã là một album.",
+  not_a_folder: "Không mở được thư mục đó.",
+  invalid_name: "Tên album cần từ 1 đến 80 ký tự.",
+  no_album: "Album này không còn nữa.",
+  unsaved: "Chưa ghi được vào file cài đặt (xem log ở Terminal), nên chưa đổi gì.",
+};
+const INSTALL_TAILSCALE = {
+  darwin: ["Cài Tailscale cho macOS từ ", ["tailscale.com/download", "https://tailscale.com/download/mac"], ", mở ứng dụng và đăng nhập."],
+  win32: ["Cài Tailscale cho Windows từ ", ["tailscale.com/download", "https://tailscale.com/download/windows"], " (hoặc chạy winget install tailscale.tailscale), mở ứng dụng và đăng nhập."],
+};
+const REMOTE_TEXT = {
+  on: (r) => ["Link ở xa đang hoạt động qua Tailscale Funnel tại ", [r.url, r.url], "."],
+  off: () => ["Tailscale đã sẵn sàng nhưng Funnel chưa trỏ vào chương trình này. Bấm Kiểm tra lại để bật."],
+  missing: (r, platform) => ["Link ở xa cần Tailscale, máy này chưa có. ", ...(INSTALL_TAILSCALE[platform] ?? ["Cài Tailscale từ ", ["tailscale.com/download", "https://tailscale.com/download"], " và đăng nhập."]), " Rồi bấm Kiểm tra lại."],
+  stopped: () => ["Tailscale đang tắt. Mở ứng dụng Tailscale, bật kết nối, rồi bấm Kiểm tra lại."],
+  needs_login: () => ["Tailscale chưa đăng nhập. Mở ứng dụng Tailscale, đăng nhập, rồi bấm Kiểm tra lại."],
+  no_https: () => ["Tailnet chưa bật HTTPS. Vào ", ["trang DNS của Tailscale", "https://login.tailscale.com/admin/dns"], ", bật HTTPS Certificates, rồi bấm Kiểm tra lại."],
+  no_funnel: () => ["Tailnet chưa cho máy này dùng Funnel. Làm theo ", ["hướng dẫn bật Funnel", "https://tailscale.com/kb/1223/funnel"], " (thêm quyền funnel trong Access controls), rồi bấm Kiểm tra lại."],
+  port_blocked: () => ["Tailnet không cho Funnel dùng cổng 443. Sửa funnel-ports trong Access controls của Tailscale, rồi bấm Kiểm tra lại."],
+  busy: (r) => ["Tailscale trên máy này đang chia sẻ thứ khác ở ", [r.url, r.url], ", nên chương trình không ghi đè. Tắt nó (lệnh tailscale funnel status để xem), rồi bấm Kiểm tra lại."],
+  failed: (r) => [`Tailscale báo lỗi: ${r.detail}. Sửa rồi bấm Kiểm tra lại.`],
+};
+
+function richText(parts) {
+  const p = document.createElement("p");
+  for (const part of parts) {
+    if (typeof part === "string") p.append(part);
+    else {
+      const a = document.createElement("a");
+      a.textContent = part[0];
+      a.href = part[1];
+      a.target = "_blank";
+      a.rel = "noopener";
+      p.append(a);
+    }
+  }
+  return p;
+}
+
+function openShare() {
+  closeSetup();
+  $("share").hidden = false;
+  $("share-open").setAttribute("aria-expanded", "true");
+  refreshShare();
+}
+
+function closeShare() {
+  $("share").hidden = true;
+  $("share-open").setAttribute("aria-expanded", "false");
+}
+
+$("share-open").onclick = () => ($("share").hidden ? openShare() : closeShare());
+$("share-close").onclick = closeShare;
+$("setup-share").onclick = openShare;
+
+async function refreshShare() {
+  try {
+    const r = await fetch("/api/admin/share", { cache: "no-store" });
+    if (r.ok) renderShare(await r.json());
+  } catch {}
+}
+
+async function shareAction(action, body, button) {
+  $("album-note").textContent = "";
+  if (button) button.disabled = true;
+  try {
+    const r = await fetch(`/api/admin/share/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+    const data = r.headers.get("Content-Type") === "application/json" ? await r.json() : null;
+    if (r.ok) renderShare(data);
+    else if (r.status === 409 && !data) $("album-note").textContent = "Hộp thoại chọn thư mục đang mở trên máy tính này.";
+    else $("album-note").textContent = ALBUM_ERROR[data?.error] ?? `Không làm được (lỗi ${r.status}).`;
+  } catch {
+    $("album-note").textContent = "Mất kết nối tới máy chủ.";
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+$("album-add").onclick = (e) => shareAction("albums/add", {}, e.currentTarget);
+$("share-toggle").onclick = (e) => shareAction(shareView.data?.on ? "off" : "on", {}, e.currentTarget);
+$("share-check").onclick = (e) => shareAction("on", {}, e.currentTarget);
+
+function renderShare(data) {
+  shareView.data = data;
+  const { on, remote } = data;
+  const toggle = $("share-toggle");
+  toggle.textContent = on ? "Tắt chia sẻ" : "Bật chia sẻ";
+  toggle.classList.toggle("on", on);
+  $("share-text").textContent =
+    data.error === "port_in_use"
+      ? `Cổng ${data.port} đang có chương trình khác dùng, nên chưa bật được. Chạy lại tether với --share-port và một cổng khác.`
+      : on
+        ? "Đang chia sẻ. Gửi link của từng album cho người nhà: link trong nhà khi họ cùng Wi-Fi với máy này, link ở xa khi họ ở nơi khác."
+        : "Đang tắt: chưa ai mở được link album.";
+  const box = $("share-remote");
+  box.dataset.state = remote?.state ?? "";
+  box.replaceChildren(...(on && remote ? [richText(REMOTE_TEXT[remote.state](remote, data.platform))] : []));
+  $("share-check").hidden = !on || remote?.state === "on";
+  // Typing a new name must not be undone by a refresh that another change set off.
+  if (!$("album-list").contains(document.activeElement)) renderAlbums(data);
+}
+
+async function renderAlbums(data) {
+  const list = $("album-list");
+  if (data.albums.length === 0) {
+    list.replaceChildren(hint("Chưa có album nào. Bấm Thêm album… và chọn một thư mục ảnh."));
+    return;
+  }
+  if (shareView.qr.size) {
+    try {
+      await loadQr();
+    } catch {}
+  }
+  list.replaceChildren(...data.albums.map((album) => albumRow(album, data)));
+}
+
+function albumLinks(album, data) {
+  if (!data.on || !data.listening) return [];
+  const path = `/a/${album.secret}/`;
+  const links = [];
+  if (data.remote?.state === "on") links.push(["Ở xa (qua Internet)", data.remote.url + path]);
+  for (const ip of data.addresses) links.push(["Trong nhà (cùng Wi-Fi với máy này)", `http://${ip}:${data.port}${path}`]);
+  return links;
+}
+
+function albumRow(album, data) {
+  const row = document.createElement("div");
+  row.className = "album";
+  const name = document.createElement("input");
+  name.className = "album-name";
+  name.value = album.name;
+  name.maxLength = 80;
+  name.setAttribute("aria-label", "Tên album");
+  name.onchange = () => shareAction("albums/rename", { id: album.id, name: name.value });
+  const path = document.createElement("div");
+  path.className = "album-path";
+  path.textContent = album.count === null ? `${album.path} · không thấy thư mục (ổ đĩa đã rút?)` : `${album.path} · ${album.count} ảnh`;
+  row.append(name, path);
+  for (const [label, url] of albumLinks(album, data)) row.append(albumLink(label, url));
+  if (data.on && !data.listening) row.append(hint("Link chưa mở được, xem phần Bật chia sẻ."));
+  const actions = document.createElement("div");
+  actions.className = "album-row";
+  actions.append(
+    pill("Đổi link", (b) => confirm(`Đổi link của album "${album.name}"? Link cũ sẽ không dùng được nữa, kể cả với người đang xem.`) && shareAction("albums/link", { id: album.id }, b)),
+    pill("Bỏ chia sẻ", (b) => confirm(`Bỏ album "${album.name}"? Link của nó sẽ không dùng được nữa. Ảnh trong thư mục vẫn giữ nguyên.`) && shareAction("albums/remove", { id: album.id }, b), "danger"),
+  );
+  row.append(actions);
+  return row;
+}
+
+function pill(text, onclick, extra) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = extra ? `pill ${extra}` : "pill";
+  b.textContent = text;
+  b.onclick = () => onclick(b);
+  return b;
+}
+
+function albumLink(label, url) {
+  const box = document.createElement("div");
+  box.className = "album-link";
+  const caption = document.createElement("span");
+  caption.textContent = label;
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener";
+  link.textContent = url;
+  const buttons = document.createElement("div");
+  buttons.className = "album-row";
+  const copy = pill("Chép link", async (b) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      b.textContent = "Đã chép";
+    } catch {
+      b.textContent = "Không chép được, hãy chọn link và chép tay";
+    }
+    setTimeout(() => (b.textContent = "Chép link"), 2000);
+  });
+  const shown = shareView.qr.has(url);
+  const qr = pill(shown ? "Ẩn mã QR" : "Mã QR", async () => {
+    if (shareView.qr.has(url)) shareView.qr.delete(url);
+    else shareView.qr.add(url);
+    renderAlbums(shareView.data);
+  });
+  buttons.append(copy, qr);
+  box.append(caption, link, buttons);
+  if (shown) box.append(qrTile(url, `qr-album-${++shareView.ids}`, false));
+  return box;
+}
+
 function connect() {
-  const es = new EventSource("/events");
+  const es = new EventSource("events");
   es.onopen = () => {
     setOnline(true);
     sync();
   };
   es.onerror = () => {
     setOnline(false);
-    // The browser retries by itself unless the server answered with an error status.
-    if (es.readyState === EventSource.CLOSED) setTimeout(connect, 2000);
+    // The browser retries by itself unless the server answered with an error status, such as a changed album link's 403.
+    if (es.readyState === EventSource.CLOSED) {
+      resync();
+      setTimeout(connect, 2000);
+    }
   };
   es.addEventListener("photo-added", (e) => {
     const p = JSON.parse(e.data);
@@ -2662,11 +2926,31 @@ function connect() {
     renderCamera();
     renderCameraStatus();
   });
+  es.addEventListener("share", () => {
+    if (!$("share").hidden) refreshShare();
+  });
   es.addEventListener("folder-changed", (e) => {
     useEpoch(JSON.parse(e.data).epoch);
     sync();
   });
 }
+
+// The event stream is the fast path. This catches what a proxy, a mobile carrier or a sleeping tab kept from it.
+const RESYNC_MS = 10000;
+async function resync() {
+  if (document.hidden) return;
+  try {
+    const r = await fetch("api/photos?limit=1", { cache: "no-store" });
+    // A changed or removed album link answers 403, and a reload shows the page that says so.
+    if (r.status === 403) return location.reload();
+    const page = r.ok ? await r.json() : null;
+    if (page && (page.epoch !== state.epoch || page.total !== state.total)) sync();
+  } catch {}
+}
+setInterval(resync, RESYNC_MS);
+document.addEventListener("visibilitychange", resync);
+addEventListener("focus", resync);
+addEventListener("online", resync);
 
 // A reload keeps the history entry of an opened photo, but the page starts on the grid.
 if (history.state?.opened) history.replaceState(null, "");

@@ -99,6 +99,38 @@ Thùng rác được gọi qua hệ điều hành bằng thư viện chuẩn c�
 
 Giới hạn đã biết: một giá trị sửa trên trang mà chỉ hợp lệ khi đi cùng một cờ của lần chạy này (ví dụ cổng FTP 8080 khi đang chạy với `--http-port 9000`) vẫn được lưu, nên lần chạy sau không có cờ đó dừng ngay với thông báo cổng trùng; và nếu `~/.nikon-tether.json` là symlink thì lần ghi đầu tiên (lưu cài đặt hoặc đổi thư mục) thay symlink bằng một file thường, file đích giữ nguyên.
 
+## Chia sẻ album cho gia đình
+
+Mỗi album là một thư mục bất kỳ trên máy tính này, không phụ thuộc thư mục máy ảnh đang gửi vào (thư mục máy ảnh cũng làm album được). Mỗi album có một link bí mật riêng. Ai có link chỉ xem, phóng to và tải ảnh gốc của đúng album đó, trên cùng trang xem ảnh; không xóa, không sửa, không thấy album khác, không thấy thư mục máy ảnh hay cài đặt. Ảnh mới vào thư mục hiện trên trang của người xem mà không cần tải lại.
+
+Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối nhau ở đầu trang; trên màn hình hẹp là nút trong thẻ **Cài máy ảnh**):
+
+1. **Thêm album…**, chọn thư mục. Tên album mặc định là tên thư mục, sửa ngay trong ô tên.
+2. **Bật chia sẻ**. Mỗi album có hai link, mỗi link có nút chép và mã QR:
+   - **Trong nhà**: `http://<IP máy này>:8090/a/<mã>/`, cho người cùng Wi-Fi với máy này, kể cả khi không có Internet (máy ảnh phát Wi-Fi, máy này phát Wi-Fi). Nhanh nhất. Cổng 8090 cần mở trong tường lửa như cổng trình xem.
+   - **Ở xa**: `https://<tên máy>.<tailnet>.ts.net/a/<mã>/`, qua [Tailscale Funnel](https://tailscale.com/kb/1223/funnel), miễn phí. Người xem không cần cài gì.
+3. Gửi link cho người nhà.
+
+Link giữ nguyên khi tắt mở chương trình và khi khởi động lại máy: mã của album, cổng 8090 và trạng thái bật chia sẻ nằm trong `~/.nikon-tether.json`, còn Funnel do Tailscale tự bật lại. Người nhà chỉ xem được khi máy này bật và đang chạy Nikon Tether. Xem ở xa thì ảnh đi ra từ mạng nhà, nên tốc độ tải tùy tốc độ upload của mạng (ảnh gốc Z5II khoảng 10 MB một tấm).
+
+- **Đổi link**: album có mã mới. Link cũ, kể cả trang đang mở, chỉ còn trang báo "Link này không dùng được nữa" trong vòng vài giây. Dùng khi link lỡ gửi nhầm người.
+- **Bỏ chia sẻ**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên.
+- **Tắt chia sẻ**: đóng cổng 8090 và tắt Funnel của chương trình. Mọi link ngừng hoạt động cho tới khi bật lại, rồi lại dùng được như cũ.
+
+Link ở xa cần Tailscale trên máy này, một lần:
+
+1. Cài Tailscale ([tailscale.com/download](https://tailscale.com/download); Windows cũng có `winget install tailscale.tailscale`), mở ứng dụng và đăng nhập (tài khoản miễn phí).
+2. Trong [trang DNS của Tailscale](https://login.tailscale.com/admin/dns), bật **HTTPS Certificates**.
+3. Cho máy này dùng Funnel: thêm quyền `funnel` trong **Access controls** theo [hướng dẫn của Tailscale](https://tailscale.com/kb/1223/funnel).
+
+Thiếu bước nào thì thẻ chia sẻ nói đúng bước đó, có nút **Kiểm tra lại**, và chương trình không đổi gì trong Tailscale. Chương trình chỉ chạy `tailscale funnel --bg --yes --https=443 8090` khi cổng 443 của Funnel chưa chia sẻ thứ gì khác, và khi tắt chỉ gỡ đúng mục đó (`tailscale funnel --https=443 --yes off`). Nếu Funnel đang dùng cho việc khác, thẻ báo và không ghi đè. Link trong nhà vẫn chạy khi thiếu Tailscale.
+
+Cổng cho link album đổi bằng `--share-port` (giá trị đó được lưu lại cho các lần sau).
+
+An toàn: link là chìa khóa duy nhất (mã ngẫu nhiên 144 bit), nên chỉ gửi cho người cần xem. Cổng 8090 không bao giờ là trang quản trị, kể cả với kết nối từ chính máy này (Funnel đi vào từ `127.0.0.1`): mọi yêu cầu ở đó chỉ xem được album có trong link, các route khác trả `404`, mã sai hoặc cũ trả trang `403`. File trong album là symlink trỏ ra ngoài thư mục album không được gửi. Mỗi người xem được tối đa khoảng 60 yêu cầu mỗi giây, nên một link bị lộ không làm treo máy.
+
+Album nằm trên thư mục máy ảnh đang gửi vào thì ảnh mới hiện cho người xem cùng lúc với trang trong mạng LAN, và ảnh xóa trên trang quản trị cũng biến mất ở họ. Album trên thư mục khác thấy ảnh chép vào bằng tay sau khoảng một đến hai giây (chương trình kiểm tra thư mục mỗi giây). Album trên ổ đã rút trả trang `403` cho tới khi ổ được cắm lại.
+
 ## Thiết lập máy ảnh Z5II
 
 Menu thực tế có thể khác nhẹ tùy phiên bản firmware, hãy đối chiếu với sách hướng dẫn của Nikon.
@@ -146,7 +178,7 @@ Tên menu theo sách hướng dẫn Nikon Z5II, có thể khác nhẹ theo firmw
 
 ## Tường lửa
 
-Cần cho phép kết nối đến: TCP 2121 (FTP), TCP 60000-60100 (dữ liệu FTP thụ động), TCP 8080 (trình xem).
+Cần cho phép kết nối đến: TCP 2121 (FTP), TCP 60000-60100 (dữ liệu FTP thụ động), TCP 8080 (trình xem), TCP 8090 (link album trong nhà, chỉ khi bật chia sẻ).
 
 Windows, chạy một lần trong PowerShell hoặc CMD với quyền Administrator (cũng được in ra khi khởi động):
 
@@ -154,6 +186,7 @@ Windows, chạy một lần trong PowerShell hoặc CMD với quyền Administra
 netsh advfirewall firewall add rule name="Nikon Tether FTP" dir=in action=allow protocol=TCP localport=2121
 netsh advfirewall firewall add rule name="Nikon Tether FTP passive" dir=in action=allow protocol=TCP localport=60000-60100
 netsh advfirewall firewall add rule name="Nikon Tether HTTP" dir=in action=allow protocol=TCP localport=8080
+netsh advfirewall firewall add rule name="Nikon Tether album" dir=in action=allow protocol=TCP localport=8090
 ```
 
 macOS: khi hộp thoại "Allow incoming network connections" hiện cho Python, chọn Allow. Nếu đã từ chối: System Settings > Network > Firewall, thêm Python vào danh sách được phép hoặc tắt Firewall.
@@ -163,7 +196,7 @@ macOS: khi hộp thoại "Allow incoming network connections" hiện cho Python,
 - **Máy ảnh báo lỗi kết nối FTP:** kiểm tra IP đúng mạng với máy ảnh, tường lửa đã mở cả cổng 2121 lẫn dải 60000-60100, PASV mode đang ON, mật khẩu đúng. Log của `tether.py` hiện từng lệnh FTP, xem máy ảnh có tới được server không.
 - **Máy ảnh đăng nhập được nhưng ảnh không lên:** thường là cổng thụ động bị chặn. Nikon cho phép cổng trong khoảng 32768-61000, mặc định 60000-60100 nằm trong khoảng này. Nếu đổi `--passive-ports`, hãy mở đúng dải đó trong tường lửa.
 - **Có nhiều IP được in ra:** các IP của card ảo (VPN, WSL, Hyper-V) cũng hiện. Chọn IP cùng dải mạng với máy ảnh.
-- **Trình xem báo "Mất kết nối":** trình duyệt tự kết nối lại mỗi 2 giây và tự đồng bộ ảnh bị lỡ. Nếu mãi không được, kiểm tra `tether.py` còn chạy và cổng 8080 được mở.
+- **Trình xem báo "Mất kết nối":** trình duyệt tự kết nối lại mỗi 2 giây và tự đồng bộ ảnh bị lỡ. Ngoài luồng sự kiện, trang còn hỏi danh sách mỗi 10 giây và khi được mở lại, nên ảnh mới vẫn hiện (chậm tối đa khoảng 10 giây) cả khi mạng di động hay proxy chặn luồng sự kiện. Nếu mãi không được, kiểm tra `tether.py` còn chạy và cổng 8080 được mở.
 - **Cổng đang bận:** đổi cổng trong thẻ **Cài máy ảnh** (hoặc `--ftp-port`, `--http-port` cho một lần chạy), và cập nhật lại profile trong máy ảnh nếu đổi cổng FTP.
 - **Thẻ Cài máy ảnh báo đăng nhập sai:** ô User hoặc Password trong profile FTP của máy ảnh không khớp với giá trị trong thẻ **Cài máy ảnh**.
 - **Ảnh không lên dù đã gửi RAW:** Auto upload phải ở chế độ JPEG only. File NEF/HEIF không được hiển thị.
@@ -185,7 +218,9 @@ Nếu máy ảnh không chịu kết nối, phương án dự phòng:
 
 ## API danh sách ảnh
 
-Trang xem ảnh dùng các route dưới đây. Một server khác phục vụ cùng trang (ví dụ app Android) cần làm đúng như vậy.
+Trang xem ảnh dùng các route dưới đây, với đường dẫn tương đối, nên cùng một trang chạy ở `/` (trình xem trong LAN) và ở `/a/<mã>/` (album; mọi route bên dưới nằm sau tiền tố đó). Một server khác phục vụ cùng trang (ví dụ app Android) cần làm đúng như vậy.
+
+Ngoài `/events`, trang hỏi `GET api/photos?limit=1` mỗi 10 giây (khi tab đang hiện), khi tab hiện lại, khi cửa sổ được chọn, khi có mạng lại, và khi luồng sự kiện bị server từ chối; `epoch` hoặc `total` khác với trang đang có thì nó đồng bộ lại. Trả `403` thì trang tải lại, để hiện trang báo link không dùng được.
 
 Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính từ ảnh cũ nhất (0). Khi lập danh sách, ảnh có sẵn được xếp theo giờ sửa file rồi theo tên; ảnh mới tới nhận index kế tiếp. Danh sách được gọi tên bằng `epoch` (một chuỗi bất kỳ), và trong một `epoch` index của một ảnh không bao giờ đổi. `epoch` đổi khi danh sách được lập lại (khởi động, đổi thư mục) và khi xóa ảnh: các ảnh còn lại giữ thứ tự, được đánh số lại liền từ 0. Trang thấy `epoch` lạ thì bỏ mọi index đã biết và tải lại từ đầu; riêng khi xóa ảnh, sự kiện `photos-deleted` cho trang tự đánh số lại mà không phải tải lại.
 
@@ -207,7 +242,7 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
 
 ## API của trang quản trị
 
-Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải). Một server khác (ví dụ app Android) phục vụ cùng trang đó cần làm đúng các route này, ngoài các route xem ảnh ở [API danh sách ảnh](#api-danh-sách-ảnh) và `/`.
+Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; `album: true` trên trang album, với `name` là tên album) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải). Một server khác (ví dụ app Android) phục vụ cùng trang đó cần làm đúng các route này, ngoài các route xem ảnh ở [API danh sách ảnh](#api-danh-sách-ảnh) và `/`.
 
 Mọi route quản trị chỉ trả lời khi kết nối đến từ loopback (`127.0.0.0/8`, `::1`); máy khác nhận `403`. Route ghi còn yêu cầu header `Origin` là `http://localhost:<cổng>`, `http://127.0.0.1:<cổng>` hoặc `http://[::1]:<cổng>` với đúng cổng trình xem, và `Content-Type: application/json`; thiếu thì `403`. Header `Host` phải là `localhost` hoặc một địa chỉ IP (chặn DNS rebinding), như mọi route khác. Thứ tự kiểm tra: `Host`, route có tồn tại (`404`), nguồn gửi (`403`), rồi mới phân tích body JSON.
 
@@ -251,6 +286,24 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 
 `wrong` là `"user"` khi tên đăng nhập không khớp, ngược lại là `"password"`.
 
+`GET /api/admin/share` trả `200` với thẻ chia sẻ:
+
+```json
+{"on": true, "listening": true, "error": null, "port": 8090, "addresses": ["192.168.1.20"], "platform": "darwin",
+ "remote": {"state": "on", "url": "https://may-anh.tail1234.ts.net", "detail": null},
+ "albums": [{"id": "a1b2c3d4", "name": "Đám cưới", "path": "/Users/me/Pictures/Cuoi", "secret": "Kq3vX9tLm2PzR7wY5nB8cD1e", "count": 1500}]}
+```
+
+`remote` là `null` khi chia sẻ tắt. `remote.state` là `on`, `off` (Tailscale sẵn sàng, Funnel chưa trỏ vào cổng album), `missing`, `stopped`, `needs_login`, `no_https`, `no_funnel`, `port_blocked`, `busy` (443 đang chia sẻ thứ khác) hoặc `failed` (với `detail` là dòng lỗi của tailscale). `count` là `null` khi thư mục album không còn. `error` là `port_in_use` khi cổng album đang bị chương trình khác dùng. Link của album là `remote.url + "/a/" + secret + "/"` và `http://<địa chỉ>:<port>/a/<secret>/`. Luồng `/events` từ loopback nhận sự kiện `share` (data `{}`) mỗi khi thẻ này có thể đã đổi; trang hỏi lại route trên.
+
+Các route ghi của thẻ, cùng điều kiện như mọi route ghi, body là object JSON, trả `200` với cùng body như trên:
+
+- `POST /api/admin/share/on`, `POST /api/admin/share/off`: bật hoặc tắt chia sẻ. Bật lại khi đang bật thì chỉ kiểm tra lại Tailscale và bật Funnel nếu cần.
+- `POST /api/admin/share/albums/add` (body `{}`): mở hộp thoại chọn thư mục trên máy này (`409` khi một hộp thoại đang mở); bấm hủy thì không đổi gì.
+- `POST /api/admin/share/albums/rename` `{"id": "...", "name": "..."}`, `.../albums/link` `{"id": "..."}` (đổi mã), `.../albums/remove` `{"id": "..."}`.
+
+Lỗi trả `{"error": "<mã>"}`: `400` `invalid_name` (tên 1 đến 80 ký tự in được) hoặc `not_a_folder`, `404` `no_album`, `409` `duplicate` (thư mục đã là một album), `500` `unsaved` (không ghi được file cấu hình; không có gì thay đổi).
+
 `POST /api/admin/settings` với body là settings đầy đủ:
 
 - `200` với cùng body như `GET /api/admin/settings`, khi đã áp dụng xong. Nếu `http_port` đổi, server đã mở cổng mới trước khi trả lời và đóng cổng cũ (kể cả các luồng `/events` đang mở) ngay sau khi trả lời. Trang chuyển sang cổng mới, cùng tên host.
@@ -279,5 +332,7 @@ Chỉ các giá trị khác với giá trị đang chạy được ghi vào file
 ```
 python -m unittest discover -s tests -v
 ```
+
+`tests/test_public.py` kiểm tra cổng album với một `tailscale` giả (`tests/fake_tailscale.py`), không chạm mạng thật hay tailnet của máy chạy test.
 
 Test giả lập máy ảnh bằng ftplib (PASV) trên cổng ngẫu nhiên, không cần mạng thật.

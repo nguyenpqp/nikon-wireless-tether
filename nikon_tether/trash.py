@@ -11,8 +11,6 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-# The freedesktop.org Trash specification, which GNOME, KDE and other file managers restore from.
-
 
 def _mount_point(path: Path) -> Path:
     device = path.stat().st_dev

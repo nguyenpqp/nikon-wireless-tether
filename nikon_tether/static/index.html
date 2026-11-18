@@ -1811,7 +1811,6 @@ function renderSel() {
   for (const list of lists) list.mark();
 }
 
-// Shift gives every photo between the last one clicked and this one the state this one takes.
 function pickTile(i, range) {
   const add = !sel.picked.has(i);
   const other = range && sel.last !== null ? sel.last : i;

@@ -58,8 +58,6 @@ class Abandoned(Exception):
 
 
 class Refused(Exception):
-    """A delete asked from a listing that has changed since ("stale"), or promised a Trash the folder no longer matches ("trash")."""
-
     def __init__(self, reason: Literal["stale", "trash"]):
         super().__init__(reason)
         self.reason = reason
@@ -110,8 +108,6 @@ class FolderChanged:
 
 @dataclass(frozen=True)
 class Deleted:
-    """indexes are in the listing epoch; the rest of it, renumbered from 0 in the same order, is the listing next_epoch."""
-
     epoch: str
     next_epoch: str
     indexes: tuple[int, ...]

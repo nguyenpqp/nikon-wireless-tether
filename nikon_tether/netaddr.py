@@ -165,29 +165,28 @@ def _usable(address: str) -> bool:
     return not address.startswith(("127.", "169.254.", "0."))
 
 
-def _default_route_address() -> str | None:
+def _outgoing_address(target: str) -> str | None:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
-            s.connect((_PROBE_TARGETS[0], 9))
+            s.connect((target, 9))
             return s.getsockname()[0]
         except OSError:
             return None
 
 
+def _default_route_address() -> str | None:
+    return _outgoing_address(_PROBE_TARGETS[0])
+
+
 def _probed_addresses() -> list[str]:
     found: list[str] = []
 
-    def add(ip: str) -> None:
-        if _usable(ip) and ip not in found:
+    def add(ip: str | None) -> None:
+        if ip and _usable(ip) and ip not in found:
             found.append(ip)
 
     for target in _PROBE_TARGETS:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            try:
-                s.connect((target, 9))
-                add(s.getsockname()[0])
-            except OSError:
-                continue
+        add(_outgoing_address(target))
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
             add(info[4][0])

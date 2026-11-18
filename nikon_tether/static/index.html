@@ -113,6 +113,8 @@ header h1, #status { flex: none; white-space: nowrap; }
   user-select: none;
   -webkit-user-drag: none;
 }
+/* iOS saves whatever src the image shows at the moment of the long-press, so only the full photo offers that menu. */
+body.ios #photo:not(.full) { -webkit-touch-callout: none; }
 #empty {
   position: absolute;
   inset: 0;
@@ -401,6 +403,9 @@ const frame = $("frame");
 const scroller = $("scroller");
 const img = $("photo");
 const grid = $("grid");
+// iPadOS Safari reports itself as a Mac, so only its touch points tell it apart.
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+document.body.classList.toggle("ios", IOS);
 
 function stored(key) {
   try {
@@ -577,6 +582,7 @@ let showing = null;
 function dropShowing() {
   for (const loader of showing?.loaders ?? []) loader.removeAttribute("src");
   showing = null;
+  img.classList.remove("full");
 }
 
 function showImage(p) {
@@ -598,6 +604,8 @@ function showImage(p) {
       if (sharpness > shown.sharpness) {
         shown.sharpness = sharpness;
         img.src = loader.src;
+        img.classList.toggle("full", sharpness === 2);
+        showNote();
       }
       settled?.(true);
     };
@@ -683,29 +691,35 @@ function zoomTo(s, x, y, fromX = x, fromY = y) {
   view.y = y - ((fromY - view.y) / view.scale) * target;
   view.scale = target;
   apply();
-  showZoomChip();
+  showChip("zoom", 1500);
 }
 
 const zoomAtCenter = (s) => zoomTo(s, scroller.clientWidth / 2, scroller.clientHeight / 2);
 
-let zoomNoteTimer = 0;
-let zoomNote = false;
+let chipTimer = 0;
+let chip = null;
 let loadError = false;
-function showNote() {
-  const note = $("note");
-  note.textContent = zoomNote ? (isZoomed() ? `${Math.round((view.scale / oneToOne()) * 100)}%` : "Vừa màn hình") : loadError ? "Không tải được ảnh gốc" : "";
-  note.classList.toggle("error", !zoomNote && loadError);
-  $("title").classList.toggle("noted", zoomNote || loadError);
+function chipText() {
+  if (chip === "zoom") return isZoomed() ? `${Math.round((view.scale / oneToOne()) * 100)}%` : "Vừa màn hình";
+  if (img.classList.contains("full")) return "Nhấn giữ ảnh, chọn Thêm vào Ảnh";
+  return loadError ? null : "Đợi ảnh nét rồi nhấn giữ ảnh";
 }
 
-function showZoomChip() {
-  zoomNote = true;
+function showNote() {
+  const text = chip && chipText();
+  $("note").textContent = text || (loadError ? "Không tải được ảnh gốc" : "");
+  $("note").classList.toggle("error", !text && loadError);
+  $("title").classList.toggle("noted", !!text || loadError);
+}
+
+function showChip(kind, ms) {
+  chip = kind;
   showNote();
-  clearTimeout(zoomNoteTimer);
-  zoomNoteTimer = setTimeout(() => {
-    zoomNote = false;
+  clearTimeout(chipTimer);
+  chipTimer = setTimeout(() => {
+    chip = null;
     showNote();
-  }, 1500);
+  }, ms);
 }
 
 function toggleZoom(x, y) {
@@ -781,6 +795,12 @@ function renderDownload(p) {
 $("download").onclick = (e) => {
   const p = state.byName.get(state.current);
   if (!p) return e.preventDefault();
+  // Safari puts a downloaded file in Files, not Photos; only the image's long-press menu reaches Photos.
+  if (IOS) {
+    e.preventDefault();
+    showChip("save", 4000);
+    return;
+  }
   clearTimeout(armTimer);
   if ($("download").dataset.state === "done") {
     e.preventDefault();

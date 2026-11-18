@@ -761,7 +761,7 @@ function tileList(el, pick) {
   let anchor = null;
   let fast = false;
   let settle = 0;
-  let last = { pos: 0, t: 0 };
+  let trail = [{ pos: 0, t: 0 }];
 
   const pos = () => (geo.vertical ? el.scrollTop : el.scrollLeft);
   const setPos = (v) => (geo.vertical ? (el.scrollTop = v) : (el.scrollLeft = v));
@@ -929,9 +929,13 @@ function tileList(el, pick) {
       geo = measured;
       const now = performance.now();
       const p = pos();
-      const speed = Math.abs(p - last.pos) / Math.min(Math.max(now - last.t, 1), 100);
-      last = { pos: p, t: now };
-      if (speed > (2 * span()) / 1000) fast = true;
+      // Over the last 100 ms, since one scroll event to the next can be a frame or two apart and their speeds jump.
+      trail.push({ pos: p, t: now });
+      while (now - trail[1].t >= 100) trail.shift();
+      const speed = Math.abs(p - trail[0].pos) / Math.min(Math.max(now - trail[0].t, 1), 100);
+      const limit = (2 * span()) / 1000;
+      if (speed > limit) fast = true;
+      else if (speed < limit / 2) fast = false;
       clearTimeout(settle);
       if (fast)
         settle = setTimeout(() => {

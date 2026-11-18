@@ -24,7 +24,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-INDEX = Path(__file__).parent / "static" / "index.html"
+STATIC = Path(__file__).parent / "static"
+INDEX = STATIC / "index.html"
+QR_SCRIPT = STATIC / "qrcode.js"
 HEARTBEAT_SECONDS = 15
 # Photo names are unique (uploads never overwrite) and the page adds ?v=<received_at>, so caching is safe.
 IMMUTABLE = "public, max-age=31536000, immutable"
@@ -86,6 +88,8 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             if path == "/":
                 self._send_file(INDEX, "text/html; charset=utf-8", "no-cache")
+            elif path == "/qrcode.js":
+                self._send_file(QR_SCRIPT, "text/javascript; charset=utf-8", "no-cache")
             elif path == "/api/folder":
                 self._send_json(200, self._folder_info())
             elif path in ("/api/admin/settings", "/api/admin/status"):

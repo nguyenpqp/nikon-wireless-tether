@@ -76,7 +76,9 @@ header h1, #status { flex: none; white-space: nowrap; }
   cursor: pointer;
   white-space: nowrap;
 }
-#change-folder:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+#change-folder:hover:not(:disabled), #setup-open:hover { background: rgba(255, 255, 255, 0.08); }
+#setup-open { display: flex; align-items: center; gap: 6px; flex: none; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+#setup-open[aria-expanded="true"] { background: var(--text); border-color: transparent; color: var(--bg); }
 #change-folder:disabled { color: var(--warn); cursor: wait; }
 #modes { display: flex; flex: none; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 #modes button {
@@ -311,6 +313,87 @@ body.client .thumb.got::after {
   font-weight: 700;
 }
 .thumb.sel .name { color: var(--text); }
+#setup {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  scrollbar-width: thin;
+}
+.setup-inner { max-width: 1040px; margin: 0 auto; padding: 22px 24px 40px; }
+.setup-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.setup-head h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: 0.01em; }
+#setup-close { margin-left: auto; font-size: 20px; line-height: 1; }
+.setup-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.setup-col { display: grid; gap: 20px; min-width: 0; }
+.setup-card { padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.025); }
+.setup-card h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.setup-card p { margin: 0 0 10px; color: var(--dim); }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: 14px; }
+.steps > li { position: relative; padding-left: 34px; counter-increment: step; }
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: -1px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #1a0b05;
+  font-size: 12px;
+  font-weight: 700;
+}
+.menu { color: var(--text); font-weight: 600; }
+.values { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 10px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--stage); }
+.values dt { color: var(--dim); }
+.values dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font: 600 15px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.values dd small { display: block; font: 12px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--dim); }
+#camera-status { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: baseline; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+#camera-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); transform: translateY(-1px); }
+#camera-status[data-state="logged_in"] .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+#camera-status[data-state="login_failed"] .dot { background: var(--warn); }
+#camera-status[data-state="login_failed"] #camera-text { color: var(--warn); }
+#camera-photo { grid-column: 2; color: var(--dim); font-size: 13px; }
+#qr-list { display: flex; flex-wrap: wrap; gap: 16px; }
+.qr { display: grid; gap: 8px; justify-items: center; }
+.qr svg { display: block; width: 168px; height: 168px; border-radius: 8px; }
+.qr a { color: var(--text); font: 600 13px/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-decoration: none; white-space: nowrap; }
+#edit summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; }
+#edit summary::-webkit-details-marker { display: none; }
+#edit summary::before { content: "›"; display: inline-block; width: 12px; color: var(--dim); font-size: 18px; line-height: 1; transition: transform 0.15s; }
+#edit[open] summary::before { transform: rotate(90deg); }
+#settings-form { display: grid; gap: 14px; margin-top: 14px; }
+.field { display: grid; gap: 5px; }
+.field > span:first-child { font-weight: 600; }
+.field input { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--stage); color: var(--text); font: 15px/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.field input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.field input[aria-invalid="true"] { border-color: var(--warn); }
+.pair { display: flex; align-items: center; gap: 8px; }
+.rule { color: var(--dim); font-size: 12px; }
+.err { color: var(--warn); font-size: 12px; }
+.err:empty { display: none; }
+.form-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+#settings-save { padding: 8px 16px; border: 0; border-radius: 999px; background: var(--accent); color: #1a0b05; font-weight: 700; cursor: pointer; }
+#settings-save:disabled { opacity: 0.5; cursor: wait; }
+#settings-note { color: var(--dim); font-size: 13px; }
+#settings-note.error { color: var(--warn); }
+#settings-note.done { color: var(--ok); }
+@media (max-width: 860px) {
+  .setup-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .setup-inner { padding: 16px 16px 32px; }
+  .setup-card { padding: 16px; }
+  .values { gap: 6px 12px; padding: 10px 12px; }
+  .qr { width: 100%; }
+  #setup-open { padding: 3px 8px; }
+  #setup-open > span { display: none; }
+}
 [hidden] { display: none !important; }
 @media (max-width: 600px) {
   .thumb { width: 90px; }
@@ -371,6 +454,7 @@ body.client .thumb.got::after {
     <button id="folder-label" type="button" disabled><span aria-hidden="true">📁</span><span id="folder-path"><bdi id="folder-path-text"></bdi></span><span id="folder-name"></span></button>
     <button id="change-folder" hidden><span>Đổi thư mục</span><span>Đang chờ chọn…</span></button>
   </div>
+  <button id="setup-open" type="button" title="Cài máy ảnh" aria-expanded="false" aria-controls="setup" hidden><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.75 5.25a1 1 0 0 1 1-1h2l1.25-1.75h4l1.25 1.75h2a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/><circle cx="8" cy="8.75" r="2.6"/></svg><span>Cài máy ảnh</span></button>
   <button id="live" class="live" data-state="live" disabled><span>Ảnh mới ›</span><span>Mới nhất</span></button>
   <span id="count"></span>
   <div id="modes" role="group" aria-label="Kiểu xem">
@@ -381,6 +465,91 @@ body.client .thumb.got::after {
 <main id="stage">
   <div id="grid" aria-label="Lưới ảnh"></div>
   <div id="empty">Đang chờ ảnh từ máy ảnh…</div>
+  <section id="setup" aria-labelledby="setup-title" hidden>
+    <div class="setup-inner">
+      <div class="setup-head">
+        <h2 id="setup-title">Cài máy ảnh</h2>
+        <button id="setup-close" class="barbtn" type="button" title="Đóng" aria-label="Đóng phần cài máy ảnh">×</button>
+      </div>
+      <div class="setup-cols">
+        <div class="setup-col">
+          <div class="setup-card" id="setup-ftp">
+            <h3>Nikon Z5II gửi ảnh qua FTP</h3>
+            <ol class="steps">
+              <li>Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile</span>. Chọn Wi-Fi chung với máy tính này, hoặc chế độ Access point rồi nối máy tính vào Wi-Fi của máy ảnh.</li>
+              <li>Nhập thông tin FTP server:
+                <dl class="values">
+                  <dt>Server type</dt><dd>FTP</dd>
+                  <dt>Address</dt><dd id="v-address"></dd>
+                  <dt>Port</dt><dd id="v-port"></dd>
+                  <dt>Anonymous login</dt><dd>Tắt</dd>
+                  <dt>User</dt><dd id="v-user"></dd>
+                  <dt>Password</dt><dd id="v-password"></dd>
+                  <dt>PASV mode</dt><dd>ON</dd>
+                  <dt>Folder</dt><dd>/</dd>
+                </dl>
+              </li>
+              <li>Lưu profile và kết nối. Rồi <span class="menu">Options › Auto upload: ON</span> và <span class="menu">Upload RAW + JPEG as: JPEG only</span>.</li>
+              <li>Chụp thử. Ảnh hiện ở đây khoảng một giây sau khi máy ảnh gửi xong.</li>
+            </ol>
+            <div id="camera-status" data-state="none" aria-live="polite"><span class="dot"></span><span id="camera-text">Chưa thấy máy ảnh kết nối.</span><span id="camera-photo" hidden></span></div>
+          </div>
+          <div class="setup-card" id="setup-noftp" hidden>
+            <h3>Chế độ --no-ftp</h3>
+            <p>Chương trình đang chạy với <code>--no-ftp</code>, nên không nhận ảnh qua FTP. Trỏ một FTP server khác (ví dụ IIS) vào thư mục đang dùng; ảnh JPEG mới trong thư mục sẽ tự hiện ở đây.</p>
+          </div>
+        </div>
+        <div class="setup-col">
+          <div class="setup-card">
+            <h3>Xem trên điện thoại, iPad</h3>
+            <p>Nối vào cùng mạng Wi-Fi, rồi quét mã hoặc gõ địa chỉ vào trình duyệt.</p>
+            <div id="qr-list"></div>
+          </div>
+          <div class="setup-card">
+            <details id="edit">
+              <summary>Sửa cài đặt</summary>
+              <form id="settings-form" novalidate>
+                <div class="ftp-only field">
+                  <label for="f-user">User</label>
+                  <input id="f-user" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+                  <span class="rule">1 đến 32 ký tự: chữ không dấu, số, dấu . _ -</span>
+                  <span class="err" data-for="ftp.user"></span>
+                </div>
+                <div class="ftp-only field">
+                  <label for="f-password">Password</label>
+                  <input id="f-password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+                  <span class="rule">4 đến 32 ký tự ASCII: chữ không dấu, số, dấu câu; không dấu cách. Số dễ gõ nhất trên máy ảnh.</span>
+                  <span class="err" data-for="ftp.password"></span>
+                </div>
+                <div class="ftp-only field">
+                  <label for="f-ftp-port">Cổng FTP (Port)</label>
+                  <input id="f-ftp-port" inputmode="numeric" autocomplete="off">
+                  <span class="rule">1 đến 65535.</span>
+                  <span class="err" data-for="ftp.port"></span>
+                </div>
+                <div class="ftp-only field">
+                  <label for="f-passive-low">Dải cổng dữ liệu PASV</label>
+                  <span class="pair"><input id="f-passive-low" inputmode="numeric" autocomplete="off" aria-label="Cổng PASV thấp nhất"><span aria-hidden="true">–</span><input id="f-passive-high" inputmode="numeric" autocomplete="off" aria-label="Cổng PASV cao nhất"></span>
+                  <span class="rule">1024 đến 65535. Nikon dùng được cổng trong khoảng 32768 đến 61000. Mở đúng dải này trong tường lửa.</span>
+                  <span class="err" data-for="ftp.passive_ports"></span>
+                </div>
+                <div class="field">
+                  <label for="f-http-port">Cổng trình xem</label>
+                  <input id="f-http-port" inputmode="numeric" autocomplete="off">
+                  <span class="rule">1 đến 65535. Đổi cổng thì điện thoại, iPad đang xem phải mở lại bằng địa chỉ mới.</span>
+                  <span class="err" data-for="http_port"></span>
+                </div>
+                <div class="form-end">
+                  <button id="settings-save" type="submit">Lưu và áp dụng</button>
+                  <span id="settings-note" aria-live="polite"></span>
+                </div>
+              </form>
+            </details>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
   <div id="frame">
     <div id="bar" class="blank">
       <button id="close" class="barbtn" title="Về lưới ảnh" aria-label="Đóng, về lưới ảnh"><span aria-hidden="true">←</span><span>Lưới</span></button>
@@ -1023,6 +1192,11 @@ new ResizeObserver(() => {
 }).observe(stage);
 
 document.addEventListener("keydown", (e) => {
+  // The card holds text fields, and the photo shortcuts would act on the photo hidden behind it.
+  if (!$("setup").hidden) {
+    if (e.key === "Escape") closeSetup();
+    return;
+  }
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (plain && e.key === "g" && !cramped()) return choose(state.mode === "grid" ? "single" : "grid");
   if (viewName() === "grid") return;
@@ -1094,6 +1268,7 @@ async function sync(fromScratch = false) {
     if (fromScratch || state.photos.some((p) => !listed.has(`${p.name}@${p.received_at}`))) resetPhotos();
     ingest(list);
     renderChrome();
+    if (folder.local && !admin.on) startAdmin();
   } catch {
     // The next successful EventSource open syncs again.
   }
@@ -1122,6 +1297,258 @@ $("folder-label").onclick = async () => {
   }
 };
 
+// The PC running tether is the admin: it sets up the camera and changes settings. Every other device only views.
+const admin = { on: false, settings: null, addresses: [], camera: null, autoOpened: false, poll: 0, qr: null };
+const ERROR_TEXT = {
+  conflict: "Trùng với một cổng khác trong cài đặt.",
+  in_use: "Cổng này đang có chương trình khác dùng. Chọn cổng khác.",
+  unavailable: "Không mở được cổng này (bị chặn hoặc cần quyền quản trị).",
+};
+
+function startAdmin() {
+  admin.on = true;
+  $("setup-open").hidden = false;
+  if (location.hash === "#setup") {
+    history.replaceState(history.state, "", location.pathname);
+    openSetup(false);
+  } else if (state.photos.length === 0) openSetup(true);
+}
+
+function openSetup(auto) {
+  admin.autoOpened = auto;
+  $("setup").hidden = false;
+  $("setup-open").setAttribute("aria-expanded", "true");
+  refreshSettings(true);
+}
+
+function closeSetup() {
+  admin.autoOpened = false;
+  $("setup").hidden = true;
+  $("setup-open").setAttribute("aria-expanded", "false");
+  clearInterval(admin.poll);
+  admin.poll = 0;
+}
+
+$("setup-open").onclick = () => ($("setup").hidden ? openSetup(false) : closeSetup());
+$("setup-close").onclick = closeSetup;
+
+function loadQr() {
+  admin.qr ??= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/qrcode.js";
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.append(script);
+  });
+  return admin.qr;
+}
+
+async function refreshSettings(withForm) {
+  try {
+    const r = await fetch("/api/admin/settings", { cache: "no-store" });
+    if (!r.ok) return;
+    const data = await r.json();
+    admin.settings = data.settings;
+    admin.addresses = data.addresses;
+  } catch {
+    return;
+  }
+  renderSetup();
+  if (withForm) fillSettingsForm();
+  clearInterval(admin.poll);
+  if (admin.settings.ftp && !$("setup").hidden) {
+    pollStatus();
+    admin.poll = setInterval(pollStatus, 2000);
+  }
+}
+
+const viewerUrl = (ip) => `http://${ip}:${admin.settings.http_port}`;
+
+function renderSetup() {
+  const { ftp } = admin.settings;
+  $("setup-ftp").hidden = !ftp;
+  $("setup-noftp").hidden = !!ftp;
+  for (const el of document.querySelectorAll(".ftp-only")) el.hidden = !ftp;
+  if (ftp) {
+    const address = $("v-address");
+    address.replaceChildren();
+    if (admin.addresses.length === 0) address.append("<IP của máy tính này>", hint("Chưa thấy mạng LAN nào. Nối máy tính vào Wi-Fi rồi mở lại thẻ này."));
+    else {
+      address.append(admin.addresses.join(", "));
+      if (admin.addresses.length > 1) address.append(hint("Chọn một IP cùng mạng với máy ảnh."));
+    }
+    $("v-port").textContent = ftp.port;
+    $("v-user").textContent = ftp.user;
+    $("v-password").textContent = ftp.password;
+    renderCameraStatus();
+  }
+  renderQr();
+}
+
+function hint(text) {
+  const small = document.createElement("small");
+  small.textContent = text;
+  return small;
+}
+
+async function renderQr() {
+  const list = $("qr-list");
+  const urls = admin.addresses.map(viewerUrl);
+  if (urls.length === 0) {
+    list.replaceChildren(hint("Chưa thấy mạng LAN nào. Nối máy tính vào Wi-Fi rồi mở lại thẻ này."));
+    return;
+  }
+  try {
+    await loadQr();
+  } catch {}
+  list.replaceChildren(
+    ...urls.map((url) => {
+      const tile = document.createElement("div");
+      tile.className = "qr";
+      if (window.qrcode) {
+        const code = qrcode(0, "M");
+        code.addData(url);
+        code.make();
+        tile.innerHTML = code.createSvgTag({ cellSize: 4, margin: 16, scalable: true, alt: url });
+      }
+      const link = document.createElement("a");
+      link.href = url;
+      link.textContent = url;
+      tile.append(link);
+      return tile;
+    }),
+  );
+}
+
+function fillSettingsForm() {
+  const { ftp, http_port } = admin.settings;
+  $("f-http-port").value = http_port;
+  if (ftp) {
+    $("f-user").value = ftp.user;
+    $("f-password").value = ftp.password;
+    $("f-ftp-port").value = ftp.port;
+    [$("f-passive-low").value, $("f-passive-high").value] = ftp.passive_ports;
+  }
+  showErrors({});
+}
+
+const FIELD_INPUTS = {
+  "ftp.user": ["f-user"],
+  "ftp.password": ["f-password"],
+  "ftp.port": ["f-ftp-port"],
+  "ftp.passive_ports": ["f-passive-low", "f-passive-high"],
+  http_port: ["f-http-port"],
+};
+
+function showErrors(errors) {
+  for (const [field, inputs] of Object.entries(FIELD_INPUTS)) {
+    const code = errors[field];
+    const err = document.querySelector(`.err[data-for="${field}"]`);
+    err.textContent = !code ? "" : ERROR_TEXT[code] ?? "Chưa đúng quy tắc bên trên.";
+    for (const id of inputs) $(id).setAttribute("aria-invalid", String(!!code));
+  }
+}
+
+function setNote(text, kind = "") {
+  $("settings-note").textContent = text;
+  $("settings-note").className = kind;
+}
+
+// An empty or non-numeric box is sent as is, so the server's one set of rules decides and names the field.
+const portValue = (id) => {
+  const text = $(id).value.trim();
+  return /^\d+$/.test(text) ? Number(text) : text;
+};
+
+$("settings-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const before = admin.settings;
+  const body = {
+    http_port: portValue("f-http-port"),
+    ftp: before.ftp && {
+      user: $("f-user").value,
+      password: $("f-password").value,
+      port: portValue("f-ftp-port"),
+      passive_ports: [portValue("f-passive-low"), portValue("f-passive-high")],
+    },
+  };
+  showErrors({});
+  setNote("Đang áp dụng…");
+  $("settings-save").disabled = true;
+  let r;
+  try {
+    r = await fetch("/api/admin/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    setNote("Mất kết nối tới máy chủ.", "error");
+    return;
+  } finally {
+    $("settings-save").disabled = false;
+  }
+  if (r.status === 400) {
+    const { errors } = await r.json();
+    showErrors(errors);
+    setNote(errors.ftp || errors[""] ? "Trang cần tải lại để khớp với máy chủ." : "Chưa lưu. Sửa các ô báo lỗi.", "error");
+    return;
+  }
+  if (!r.ok) {
+    setNote(r.status === 409 ? "Đang áp dụng một thay đổi khác, thử lại sau giây lát." : `Không lưu được: ${await r.text()}`, "error");
+    return;
+  }
+  const data = await r.json();
+  if (data.settings.http_port !== before.http_port) {
+    // Same host name, so the page stays on this computer and keeps being the admin page.
+    const next = new URL(location.href);
+    next.port = String(data.settings.http_port);
+    next.pathname = "/";
+    next.search = "";
+    next.hash = "setup";
+    location.assign(next.href);
+    return;
+  }
+  const ftpChanged = JSON.stringify(before.ftp) !== JSON.stringify(data.settings.ftp);
+  // The server logged the camera out, so a login shown from before would claim the camera already has the new values.
+  if (ftpChanged) admin.camera = null;
+  admin.settings = data.settings;
+  admin.addresses = data.addresses;
+  renderSetup();
+  fillSettingsForm();
+  setNote(ftpChanged ? "Đã áp dụng. Sửa profile FTP trong máy ảnh cho khớp các giá trị mới ở bước 2." : "Đã lưu.", "done");
+};
+
+async function pollStatus() {
+  try {
+    const r = await fetch("/api/admin/status", { cache: "no-store" });
+    if (!r.ok) return;
+    admin.camera = (await r.json()).camera;
+  } catch {
+    return;
+  }
+  renderCameraStatus();
+}
+
+function clock(seconds) {
+  const d = new Date(seconds * 1000);
+  const time = d.toLocaleTimeString("vi-VN");
+  return d.toDateString() === new Date().toDateString() ? time : `${time} ${d.toLocaleDateString("vi-VN")}`;
+}
+
+const CAMERA_TEXT = {
+  none: () => "Chưa thấy máy ảnh kết nối.",
+  logged_in: (c) => `Máy ảnh đã đăng nhập từ ${c.ip} lúc ${clock(c.at)}.`,
+  login_failed: (c) =>
+    `Máy ảnh ở ${c.ip} đăng nhập sai ${c.wrong === "user" ? "User" : "Password"} lúc ${clock(c.at)}. Kiểm tra lại ô đó trong profile FTP.`,
+};
+
+function renderCameraStatus() {
+  if (!admin.settings?.ftp) return;
+  const camera = admin.camera ?? { state: "none" };
+  $("camera-status").dataset.state = camera.state;
+  $("camera-text").textContent = CAMERA_TEXT[camera.state](camera);
+  const newest = state.photos[state.photos.length - 1];
+  $("camera-photo").hidden = !newest;
+  if (newest) $("camera-photo").textContent = `Ảnh mới nhất: ${newest.name}, ${clock(newest.received_at)}`;
+}
+
 function connect() {
   const es = new EventSource("/events");
   es.onopen = () => {
@@ -1133,7 +1560,12 @@ function connect() {
     // The browser retries by itself unless the server answered with an error status.
     if (es.readyState === EventSource.CLOSED) setTimeout(connect, 2000);
   };
-  es.addEventListener("photo-added", (e) => ingest([JSON.parse(e.data)]));
+  es.addEventListener("photo-added", (e) => {
+    ingest([JSON.parse(e.data)]);
+    // The card opened by itself only because nothing had arrived yet, so the first test shot takes its place.
+    if (admin.autoOpened && !$("edit").open) closeSetup();
+    else renderCameraStatus();
+  });
   es.addEventListener("folder-changed", () => sync(true));
 }
 

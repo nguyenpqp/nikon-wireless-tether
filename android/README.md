@@ -4,7 +4,7 @@ Chụp bằng Nikon Z5II, ảnh JPEG tự gửi qua Wi-Fi về điện thoại A
 
 Máy ảnh dùng FTP client có sẵn (Auto upload). App chạy một FTP server trên điện thoại, nhận từng ảnh rồi lưu vào `Pictures/NikonTether`.
 
-Trạng thái kiểm thử: đã chạy trên emulator Android 16 (API 36) và Android 10 (API 29) với giả lập máy ảnh (Python ftplib, PASV). **Chưa thử với máy ảnh thật** và **chưa thử trên điện thoại thật**. Bản này chưa có trình xem ảnh trong app (để giai đoạn sau), ảnh xem bằng app Thư viện ảnh của điện thoại.
+Trạng thái kiểm thử: đã chạy trên emulator Android 17 (API 37), Android 16 (API 36) và Android 10 (API 29) với giả lập máy ảnh (Python ftplib, PASV). **Chưa thử với máy ảnh thật** và **chưa thử trên điện thoại thật**. Bản này chưa có trình xem ảnh trong app (để giai đoạn sau), ảnh xem bằng app Thư viện ảnh của điện thoại.
 
 ## Build
 
@@ -33,7 +33,8 @@ Cách 2, không cần máy tính khi cài: chép `app-debug.apk` sang điện th
 
 ## Dùng app
 
-1. Mở **Nikon Tether**. Lần đầu app xin hai quyền:
+1. Mở **Nikon Tether**. Lần đầu app xin các quyền sau:
+   - Thiết bị ở gần (Android 17 trở lên, hộp thoại "Cho phép Nikon Tether tìm, kết nối và xác định vị trí tương đối của các thiết bị ở gần?"): bắt buộc. Thiếu quyền này, Android chặn mọi kết nối từ máy ảnh tới app. App vẫn bấm **Bắt đầu** được nhưng máy ảnh không kết nối được, và màn hình hiện dòng chữ đỏ nhắc cấp quyền. Đã lỡ từ chối thì vào Cài đặt > Ứng dụng > Nikon Tether > Quyền > Thiết bị ở gần, chọn Cho phép. Không cần bấm Dừng rồi Bắt đầu lại.
    - Thông báo: để hiện thông báo "Đang nhận ảnh" trong lúc chạy. Từ chối thì app vẫn nhận và lưu ảnh.
    - Ảnh: để kiểm tra trùng tên với mọi ảnh trong album. Từ chối thì app vẫn lưu ảnh, nhưng chỉ tránh trùng tên với ảnh do chính app lưu.
 2. Bấm **Bắt đầu**. Thông báo "Đang nhận ảnh qua FTP, cổng 2121" hiện và ở đó cho tới khi bấm **Dừng** (trong app hoặc ngay trên thông báo).
@@ -94,7 +95,7 @@ Khi điện thoại nối vào Wi-Fi của máy ảnh, Android thấy mạng nà
 
 ## Khắc phục sự cố
 
-- **Máy ảnh báo lỗi kết nối FTP:** kiểm tra địa chỉ đúng mạng với máy ảnh, app đang chạy (có thông báo), PASV mode đang ON, mật khẩu đúng.
+- **Máy ảnh báo lỗi kết nối FTP:** trên Android 17 trở lên, kiểm tra app có quyền Thiết bị ở gần (không có dòng chữ đỏ trên màn hình). Kiểm tra địa chỉ đúng mạng với máy ảnh, app đang chạy (có thông báo), PASV mode đang ON, mật khẩu đúng.
 - **Máy ảnh đăng nhập được nhưng ảnh không lên:** dải cổng dữ liệu thụ động là 60000-60100, nằm trong khoảng 32768-61000 mà Nikon cho phép. Điện thoại không có tường lửa chặn các cổng này, nên kiểm tra lại mạng.
 - **App báo "Không mở được cổng 2121":** một app FTP khác đang dùng cổng này. Tắt app đó rồi bấm **Bắt đầu** lại.
 - **Xem máy ảnh đã gửi những lệnh FTP nào:** nối điện thoại với máy tính qua USB và chạy `adb logcat -s NikonTether`. App ghi mọi lệnh FTP và câu trả lời (mật khẩu được che). Log này giúp xác nhận Z5II làm việc được với server của app.
@@ -121,5 +122,5 @@ Script chuyển cổng 2121 và 60000-60100 vào emulator, dùng `android/tools/
 
 ## Ghi chú kỹ thuật
 
-- `targetSdk` là 36. Từ 37 (Android 17), Android chặn kết nối mạng nội bộ đi vào app nếu người dùng chưa cấp quyền `ACCESS_LOCAL_NETWORK`. Chưa có emulator nào ở đây kiểm tra được quyền này.
+- `targetSdk` là 37 (Android 17). Android chặn kết nối mạng nội bộ đi vào app nếu người dùng chưa cấp quyền `ACCESS_LOCAL_NETWORK` (nhóm Thiết bị ở gần). Trên emulator API 37, khi từ chối quyền này, kết nối từ máy tính tới cổng 2121 bị bỏ im lặng: app không nhận được kết nối nào, phía máy ảnh giả lập chờ hết 30 giây rồi báo timeout. Cấp lại quyền trong lúc server đang chạy thì kết nối tiếp theo vào bình thường. Android 16 trở xuống không có quyền này, app không xin.
 - Foreground service dùng kiểu `connectedDevice`, không bị giới hạn thời gian. Kiểu `dataSync` chỉ được chạy 6 giờ mỗi 24 giờ từ Android 15, không đủ cho một ngày chụp.

@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nikon_tether.config import ConfigFile  # noqa: E402
 from nikon_tether.ftp import FtpService  # noqa: E402
-from nikon_tether.library import RENDER_SLOTS_PER_KIND, RENDITIONS, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
+from nikon_tether.library import RENDER_SLOTS_PER_KIND, RENDITIONS, FolderChanged, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
 from nikon_tether.settings import parse_settings  # noqa: E402
 from nikon_tether.station import Station  # noqa: E402
 from nikon_tether.web import IMMUTABLE, ViewerServer, is_loopback  # noqa: E402
@@ -682,6 +682,30 @@ class FolderWatcherTests(unittest.TestCase):
         self.assertEqual(self.library.list(), [], "size changed since the last poll, so not stable yet")
         watcher.poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0011.JPG"])
+
+    def test_listed_photo_finished_later_by_another_ftp_server_is_listed_again(self):
+        """With --no-ftp the folder is listed while another server may still be writing a photo it resumes later; viewers must not keep the cut-off copy."""
+        payload = make_jpeg(seed=8)
+        target = self.dir / "DSC_0012.JPG"
+        target.write_bytes(payload[: len(payload) // 2])
+        os.utime(target, (time.time() - 3600,) * 2)
+        self.library.scan()
+        [cut] = self.library.list()
+        sub = self.library.subscribe()
+        watcher = FolderWatcher(self.library)
+        for _ in range(3):
+            watcher.poll()
+        self.assertTrue(sub.empty(), "a file that stays cut off is no news")
+
+        target.write_bytes(payload)
+        watcher.poll()
+        watcher.poll()
+
+        self.assertIsInstance(sub.get_nowait(), FolderChanged)
+        [photo] = self.library.list()
+        self.assertEqual(photo.bytes, len(payload))
+        self.assertNotEqual(photo.received_at, cut.received_at, "image URLs carry received_at, and browsers cache them for good")
+        self.assertEqual(self.library.details(photo.name)[1].exif.model, "NIKON Z5_2")
 
 
 class RestartTests(AppCase):

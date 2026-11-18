@@ -201,8 +201,8 @@ class PhotoLibrary:
         self._render_locks: dict[Path, threading.Lock] = {}
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
 
-    def scan(self) -> None:
-        self._replace(self.directory, _scan(self.directory), announce=False)
+    def scan(self, announce: bool = False) -> None:
+        self._replace(self.directory, _scan(self.directory), announce)
 
     def switch(self, directory: Path) -> None:
         directory = Path(directory)
@@ -357,17 +357,25 @@ class FolderWatcher:
         self._thread: threading.Thread | None = None
 
     def poll(self) -> None:
+        listed = {p.name: p.bytes for p in self.library.list()}
         for entry in list_jpegs(self.library.directory):
-            if self.library.has(entry.name):
-                continue
             path = Path(entry.path)
             try:
-                size = path.stat().st_size
+                size = entry.stat().st_size
+                if listed.get(entry.name) == size:
+                    continue
                 stable = size > 0 and self._last_size.get(path.name) == size
                 self._last_size[path.name] = size
-                if stable and has_jpeg_end_marker(path):
+                if not (stable and has_jpeg_end_marker(path)):
+                    continue
+                del self._last_size[path.name]
+                if entry.name not in listed:
                     self.library.add(path)
-                    del self._last_size[path.name]
+                    continue
+                # A listed photo grew, as when the other FTP server resumes an upload cut off before this launch.
+                # Its index stays, so only a new listing makes viewers drop their copy.
+                self.library.scan(announce=True)
+                return
             except (OSError, ValueError) as err:
                 log.warning("cannot read %s yet: %s", path.name, err)
 

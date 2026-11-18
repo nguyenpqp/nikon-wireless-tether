@@ -169,7 +169,7 @@ Nếu máy ảnh không chịu kết nối, phương án dự phòng:
 
 Trang xem ảnh dùng các route dưới đây. Một server khác phục vụ cùng trang (ví dụ app Android) cần làm đúng như vậy.
 
-Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính từ ảnh cũ nhất (0). Khi lập danh sách, ảnh có sẵn được xếp theo giờ sửa file rồi theo tên; ảnh mới tới nhận index kế tiếp. Ảnh không bao giờ bị bỏ khỏi danh sách, nên index của một ảnh giữ nguyên cho tới khi danh sách được lập lại (khởi động, đổi thư mục). Mỗi lần lập lại, `epoch` (một chuỗi bất kỳ) đổi theo; trang thấy `epoch` khác thì bỏ mọi index đã biết và tải lại từ đầu.
+Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính từ ảnh cũ nhất (0). Khi lập danh sách, ảnh có sẵn được xếp theo giờ sửa file rồi theo tên; ảnh mới tới nhận index kế tiếp. Ảnh không bao giờ bị bỏ khỏi danh sách, nên index của một ảnh giữ nguyên cho tới khi danh sách được lập lại (khởi động, đổi thư mục, hoặc với `--no-ftp` khi một file đã có trong danh sách đổi cỡ, như lúc server FTP kia tải tiếp một ảnh bị ngắt). Mỗi lần lập lại, `epoch` (một chuỗi bất kỳ) đổi theo; trang thấy `epoch` khác thì bỏ mọi index đã biết và tải lại từ đầu.
 
 - `GET /api/photos?before=<i>&limit=<n>`: các ảnh có index từ `max(0, b - n)` tới `b - 1`, với `b` là `before` kẹp vào 0 tới `total` (thiếu `before` thì `b = total`, tức các ảnh mới nhất). `limit` mặc định 200, kẹp vào 1 tới 1000. Tham số không phải số nguyên thì `400`. Ảnh cũ trước, mới sau:
 
@@ -180,7 +180,7 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
 
   `received_at` là giây Unix: giờ sửa file với ảnh có sẵn, giờ nhận với ảnh mới. Trang thêm nó vào URL ảnh (`?v=`) để trình duyệt giữ ảnh trong cache. Danh sách không mở file ảnh nên không có EXIF.
 - `GET /api/photos/<tên>`: các trường trên, cộng `width` và `height` (đã xoay theo EXIF Orientation) và `exif` gồm `model`, `lens`, `shutter` (như `"1/250"`), `aperture` (như `"f/2.8"`), `iso` (số nguyên), `focal_length` (như `"50mm"`). Trường nào không đọc được thì là `null`; ảnh hỏng có mọi trường đó `null`. Tên không có trong danh sách thì `404`. Trang gọi route này khi hiện một ảnh, và cho hai ảnh hai bên.
-- `GET /events` (Server-Sent Events): `photo-added` có data là một mục của danh sách như trên cộng `epoch` của danh sách đó, với `index` bằng `total` trước đó; `folder-changed` có data `{"name": "<tên thư mục>", "epoch": "<epoch mới>"}`. Trang thấy `index` lớn hơn số ảnh nó biết thì tự tải phần thiếu.
+- `GET /events` (Server-Sent Events): `photo-added` có data là một mục của danh sách như trên cộng `epoch` của danh sách đó, với `index` bằng `total` trước đó; `folder-changed` có data `{"name": "<tên thư mục>", "epoch": "<epoch mới>"}`, gửi cả khi danh sách được lập lại trong cùng thư mục. Trang thấy `index` lớn hơn số ảnh nó biết thì tự tải phần thiếu.
 - `GET /thumbs/<tên>` (cạnh dài 320px), `GET /previews/<tên>` (1500px), `GET /photos/<tên>` (file gốc): JPEG, `Cache-Control: public, max-age=31536000, immutable`. Ảnh thu nhỏ và ảnh xem trước được làm khi được hỏi lần đầu (ảnh mới tới thì làm ngay), nên lần hỏi đầu có thể chậm. Ảnh hỏng trả `500`.
 
 ## API của trang quản trị

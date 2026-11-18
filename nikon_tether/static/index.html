@@ -467,6 +467,7 @@ const isZoomed = () => view.scale > view.fit;
 
 const fullUrl = (p) => `/photos/${encodeURIComponent(p.name)}?v=${p.received_at}`;
 const thumbUrl = (p) => `/thumbs/${encodeURIComponent(p.name)}?v=${p.received_at}`;
+const previewUrl = (p) => `/previews/${encodeURIComponent(p.name)}?v=${p.received_at}`;
 const currentIndex = () => state.photos.findIndex((p) => p.name === state.current);
 
 function ingest(list) {
@@ -569,7 +570,11 @@ function step(by) {
 // The side column lays the strip out as a grid of two per row, where Up and Down move a whole row.
 const stripRow = () => (getComputedStyle($("strip")).display === "grid" ? 2 : 1);
 
+// Replaced by every showImage call, so a slow request from an earlier one never lands, even for the same photo.
+let showing = null;
+
 function showImage(p) {
+  const shown = (showing = { sharpness: 0 });
   img.hidden = false;
   img.alt = p.name;
   img.src = thumbUrl(p);
@@ -578,19 +583,30 @@ function showImage(p) {
   $("loading").hidden = false;
   loadError = false;
   showNote();
-  const full = new Image();
-  full.onload = () => {
-    if (state.byName.get(state.current) !== p) return;
-    img.src = full.src;
-    $("loading").hidden = true;
+  // The full photo can finish before the preview, so a swap only ever makes the picture sharper.
+  const sharpen = (url, sharpness, settled) => {
+    const loader = new Image();
+    loader.onload = () => {
+      if (showing !== shown) return;
+      if (sharpness > shown.sharpness) {
+        shown.sharpness = sharpness;
+        img.src = loader.src;
+      }
+      settled?.(true);
+    };
+    loader.onerror = () => {
+      if (showing === shown) settled?.(false);
+    };
+    loader.src = url;
   };
-  full.onerror = () => {
-    if (state.byName.get(state.current) !== p) return;
+  sharpen(previewUrl(p), 1);
+  sharpen(fullUrl(p), 2, (ok) => {
     $("loading").hidden = true;
-    loadError = true;
-    showNote();
-  };
-  full.src = fullUrl(p);
+    if (!ok) {
+      loadError = true;
+      showNote();
+    }
+  });
 }
 
 img.addEventListener("load", () => {
@@ -1028,6 +1044,7 @@ function resetPhotos() {
   $("strip").replaceChildren();
   grid.replaceChildren();
   gridAnchor = null;
+  showing = null;
   img.hidden = true;
   img.removeAttribute("src");
   $("loading").hidden = true;

@@ -972,7 +972,11 @@ function select(i) {
   wanted = i;
   const p = state.photos[i];
   if (!p) {
-    need(i).then(() => wanted === i && state.photos[i] && select(i));
+    need(i).then(() => {
+      if (wanted !== i) return;
+      if (state.photos[i]) select(i);
+      else wanted = state.current;
+    });
     return;
   }
   const changed = state.current !== i;

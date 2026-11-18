@@ -148,7 +148,7 @@ Nếu máy ảnh không chịu kết nối, phương án dự phòng:
 
 ## API của trang quản trị
 
-Trang `nikon_tether/static/index.html` chỉ nói chuyện với server qua các route dưới đây, nên một server khác (ví dụ app Android) phục vụ cùng trang đó chỉ cần làm đúng hợp đồng này.
+Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh**) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải). Một server khác (ví dụ app Android) phục vụ cùng trang đó cần làm đúng các route này, ngoài các route xem ảnh (`/`, `/api/photos`, `/events`, `/photos/`, `/thumbs/`, `/previews/`).
 
 Mọi route quản trị chỉ trả lời khi kết nối đến từ loopback (`127.0.0.0/8`, `::1`); máy khác nhận `403`. Route ghi còn yêu cầu header `Origin` là `http://localhost:<cổng>`, `http://127.0.0.1:<cổng>` hoặc `http://[::1]:<cổng>` với đúng cổng trình xem, và `Content-Type: application/json`; thiếu thì `403`. Header `Host` phải là `localhost` hoặc một địa chỉ IP (chặn DNS rebinding), như mọi route khác. Thứ tự kiểm tra: `Host`, route có tồn tại (`404`), nguồn gửi (`403`), rồi mới phân tích body JSON.
 

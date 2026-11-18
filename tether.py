@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import logging
 import secrets
-import socket
 import sys
 import threading
 import webbrowser
@@ -12,15 +11,12 @@ from pathlib import Path
 from nikon_tether.config import ConfigFile
 from nikon_tether.folder_dialog import choose_folder
 from nikon_tether.library import FolderWatcher, PhotoLibrary, Prerenderer
+from nikon_tether.netaddr import local_ipv4_addresses
 from nikon_tether.settings import CONFLICT, InvalidSettings, Settings, parse_settings
 from nikon_tether.station import Station
 
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
 CONFIG_PATH = Path.home() / ".nikon-tether.json"
-# Probe targets for the UDP-connect trick. No packet is sent; the OS only picks the
-# outgoing interface, so a camera access point (no internet, no default route) is
-# found through its own subnet.
-_PROBE_TARGETS = ("8.8.8.8", "192.168.1.1", "192.168.0.1", "10.0.0.1", "172.16.0.1")
 # Keyed like the config file, which also holds what the admin page saved.
 DEFAULTS = {"user": "nikon", "ftp_port": 2121, "passive_ports": [60000, 60100], "http_port": 8080}
 _RULES = {
@@ -94,28 +90,6 @@ def parse_port_range(text: str) -> list[int]:
     except ValueError:
         raise argparse.ArgumentTypeError("expected LOW-HIGH, for example 60000-60100")
     return [low, high]
-
-
-def local_ipv4_addresses() -> list[str]:
-    found: list[str] = []
-
-    def add(ip: str) -> None:
-        if not ip.startswith(("127.", "169.254.", "0.")) and ip not in found:
-            found.append(ip)
-
-    for target in _PROBE_TARGETS:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            try:
-                s.connect((target, 9))
-                add(s.getsockname()[0])
-            except OSError:
-                continue
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            add(info[4][0])
-    except socket.gaierror:
-        pass
-    return found
 
 
 def firewall_help(settings: Settings) -> list[str]:

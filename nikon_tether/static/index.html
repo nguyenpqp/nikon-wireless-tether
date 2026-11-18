@@ -752,7 +752,7 @@ const state = {
   // The mode on screen, always the last result of effectiveMode(). null until it can be decided.
   mode: null,
   openedFromGrid: false,
-  autoRotate: stored("rotate") !== "0",
+  autoRotate: stored("autorotate") !== "0",
 };
 
 const cramped = () => Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -1609,7 +1609,7 @@ document.addEventListener(
 );
 $("rotate").onclick = () => {
   state.autoRotate = !state.autoRotate;
-  store("rotate", state.autoRotate ? "1" : "0");
+  store("autorotate", state.autoRotate ? "1" : "0");
   renderView();
   refit(true);
 };

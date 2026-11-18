@@ -197,8 +197,8 @@ def raise_open_file_limit() -> None:
     except ImportError:
         # Windows does not count sockets as open files.
         return
-    # Every connection may be sending a file, or receiving one over FTP.
-    needed = 2 * (MAX_CONNECTIONS + FTP_CONNECTIONS) + 64
+    # Every connection may be sending a file, or receiving one over FTP; the viewer and the album listener each take MAX_CONNECTIONS.
+    needed = 2 * (2 * MAX_CONNECTIONS + FTP_CONNECTIONS) + 64
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     if soft == resource.RLIM_INFINITY or soft >= needed:
         return

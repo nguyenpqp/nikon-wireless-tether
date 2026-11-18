@@ -533,6 +533,9 @@ class PhotoLibrary:
             with self._lock:
                 directory, cap = self.directory, self._caps[kind]
             folder = directory / kind.dir
+            if folder.is_symlink():
+                # Trimming deletes the oldest files it lists, so it never follows a link out to some other folder.
+                continue
             found = []
             try:
                 with os.scandir(folder) as entries:

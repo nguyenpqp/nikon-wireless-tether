@@ -91,7 +91,7 @@ class Station:
 
     def start(self) -> None:
         """Raises OSError when a port is taken, with nothing left running."""
-        self.library.set_cap(PREVIEW, self.settings.preview_cache_mb << 20)
+        self._set_preview_cap(self.settings.preview_cache_mb)
         if self.settings.ftp is not None:
             self.ftp = self._new_ftp(self.settings.ftp)
         try:
@@ -167,7 +167,7 @@ class Station:
             if viewer is not None:
                 retired, self.viewer = self.viewer, viewer
             if new.preview_cache_mb != old.preview_cache_mb:
-                self.library.set_cap(PREVIEW, new.preview_cache_mb << 20)
+                self._set_preview_cap(new.preview_cache_mb)
             self.settings = new
             self._save(old, new)
             if changed:
@@ -178,6 +178,12 @@ class Station:
             return retired
         finally:
             self._applying.release()
+
+    def _set_preview_cap(self, mb: int) -> None:
+        cap = mb << 20
+        self.library.set_cap(PREVIEW, cap)
+        if self.share is not None:
+            self.share.albums.set_preview_cap(cap)
 
     def _save(self, old: Settings, new: Settings) -> None:
         before, values = config_values(old), config_values(new)

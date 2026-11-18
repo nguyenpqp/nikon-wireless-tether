@@ -22,9 +22,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from nikon_tether import web  # noqa: E402
 from nikon_tether.config import ConfigFile  # noqa: E402
 from nikon_tether.ftp import FtpService  # noqa: E402
-from nikon_tether.library import PhotoLibrary  # noqa: E402
+from nikon_tether.library import PREVIEW, PhotoLibrary  # noqa: E402
 from nikon_tether.netaddr import local_ipv4_addresses  # noqa: E402
+from nikon_tether.settings import parse_settings  # noqa: E402
 from nikon_tether.share import Albums, Share, Tailscale  # noqa: E402
+from nikon_tether.station import Station  # noqa: E402
 from nikon_tether.web import AlbumServer, CameraChanged, RateLimit, ShareChanged, ViewerServer  # noqa: E402
 from test_e2e import SSEClient, free_port, make_jpeg, post_from_viewer, wait_until  # noqa: E402
 
@@ -404,6 +406,84 @@ class RateLimitTests(AlbumCase):
         self.assertEqual(self.stream(self.link(renewed, "events")).status, 200, "ended streams give their places back")
 
 
+class AlbumBoundsTests(AlbumCase):
+    """The album listener faces the internet, so it holds the LAN viewer's ceilings, apart from the LAN viewer's own."""
+
+    def open_stream(self, album, client: str) -> Stream:
+        stream = Stream(self.server.port, self.link(album, "events"), headers={"X-Forwarded-For": client})
+        self.addCleanup(stream.close)
+        return stream
+
+    def assert_hears_a_new_photo(self, stream: Stream) -> None:
+        self.assertEqual(stream.next()[0], "photo-added")
+
+    def test_streams_over_the_cap_end_the_oldest_on_its_own_album(self):
+        """Each album's pages listen to that album's library, so the oldest stream is ended on the library it listens to."""
+        with mock.patch("nikon_tether.web.MAX_STREAMS", 2):
+            oldest = self.open_stream(self.a, "198.51.100.1")
+            kept = self.open_stream(self.b, "198.51.100.2")
+            newest = self.open_stream(self.b, "198.51.100.3")
+        self.assertEqual(newest.status, 200)
+        self.assertTrue(oldest.closed.wait(5))
+        write_photos(self.b_dir, ["B_0002.JPG"], seed=21)
+        for stream in (kept, newest):
+            self.assert_hears_a_new_photo(stream)
+
+    def test_a_visitor_turned_away_from_a_stream_ends_nobody_elses(self):
+        with mock.patch("nikon_tether.web.MAX_STREAMS", 2), mock.patch.object(AlbumServer, "streams_per_client", 1):
+            mine = self.open_stream(self.a, "198.51.100.1")
+            theirs = self.open_stream(self.b, "198.51.100.2")
+            self.assertEqual(self.open_stream(self.a, "198.51.100.1").status, 429)
+        write_photos(self.a_dir, ["A_0003.JPG"], seed=13)
+        write_photos(self.b_dir, ["B_0002.JPG"], seed=21)
+        self.assert_hears_a_new_photo(mine)
+        self.assert_hears_a_new_photo(theirs)
+
+    def test_album_visitors_cannot_take_the_lan_viewers_streams_or_connections(self):
+        """A leaked link may fill the album listener; the family at home and the admin page must still get in."""
+        with mock.patch("nikon_tether.web.MAX_CONNECTIONS", 2):
+            album_server = AlbumServer(self.albums, "127.0.0.1", 0)
+            lan = ViewerServer(self.camera, "127.0.0.1", 0)
+        for server in (album_server, lan):
+            server.start()
+            self.addCleanup(server.stop)
+        with mock.patch("nikon_tether.web.MAX_STREAMS", 1):
+            lan_stream = SSEClient(lan.port)
+            self.addCleanup(lan_stream.close)
+            self.stream(self.link(self.a, "events"))
+        path = self.camera_dir / "CAM_0002.JPG"
+        path.write_bytes(make_jpeg(seed=2, size=(400, 300)))
+        self.camera.add(path)
+        self.assertEqual(lan_stream.events.get(timeout=5)[0], "photo-added")
+
+        idle = [socket.create_connection(("127.0.0.1", album_server.port), timeout=5) for _ in range(2)]
+        for sock in idle:
+            self.addCleanup(sock.close)
+        time.sleep(0.2)
+        status, response, _ = request(album_server.port, self.link(self.a, "api/folder"))
+        self.assertEqual((status, response.getheader("Retry-After")), (503, "2"))
+        self.assertEqual(request(lan.port, "/api/folder")[0], 200)
+
+    def test_a_visitor_over_the_rate_is_told_when_to_ask_again(self):
+        """The page retries a 429 after Retry-After, the way it retries a busy server's 503."""
+        self.server.rate = RateLimit(per_second=0.001, burst=1)
+        path = self.link(self.a, "api/folder")
+        self.assertEqual(self.get(path)[0], 200)
+        status, response, _ = self.get(path)
+        self.assertEqual((status, response.getheader("Retry-After")), (429, "1"))
+
+    def test_albums_keep_following_the_camera_after_a_burst_of_events(self):
+        """An album on the folder the camera moves to must hear of it, however many photos landed before."""
+        moved = threading.Event()
+        with mock.patch("nikon_tether.library.EVENTS_KEPT", 0):
+            albums = Albums(self.config, self.camera, on_change=moved.set, watch_seconds=0.1)
+        albums.start()
+        self.addCleanup(albums.stop)
+        self.camera.notify(CameraChanged())
+        self.camera.switch(self.b_dir)
+        self.assertTrue(moved.wait(5))
+
+
 class LiveAlbumTests(AlbumCase):
     def setUp(self):
         super().setUp()
@@ -584,6 +664,43 @@ class ShareCase(unittest.TestCase):
 
     def album_get(self, path: str) -> int:
         return request(self.port, path)[0]
+
+
+class AlbumPreviewCapTests(ShareCase):
+    def test_the_preview_cap_holds_for_every_album_folder(self):
+        """Each album folder keeps its own .previews, which must not fill the disk any more than the camera folder's does."""
+        raw = {"http_port": free_port(), "preview_cache_mb": 1024, "ftp": None}
+        station = Station(self.camera, parse_settings(raw, False), self.share.config, lambda: [], host="127.0.0.1", share=self.share)
+        station.start()
+        self.addCleanup(station.stop)
+
+        def previews_of(folder: Path) -> Path:
+            previews = folder / PREVIEW.dir
+            previews.mkdir()
+            for i, name in enumerate(("OLD.JPG", "NEW.JPG")):
+                # Sparse, so 60 MB each takes no time to write.
+                with open(previews / name, "wb") as f:
+                    f.truncate(60 << 20)
+                os.utime(previews / name, (1000 + i, 1000 + i))
+            return previews
+
+        def build(folder: Path) -> None:
+            added = self.add_album(folder)
+            self.share.albums.library(next(a for a in self.share.albums.list() if a.id == added["id"]))
+
+        a_previews = previews_of(self.a_dir)
+        build(self.a_dir)
+        status, body = post_from_viewer(station.viewer.port, "/api/admin/settings", body=json.dumps({**raw, "preview_cache_mb": 100}).encode())
+        self.assertEqual(status, 200, body)
+        self.assertTrue(wait_until(lambda: not (a_previews / "OLD.JPG").exists()), "an album built before the change")
+        self.assertTrue((a_previews / "NEW.JPG").exists())
+
+        b_dir = self.root / "album-b"
+        write_photos(b_dir, ["B_0001.JPG"], seed=20)
+        b_previews = previews_of(b_dir)
+        build(b_dir)
+        self.assertTrue(wait_until(lambda: not (b_previews / "OLD.JPG").exists()), "an album built after the change")
+        self.assertTrue((b_previews / "NEW.JPG").exists())
 
 
 class ShareAdminTests(ShareCase):

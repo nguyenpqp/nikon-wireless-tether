@@ -87,11 +87,11 @@ def wait_until(predicate, timeout: float = 5.0) -> bool:
 
 
 class SSEClient:
-    def __init__(self, port: int, path: str = "/events"):
+    def __init__(self, port: int, path: str = "/events", headers: dict | None = None):
         self.events: queue.Queue = queue.Queue()
         self.closed = threading.Event()
         self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        self.conn.request("GET", path)
+        self.conn.request("GET", path, headers=headers or {})
         self.response = self.conn.getresponse()
         self.status = self.response.status
         threading.Thread(target=self._read, daemon=True).start()
@@ -588,6 +588,18 @@ class BoundedMemoryTests(AppCase):
         self.assertEqual((leftover.exists(), writing.exists()), (False, True))
         self.assertTrue((folder / names[0]).exists())
 
+    @unittest.skipIf(sys.platform == "win32", "making a symlink needs extra rights on Windows")
+    def test_trim_never_deletes_through_a_linked_cache_folder(self):
+        """Album folders are any folder the admin picks, and a .previews linked elsewhere must not lose that folder's files."""
+        self.seed(1)
+        elsewhere = self.root / "documents"
+        elsewhere.mkdir()
+        (elsewhere / "letter.pdf").write_bytes(b"x" * 1000)
+        (self.photos_dir / PREVIEW.dir).symlink_to(elsewhere, target_is_directory=True)
+        self.library.set_cap(PREVIEW, 1)
+        self.library.trim()
+        self.assertTrue((elsewhere / "letter.pdf").exists())
+
     def test_preview_in_use_is_left_until_its_reply_ends(self):
         """The trim runs while phones fetch previews, so it must never remove one between finding it and sending it."""
         names = self.seed(2)
@@ -665,11 +677,12 @@ class ServingLimitTests(AppCase):
     def test_ending_a_full_stream_for_a_newer_one_never_holds_up_the_camera(self):
         """A stream at its event limit can also be the oldest over the stream limit; ending it twice must not block an upload."""
         with mock.patch("nikon_tether.library.EVENTS_KEPT", 3), mock.patch("nikon_tether.web.MAX_STREAMS", 1):
+            scope = web.Scope(web.Role.VIEWER, self.library, "/events")
             stalled = self.library.subscribe()
-            self.web.add_stream(stalled)
+            self.web.open_stream(scope, stalled)
             for i in range(3):
                 self.add(f"DSC_{i:04d}.JPG", seed=90 + i)
-            self.web.add_stream(self.library.subscribe())
+            self.web.open_stream(scope, self.library.subscribe())
         upload = threading.Thread(target=self.add, args=("DSC_0003.JPG", 93), daemon=True)
         upload.start()
         upload.join(5)
@@ -795,8 +808,8 @@ class ServingLimitTests(AppCase):
 
 
 class OpenFileLimitTests(unittest.TestCase):
-    def test_launch_makes_room_for_every_viewer_connection_and_the_file_it_sends(self):
-        """macOS gives a program started from Terminal 256 open files, and past that the viewer stops accepting anyone."""
+    def test_launch_makes_room_for_every_viewer_and_album_connection_and_the_file_it_sends(self):
+        """macOS gives a program started from Terminal 256 open files, and past that the viewer and the album links stop accepting anyone."""
         try:
             import resource
         except ImportError:
@@ -805,7 +818,7 @@ class OpenFileLimitTests(unittest.TestCase):
         self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
         resource.setrlimit(resource.RLIMIT_NOFILE, (256, hard))
         tether.raise_open_file_limit()
-        self.assertGreater(resource.getrlimit(resource.RLIMIT_NOFILE)[0], 2 * web.MAX_CONNECTIONS)
+        self.assertGreater(resource.getrlimit(resource.RLIMIT_NOFILE)[0], 2 * 2 * web.MAX_CONNECTIONS)
 
 
 class ViewerSecurityTests(AppCase):

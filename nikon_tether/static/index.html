@@ -842,7 +842,8 @@ const thumbUrl = (p) => `thumbs/${encodeURIComponent(p.name)}?v=${p.received_at}
 const previewUrl = (p) => `previews/${encodeURIComponent(p.name)}?v=${p.received_at}`;
 const detailsUrl = (p) => `api/photos/${encodeURIComponent(p.name)}`;
 
-// With every connection taken the server answers 503 and Retry-After at once. An <img> sees only an error, so images wait the server's usual 2 s.
+// With every connection taken the server answers 503 and Retry-After at once, and an album link over its request rate 429.
+// An <img> sees only an error, so images wait the server's usual 2 s.
 const BUSY_MS = 2000;
 const BUSY_RETRIES = 3;
 // Doubling, and spread out so that viewers turned away together do not all come back together.
@@ -851,7 +852,7 @@ const busyWait = (tries, ms = BUSY_MS) => ms * 2 ** tries * (0.75 + Math.random(
 async function getJson(url) {
   for (let tries = 0; ; tries++) {
     const r = await fetch(url, { cache: "no-store" });
-    if (r.status === 503 && tries < BUSY_RETRIES) {
+    if ((r.status === 503 || r.status === 429) && tries < BUSY_RETRIES) {
       await new Promise((done) => setTimeout(done, busyWait(tries, Number(r.headers.get("Retry-After")) * 1000 || BUSY_MS)));
       continue;
     }
@@ -2195,13 +2196,20 @@ function useEpoch(epoch) {
   state.epoch = epoch;
 }
 
-async function sync() {
-  const asked = state.epoch;
+// One at a time: a busy server's retries can outlast a resync or a reconnect, which would ask for the same lists beside them.
+let syncing = null;
+function sync() {
+  return (syncing ??= syncNow().finally(() => (syncing = null)));
+}
+
+async function syncNow() {
   try {
-    const [folder, page] = await Promise.all([getJson("api/folder"), getJson(`api/photos?limit=${PAGE}`)]);
-    const overtaken = state.epoch !== asked && page.epoch !== state.epoch;
-    // A delete or a folder change landed while this was in flight, so the folder may be stale too.
-    if (overtaken) return sync();
+    let asked, folder, page;
+    do {
+      asked = state.epoch;
+      [folder, page] = await Promise.all([getJson("api/folder"), getJson(`api/photos?limit=${PAGE}`)]);
+      // A delete or a folder change landed while this was in flight, so the folder may be stale too.
+    } while (state.epoch !== asked && page.epoch !== state.epoch);
     renderFolder(folder);
     useEpoch(page.epoch);
     grow(page.total, page.photos);

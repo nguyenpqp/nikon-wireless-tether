@@ -17,7 +17,7 @@ from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
 from .config import ConfigFile
-from .library import FolderChanged, FolderWatcher, PhotoLibrary, folder_name, list_jpegs, same_dir
+from .library import PREVIEW, FolderChanged, FolderWatcher, PhotoLibrary, folder_name, list_jpegs, same_dir
 from .station import _listening_on_loopback
 from .web import AlbumServer, EndStream, ShareChanged
 
@@ -86,7 +86,9 @@ class Albums:
         self._albums: dict[str, Album] = {album.id: album for album in albums if album is not None}
         self._own: dict[str, tuple[PhotoLibrary, FolderWatcher]] = {}
         self._unreadable: set[str] = set()
-        self._events = camera.subscribe()
+        self._preview_cap = PREVIEW.cap
+        # Unbounded, since a bounded queue that filled up would drop this one and it would never hear the camera move again.
+        self._events = camera.subscribe_unbounded()
         self._thread = threading.Thread(target=self._follow_camera, name="albums", daemon=True)
 
     def start(self) -> None:
@@ -104,6 +106,14 @@ class Albums:
     def list(self) -> list[Album]:
         with self._lock:
             return list(self._albums.values())
+
+    def set_preview_cap(self, cap_bytes: int) -> None:
+        """The camera folder's cap holds for every album folder's own .previews too."""
+        with self._lock:
+            self._preview_cap = cap_bytes
+            own = [library for library, _ in self._own.values()]
+        for library in own:
+            library.set_cap(PREVIEW, cap_bytes)
 
     def find(self, secret: str) -> Album | None:
         found = None
@@ -157,6 +167,7 @@ class Albums:
         with self._lock:
             if album.id not in self._albums:
                 return None
+            library.set_cap(PREVIEW, self._preview_cap)
             watcher = FolderWatcher(library, self.watch_seconds)
             watcher.start()
             own = self._own[album.id] = (library, watcher)

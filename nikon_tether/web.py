@@ -69,7 +69,7 @@ class Reply:
     status: int
     body: bytes
     content_type: str = "text/plain"
-    location: str | None = None
+    headers: tuple[tuple[str, str], ...] = ()
 
 
 STATIC = Path(__file__).parent / "static"
@@ -210,7 +210,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _begin(self) -> bool:
         scope = self.server.scope(self)
         if isinstance(scope, Reply):
-            self._send(scope.status, scope.body, scope.content_type, location=scope.location)
+            self._send(scope.status, scope.body, scope.content_type, headers=scope.headers)
             return False
         self.scope = scope
         return True
@@ -404,10 +404,10 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_json(self, status: int, data: dict):
         self._send(status, json.dumps(data).encode(), "application/json")
 
-    def _send(self, status: int, body: bytes, content_type: str, cache: str = "no-store", location: str | None = None):
+    def _send(self, status: int, body: bytes, content_type: str, cache: str = "no-store", headers: tuple[tuple[str, str], ...] = ()):
         self.send_response(status)
-        if location is not None:
-            self.send_header("Location", location)
+        for name, value in headers:
+            self.send_header(name, value)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
@@ -493,11 +493,10 @@ class _Handler(BaseHTTPRequestHandler):
         scope, station = self.scope, self.server.station
         library, album, admin = scope.library, scope.album, scope.role is Role.ADMIN
         q = library.subscribe()
-        if not self.server.open_stream(scope):
+        if not self.server.open_stream(scope, q):
             library.unsubscribe(q)
             self._send(429, b"too many open event streams", "text/plain")
             return
-        self.server.add_stream(q)
         self.close_connection = True
         try:
             self.send_response(200)
@@ -552,8 +551,7 @@ class _Handler(BaseHTTPRequestHandler):
             pass
         finally:
             library.unsubscribe(q)
-            self.server.remove_stream(q)
-            self.server.close_stream(scope)
+            self.server.close_stream(q)
 
     def _write_event(self, event: str, data: dict):
         self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
@@ -589,6 +587,7 @@ class ViewerServer(ThreadingHTTPServer):
     # Elsewhere it lets a relaunch rebind while the streams it closed sit in TIME_WAIT.
     allow_reuse_address = sys.platform != "win32"
     extra_headers: tuple[tuple[str, str], ...] = ()
+    streams_per_client: int | None = None
 
     def __init__(
         self,
@@ -610,20 +609,26 @@ class ViewerServer(ThreadingHTTPServer):
         self._connections: set[socket.socket] = set()
         self._connections_lock = threading.Lock()
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        self._streams: dict[queue.Queue, None] = {}
+        # Oldest first; the scope names the library each stream listens to, which differs per album.
+        self._streams: dict[queue.Queue, Scope] = {}
         self._streams_lock = threading.Lock()
         self._thread = threading.Thread(target=self.serve_forever, name="http", daemon=True)
 
-    def add_stream(self, q: queue.Queue) -> None:
-        """Ends the oldest stream over MAX_STREAMS, since a tab left open somewhere keeps its stream for good."""
+    def open_stream(self, scope: Scope, q: queue.Queue) -> bool:
+        """Refuses a client holding streams_per_client streams, and ends the oldest stream over MAX_STREAMS, since a tab left open somewhere keeps its stream for good."""
         with self._streams_lock:
-            self._streams[q] = None
-            oldest = next(iter(self._streams)) if len(self._streams) > MAX_STREAMS else None
+            per_client = self.streams_per_client
+            if per_client is not None and sum(held.client == scope.client for held in self._streams.values()) >= per_client:
+                return False
+            self._streams[q] = scope
+            oldest = next(iter(self._streams.items())) if len(self._streams) > MAX_STREAMS else None
         if oldest is not None:
-            self.remove_stream(oldest)
-            self.library.end(oldest)
+            old_q, old_scope = oldest
+            self.close_stream(old_q)
+            old_scope.library.end(old_q)
+        return True
 
-    def remove_stream(self, q: queue.Queue) -> None:
+    def close_stream(self, q: queue.Queue) -> None:
         with self._streams_lock:
             self._streams.pop(q, None)
 
@@ -636,12 +641,6 @@ class ViewerServer(ThreadingHTTPServer):
             return Reply(403, b"forbidden host")
         role = Role.ADMIN if is_loopback(handler.client_address[0]) else Role.VIEWER
         return Scope(role, self.library, unquote(urlsplit(handler.path).path))
-
-    def open_stream(self, scope: Scope) -> bool:
-        return True
-
-    def close_stream(self, scope: Scope) -> None:
-        pass
 
     def start(self) -> None:
         self._thread.start()
@@ -701,20 +700,19 @@ class ViewerServer(ThreadingHTTPServer):
 
 class AlbumServer(ViewerServer):
     extra_headers = (("Referrer-Policy", "no-referrer"),)
+    streams_per_client = STREAMS_PER_CLIENT
 
     def __init__(self, albums: "Albums", host: str = "0.0.0.0", port: int = 8090):
         super().__init__(None, host, port)
         self.albums = albums
         self.rate = RateLimit(RATE_PER_SECOND, RATE_BURST)
-        self._streams: dict[str, int] = {}
-        self._streams_lock = threading.Lock()
 
     def scope(self, handler: _Handler) -> Scope | Reply:
         peer = handler.client_address[0]
         # Funnel connects from loopback and names the visitor in X-Forwarded-For, which it sets itself.
         client = (handler.headers.get("X-Forwarded-For") or peer) if is_loopback(peer) else peer
         if not self.rate.allow(client):
-            return Reply(429, b"too many requests")
+            return Reply(429, b"too many requests", headers=(("Retry-After", "1"),))
         match = _ALBUM_PATH.fullmatch(urlsplit(handler.path).path)
         album = self.albums.find(match[1]) if match else None
         if album is None:
@@ -724,22 +722,8 @@ class AlbumServer(ViewerServer):
             # An unplugged drive comes back, so open pages keep their photos and retry instead of showing the link as gone.
             return Reply(503, UNAVAILABLE_PAGE, "text/html; charset=utf-8")
         if match[2] is None:
-            return Reply(308, b"", location=f"/a/{match[1]}/")
+            return Reply(308, b"", headers=(("Location", f"/a/{match[1]}/"),))
         return Scope(Role.VISITOR, library, unquote(match[2]), album, client)
-
-    def open_stream(self, scope: Scope) -> bool:
-        with self._streams_lock:
-            held = self._streams.get(scope.client, 0)
-            if held >= STREAMS_PER_CLIENT:
-                return False
-            self._streams[scope.client] = held + 1
-            return True
-
-    def close_stream(self, scope: Scope) -> None:
-        with self._streams_lock:
-            held = self._streams.pop(scope.client) - 1
-            if held:
-                self._streams[scope.client] = held
 
 
 class RateLimit:

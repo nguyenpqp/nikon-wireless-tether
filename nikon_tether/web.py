@@ -192,17 +192,20 @@ class _Handler(BaseHTTPRequestHandler):
             self._dispatch(_GET_ROUTES)
 
     def do_POST(self):
-        # Closing a socket with unread request bytes makes Windows send a reset, which can
-        # destroy the response before the client reads it.
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = 0
-        path = urlsplit(self.path).path
-        body = self.rfile.read(min(max(length, 0), DELETE_BODY_MAX if path == "/api/photos/delete" else BODY_MAX))
         self.close_connection = True
-        if self._begin():
-            self._dispatch(_POST_ROUTES, body)
+        if not self._begin():
+            return
+        body = b""
+        # An album visitor may post nothing, and a body promised but never sent would hold this thread.
+        if self.scope.role is not Role.VISITOR:
+            # Closing a socket with unread request bytes makes Windows send a reset, which can
+            # destroy the response before the client reads it.
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            body = self.rfile.read(min(max(length, 0), DELETE_BODY_MAX if self.scope.path == "/api/photos/delete" else BODY_MAX))
+        self._dispatch(_POST_ROUTES, body)
 
     def _begin(self) -> bool:
         scope = self.server.scope(self)
@@ -225,7 +228,7 @@ class _Handler(BaseHTTPRequestHandler):
             if self.scope.role is Role.VISITOR:
                 self._send(404, b"not found", "text/plain")
             else:
-                self._send(403, b"only the viewer on this computer can do this", "text/plain")
+                self._send(403, b"only the viewer on this computer can " + (b"do this" if body else b"see this"), "text/plain")
         elif body and not self._sent_by_this_viewer():
             self._send(403, b"only the viewer on this computer can do this", "text/plain")
         else:

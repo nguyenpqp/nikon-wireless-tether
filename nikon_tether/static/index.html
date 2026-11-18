@@ -709,7 +709,8 @@ function grow(total, entries) {
   const before = state.total;
   if (total <= before) return fill(entries);
   keep(entries);
-  const follow = state.mode === "single" && (state.current === null || (state.current === before - 1 && !isZoomed()));
+  const picking = wanted !== state.current;
+  const follow = state.mode === "single" && !picking && (state.current === null || (state.current === before - 1 && !isZoomed()));
   const anchors = lists.map((list) => list.anchor());
   state.total = total;
   lists.forEach((list, i) => list.restore(anchors[i]));
@@ -1525,6 +1526,7 @@ function resetPhotos() {
   state.photos = [];
   state.total = 0;
   state.current = null;
+  wanted = null;
   state.unseenNew = false;
   pages.clear();
   for (const list of lists) list.reset();

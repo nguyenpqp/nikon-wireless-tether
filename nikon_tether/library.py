@@ -365,6 +365,12 @@ class PhotoLibrary:
         with self._lock:
             self._subscribers.discard(q)
 
+    def notify(self, item: object) -> None:
+        """For news that the event streams carry beside the photos'."""
+        with self._lock:
+            for q in self._subscribers:
+                q.put(item)
+
     def list(self) -> list[Photo]:
         with self._lock:
             return list(self._photos)

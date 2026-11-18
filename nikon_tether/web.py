@@ -25,6 +25,11 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+
+class CameraChanged:
+    """Queued to every event stream when the station's camera status may have changed."""
+
+
 STATIC = Path(__file__).parent / "static"
 INDEX = STATIC / "index.html"
 QR_SCRIPT = STATIC / "qrcode.js"
@@ -166,7 +171,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/api/admin/settings":
             self._send_json(200, station.admin_settings())
         else:
-            self._send_json(200, station.camera_status())
+            self._send_json(200, {"camera": station.camera_status(detail=True)})
 
     def _apply_settings(self, body: bytes):
         station = self.server.station
@@ -334,7 +339,8 @@ class _Handler(BaseHTTPRequestHandler):
             self.connection.settimeout(timeout)
 
     def _stream_events(self):
-        library = self.server.library
+        library, station = self.server.library, self.server.station
+        local = self._is_local()
         q = library.subscribe()
         self.close_connection = True
         try:
@@ -345,6 +351,10 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
             self.wfile.write(b"retry: 2000\n\n")
+            camera = None
+            if station is not None:
+                camera = station.camera_status(detail=local)
+                self._write_event("camera", camera)
             while True:
                 try:
                     item = q.get(timeout=HEARTBEAT_SECONDS)
@@ -352,17 +362,26 @@ class _Handler(BaseHTTPRequestHandler):
                     # A write to a vanished client eventually fails, which frees this thread.
                     self.wfile.write(b": heartbeat\n\n")
                     continue
-                if isinstance(item, FolderChanged):
+                if isinstance(item, CameraChanged):
+                    # A viewer is not told of a failed login, so its status often stays the same.
+                    if (status := station.camera_status(detail=local)) == camera:
+                        continue
+                    event, data = "camera", status
+                    camera = status
+                elif isinstance(item, FolderChanged):
                     event, data = "folder-changed", {"name": item.name, "epoch": item.epoch}
                 elif isinstance(item, Added):
                     event, data = "photo-added", {**item.photo.to_dict(), "epoch": item.epoch}
                 else:
                     event, data = "photos-deleted", asdict(item)
-                self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
+                self._write_event(event, data)
         except OSError:
             pass
         finally:
             library.unsubscribe(q)
+
+    def _write_event(self, event: str, data: dict):
+        self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
 
 
 class ViewerServer(ThreadingHTTPServer):

@@ -5,10 +5,11 @@ import logging
 import socket
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .config import ConfigFile
-from .ftp import CameraEvent, FtpService, LoggedIn
+from .ftp import CameraEvent, Disconnected, FtpService, LoggedIn, LoginFailed, Uploaded
 from .library import PhotoLibrary
 from .settings import (
     FOLDER_MISSING,
@@ -24,10 +25,32 @@ from .settings import (
     parse_settings,
     settings_to_json,
 )
-from .web import ViewerServer
+from .web import CameraChanged, ViewerServer
 
 log = logging.getLogger(__name__)
 _ADDRESS_IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}
+
+
+@dataclass(frozen=True)
+class Camera:
+    """What the running FTP server has seen of the camera."""
+
+    sessions: frozenset[int] = frozenset()
+    attempt: LoggedIn | LoginFailed | None = None
+    login: LoggedIn | None = None
+    last_sent: float | None = None
+
+
+def after(camera: Camera, event: CameraEvent) -> Camera:
+    match event:
+        case LoggedIn(session=session):
+            return replace(camera, sessions=camera.sessions | {session}, attempt=event, login=event)
+        case LoginFailed():
+            return replace(camera, attempt=event)
+        case Disconnected(session=session):
+            return replace(camera, sessions=camera.sessions - {session})
+        case Uploaded(at=at):
+            return replace(camera, last_sent=at)
 
 
 class Station:
@@ -52,7 +75,7 @@ class Station:
         self.on_folder_changed = on_folder_changed
         self.on_applied = on_applied
         self.auth_failed_timeout = auth_failed_timeout
-        self.camera: CameraEvent | None = None
+        self.camera = Camera()
         self.ftp: FtpService | None = None
         self._ftp_down = False
         self.viewer: ViewerServer | None = None
@@ -82,15 +105,27 @@ class Station:
     def admin_settings(self) -> dict:
         return {"settings": settings_to_json(self.settings), "addresses": self.addresses(), "saved": not self._unsaved}
 
-    def camera_status(self) -> dict:
-        if self._ftp_down:
-            return {"camera": {"state": "ftp_down"}}
-        event = self.camera
-        if event is None:
-            return {"camera": {"state": "none"}}
-        if isinstance(event, LoggedIn):
-            return {"camera": {"state": "logged_in", "ip": event.ip, "at": event.at}}
-        return {"camera": {"state": "login_failed", "ip": event.ip, "at": event.at, "wrong": event.wrong}}
+    def camera_status(self, detail: bool) -> dict:
+        """detail adds the camera's IP and a failed login, which only the admin sees."""
+        camera = self.camera
+        if self.settings.ftp is None:
+            state = "ftp_off"
+        elif self._ftp_down:
+            state = "ftp_down"
+        elif camera.sessions:
+            state = "connected"
+        elif detail and isinstance(camera.attempt, LoginFailed):
+            state = "login_failed"
+        elif camera.login is not None:
+            state = "idle"
+        else:
+            state = "none"
+        status = {"state": state, "last_sent": camera.last_sent}
+        if detail and state in ("connected", "idle"):
+            status |= {"ip": camera.login.ip, "at": camera.login.at}
+        elif state == "login_failed":
+            status |= {"ip": camera.attempt.ip, "at": camera.attempt.at, "wrong": camera.attempt.wrong}
+        return status
 
     def apply(self, raw: object) -> ViewerServer | None:
         """Raises InvalidSettings with the old servers still running, unless its errors say FTP_DOWN.
@@ -171,12 +206,14 @@ class Station:
         except Exception:
             log.exception("FTP is down: the old settings could not be restored either")
             self._ftp_down = True
+            self.library.notify(CameraChanged())
             errors = cause.errors if isinstance(cause, InvalidSettings) else {}
             raise InvalidSettings({**errors, "": FTP_DOWN}) from cause
 
     def _stop_ftp(self) -> None:
         self.ftp.stop()
-        self.camera = None
+        self.camera = Camera()
+        self.library.notify(CameraChanged())
 
     def _start_ftp(self, ftp: FtpService) -> None:
         try:
@@ -185,10 +222,15 @@ class Station:
             ftp.stop()
             raise
         self.ftp = ftp
-        self._ftp_down = False
+        if self._ftp_down:
+            self._ftp_down = False
+            self.library.notify(CameraChanged())
 
     def _record(self, event: CameraEvent) -> None:
-        self.camera = event
+        camera = after(self.camera, event)
+        if camera != self.camera:
+            self.camera = camera
+            self.library.notify(CameraChanged())
 
     def _new_ftp(self, ftp: FtpSettings) -> FtpService:
         return FtpService(

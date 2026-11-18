@@ -26,6 +26,7 @@ _CACHE_DIRS = {r.dir for r in RENDITIONS}
 class LoggedIn:
     ip: str
     at: float
+    session: int
 
 
 @dataclass(frozen=True)
@@ -35,7 +36,17 @@ class LoginFailed:
     wrong: str  # "user" or "password"
 
 
-CameraEvent = LoggedIn | LoginFailed
+@dataclass(frozen=True)
+class Disconnected:
+    session: int
+
+
+@dataclass(frozen=True)
+class Uploaded:
+    at: float
+
+
+CameraEvent = LoggedIn | LoginFailed | Disconnected | Uploaded
 
 
 class _LibraryAuthorizer(DummyAuthorizer):
@@ -55,10 +66,13 @@ class _TetherHandler(FTPHandler):
     on_camera: Callable[[CameraEvent], None]
 
     def on_login(self, username):
-        self.on_camera(LoggedIn(self.remote_ip, time.time()))
+        self.on_camera(LoggedIn(self.remote_ip, time.time(), id(self)))
 
     def on_login_failed(self, username, password):
         self.on_camera(LoginFailed(self.remote_ip, time.time(), "password" if username == self.user else "user"))
+
+    def on_disconnect(self):
+        self.on_camera(Disconnected(id(self)))
 
     def _in_cache(self, path) -> bool:
         # Relative to the session's own root, not the library's current folder: a camera still logged in from
@@ -120,6 +134,8 @@ class _TetherHandler(FTPHandler):
             path.unlink(missing_ok=True)
         except Exception:
             log.exception("could not add %s", path.name)
+        else:
+            self.on_camera(Uploaded(time.time()))
 
     def on_incomplete_file_received(self, file):
         Path(file).unlink(missing_ok=True)

@@ -30,7 +30,8 @@ QR_SCRIPT = STATIC / "qrcode.js"
 HEARTBEAT_SECONDS = 15
 PAGE_DEFAULT, PAGE_MAX = 200, 1000
 # Photo names are unique (uploads never overwrite) and the page adds ?v=<received_at>, so caching is safe.
-IMMUTABLE = "public, max-age=31536000, immutable"
+# Long shoots on phones: a browser may keep a photo for a few hours of stepping back and forth, not for good.
+IMAGE_CACHE = "private, max-age=21600"
 _LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
 _HOST_HEADER = re.compile(r"(?:\[(?P<v6>[0-9a-fA-F:.]+)\]|(?P<name>[^:\[\]@/\s]+))(?::\d*)?")
 
@@ -279,7 +280,7 @@ class _Handler(BaseHTTPRequestHandler):
             log.warning("cannot serve %s: %s", name, err)
             self._send(500, b"cannot read photo", "text/plain")
             return
-        self._send_file(path, "image/jpeg", IMMUTABLE)
+        self._send_file(path, "image/jpeg", IMAGE_CACHE)
 
     def _client_gone(self) -> bool:
         # A browser cancels an image it no longer shows by closing the connection, so the socket reads as ended.

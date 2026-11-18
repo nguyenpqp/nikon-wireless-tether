@@ -4,6 +4,7 @@ import contextlib
 import errno
 import ftplib
 import http.client
+import re
 import io
 import json
 import logging
@@ -31,7 +32,7 @@ from nikon_tether.ftp import FtpService  # noqa: E402
 from nikon_tether.library import RENDER_SLOTS_PER_KIND, RENDITIONS, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
 from nikon_tether.settings import parse_settings  # noqa: E402
 from nikon_tether.station import Station  # noqa: E402
-from nikon_tether.web import IMMUTABLE, ViewerServer, is_loopback  # noqa: E402
+from nikon_tether.web import ViewerServer, is_loopback  # noqa: E402
 import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
 
@@ -292,8 +293,8 @@ class CameraUploadTests(AppCase):
         rendered = [self.photos_dir / folder / "DSC_0007.JPG" for folder in (".thumbs", ".previews")]
         self.assertTrue(wait_until(lambda: all(p.exists() for p in rendered), timeout=10))
 
-    def test_preview_is_cached_by_the_browser_for_good(self):
-        """The page adds ?v=<received_at> to the URL, so stepping back to a photo must not fetch its preview again."""
+    def test_preview_is_cached_for_a_few_hours_not_for_good(self):
+        """Stepping back to a photo must not fetch its preview again, but a long shoot must not pile photos up in the browser for good."""
         self.upload(self.connect_ftp(), "DSC_0006.JPG", make_jpeg(seed=7))
         self.assertTrue(wait_until(lambda: self.library.has("DSC_0006.JPG")))
         conn = http.client.HTTPConnection("127.0.0.1", self.web.port, timeout=10)
@@ -301,7 +302,12 @@ class CameraUploadTests(AppCase):
         conn.request("GET", "/previews/DSC_0006.JPG?v=1")
         response = conn.getresponse()
         response.read()
-        self.assertEqual((response.status, response.getheader("Cache-Control")), (200, IMMUTABLE))
+        self.assertEqual(response.status, 200)
+        cache = response.getheader("Cache-Control")
+        self.assertNotIn("immutable", cache)
+        self.assertIn("private", cache)
+        max_age = int(re.search(r"max-age=(\d+)", cache).group(1))
+        self.assertTrue(0 < max_age <= 6 * 3600, cache)
 
 
 class LargeFolderTests(AppCase):

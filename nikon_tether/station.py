@@ -10,6 +10,7 @@ from .config import ConfigFile
 from .ftp import CameraEvent, FtpService, LoggedIn
 from .library import PhotoLibrary
 from .settings import (
+    HELD,
     IN_USE,
     UNAVAILABLE,
     Busy,
@@ -93,6 +94,9 @@ class Station:
             raise Busy
         try:
             old = self.settings
+            if new == old:
+                return None
+            _refuse_ports_held_by_the_other_server(old, new)
             viewer = None
             if new.http_port != old.http_port:
                 viewer = _bind("http_port", lambda: self._new_viewer(new.http_port))
@@ -107,11 +111,14 @@ class Station:
             if viewer is not None:
                 viewer.start()
                 retired, self.viewer = self.viewer, viewer
+            self.settings = new
             saved = config_values(old)
             changed = {key: value for key, value in config_values(new).items() if saved[key] != value}
-            # Only what the admin changed, so a value given by a command-line flag for this launch is not saved by an unrelated edit.
-            self.config.update(**changed)
-            self.settings = new
+            try:
+                # Only what the admin changed, so a value given by a command-line flag for this launch is not saved by an unrelated edit.
+                self.config.update(**changed)
+            except OSError:
+                log.exception("the new settings run now but could not be saved to %s for the next launch", self.config.path)
             self.on_applied(new)
             return retired
         finally:
@@ -127,7 +134,11 @@ class Station:
             try:
                 fresh = _bind("ftp.port", lambda: self._new_ftp(new))
             except InvalidSettings:
-                self.ftp = self._new_ftp(old)
+                try:
+                    self.ftp = self._new_ftp(old)
+                except OSError:
+                    log.exception("FTP is down: the old settings could not be restored either")
+                    raise InvalidSettings({"ftp.port": UNAVAILABLE}) from None
                 self.ftp.start()
                 raise
         # The restart logged the camera out, so its old login no longer says anything about the new settings.
@@ -152,6 +163,19 @@ class Station:
 
     def _new_viewer(self, port: int) -> ViewerServer:
         return ViewerServer(self.library, self.host, port, on_folder_changed=self.on_folder_changed, station=self)
+
+
+def _refuse_ports_held_by_the_other_server(old: Settings, new: Settings) -> None:
+    """Each new port is bound while the old servers still run, so one cannot take over a port the other is leaving."""
+    if old.ftp is None:
+        return
+    held = {}
+    if new.http_port != old.http_port and new.http_port == old.ftp.port:
+        held["http_port"] = HELD
+    if new.ftp.port != old.ftp.port and new.ftp.port == old.http_port:
+        held["ftp.port"] = HELD
+    if held:
+        raise InvalidSettings(held)
 
 
 def _bind(field: str, make):

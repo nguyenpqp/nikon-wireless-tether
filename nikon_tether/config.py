@@ -21,6 +21,13 @@ class ConfigFile:
 
     def update(self, **values) -> None:
         with self._lock:
+            # Re-read so a hand edit made while the program runs survives; an unreadable file keeps what was loaded at launch.
+            try:
+                current = json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                current = None
+            if isinstance(current, dict):
+                self._data = current
             self._data.update(values)
             partial = self.path.with_name(self.path.name + ".tmp")
             fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

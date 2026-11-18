@@ -199,8 +199,9 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     config = ConfigFile(CONFIG_PATH)
-    photo_dir = resolve_photo_dir(args, config)
+    # A settings error stops the launch before the folder dialog takes the user's time.
     settings = resolve_settings(args, config)
+    photo_dir = resolve_photo_dir(args, config)
     library = PhotoLibrary(photo_dir)
     library.scan()
 

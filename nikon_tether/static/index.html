@@ -1301,6 +1301,7 @@ $("folder-label").onclick = async () => {
 const admin = { on: false, settings: null, addresses: [], camera: null, autoOpened: false, poll: 0, qr: null };
 const ERROR_TEXT = {
   conflict: "Trùng với một cổng khác trong cài đặt.",
+  held: "Chương trình đang dùng cổng này cho phần còn lại. Đổi cổng kia trước, lưu, rồi đổi cổng này.",
   in_use: "Cổng này đang có chương trình khác dùng. Chọn cổng khác.",
   unavailable: "Không mở được cổng này (bị chặn hoặc cần quyền quản trị).",
 };
@@ -1402,14 +1403,14 @@ async function renderQr() {
     await loadQr();
   } catch {}
   list.replaceChildren(
-    ...urls.map((url) => {
+    ...urls.map((url, i) => {
       const tile = document.createElement("div");
       tile.className = "qr";
       if (window.qrcode) {
         const code = qrcode(0, "M");
         code.addData(url);
         code.make();
-        tile.innerHTML = code.createSvgTag({ cellSize: 4, margin: 16, scalable: true, alt: url });
+        tile.innerHTML = code.createSvgTag({ cellSize: 4, margin: 16, scalable: true, alt: { text: url, id: `qr-alt-${i}` } });
       }
       const link = document.createElement("a");
       link.href = url;
@@ -1564,7 +1565,10 @@ function connect() {
     ingest([JSON.parse(e.data)]);
     // The card opened by itself only because nothing had arrived yet, so the first test shot takes its place.
     if (admin.autoOpened && !$("edit").open) closeSetup();
-    else renderCameraStatus();
+    else {
+      admin.autoOpened = false;
+      renderCameraStatus();
+    }
   });
   es.addEventListener("folder-changed", () => sync(true));
 }

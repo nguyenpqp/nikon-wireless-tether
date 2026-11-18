@@ -11,6 +11,7 @@ PASSIVE_MIN = 1024
 INVALID = "invalid"
 CONFLICT = "conflict"
 IN_USE = "in_use"
+HELD = "held"
 UNAVAILABLE = "unavailable"
 
 

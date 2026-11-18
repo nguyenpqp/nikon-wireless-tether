@@ -112,7 +112,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         # Closing a socket with unread request bytes makes Windows send a reset, which can
-        # destroy the response before the client reads it. The body itself is never used.
+        # destroy the response before the client reads it.
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -163,10 +163,12 @@ class _Handler(BaseHTTPRequestHandler):
         except Busy:
             self._send(409, b"other settings are still being applied", "text/plain")
             return
-        self._send_json(200, station.admin_settings())
-        if retired is not None:
-            # The reply has left, and the page goes to the new port, so nothing may keep this port open.
-            retired.stop()
+        try:
+            self._send_json(200, station.admin_settings())
+        finally:
+            if retired is not None:
+                # The page goes to the new port, and nothing else holds this server any more, so it must stop even if the reply failed.
+                retired.stop()
 
     def _choose_folder(self):
         library = self.server.library

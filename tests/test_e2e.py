@@ -1154,6 +1154,13 @@ class AdminFtpSettingsTests(AdminCase):
             self.login(port)
         self.login(port, USER, "other-pw").voidcmd("NOOP")
 
+    def test_saving_unchanged_values_keeps_the_camera_connected(self):
+        """Pressing Save by habit in the middle of a shoot must not cut an upload or log the camera out."""
+        session = self.login(self.raw["ftp"]["port"])
+        self.assertEqual(self.save({})[0], 200)
+        session.voidcmd("NOOP")
+        self.applied.assert_not_called()
+
     def test_passive_range_is_the_one_saved(self):
         """The firewall is opened for exactly this range, so a data port outside it would block every upload."""
         low = next(p for p in free_ports(20) if p + 2 <= 65535 and all(refused(q) for q in (p + 1, p + 2)))
@@ -1239,6 +1246,27 @@ class AdminFtpSettingsTests(AdminCase):
         self.assertEqual(self.save({}, {"port": new_port})[0], 200)
         self.assertEqual(self.saved(), {"password": PASSWORD, "last_dir": "/kept", "ftp_port": new_port})
         self.applied.assert_called_once_with(parse_settings({**self.raw, "ftp": {**self.raw["ftp"], "port": new_port}}, True))
+
+    def test_hand_edit_made_while_running_survives_a_save(self):
+        """The README says the config file may be edited by hand; a later save must not put the old contents back."""
+        self.config_path.write_text(json.dumps({**self.saved(), "note": "typed by hand"}))
+        self.assertEqual(self.save({}, {"password": "other-pw"})[0], 200)
+        self.assertEqual(self.saved(), {"password": "other-pw", "last_dir": "/kept", "note": "typed by hand"})
+
+    def test_settings_that_cannot_be_saved_still_run(self):
+        """The servers already switched, so the page and the next save must describe what actually runs."""
+        with mock.patch.object(ConfigFile, "update", side_effect=PermissionError(13, "read-only")):
+            status, body = self.save({}, {"password": "other-pw"})
+        self.assertEqual((status, body["settings"]["ftp"]["password"]), (200, "other-pw"))
+        self.login(self.raw["ftp"]["port"], USER, "other-pw").voidcmd("NOOP")
+
+    def test_ports_cannot_move_onto_the_other_servers_port_in_one_save(self):
+        """The new port is bound before the old server lets go, so the page must say why instead of blaming another program."""
+        ftp_port, http_port = self.raw["ftp"]["port"], self.http_port
+        self.assertEqual(self.save({"http_port": ftp_port}, {"port": http_port}),
+                         (400, {"errors": {"http_port": "held", "ftp.port": "held"}}))
+        self.assertEqual(self.save({"http_port": ftp_port}, {"port": free_port()}), (400, {"errors": {"http_port": "held"}}))
+        self.login(ftp_port).voidcmd("NOOP")
 
     def test_second_save_while_one_is_being_applied_is_refused(self):
         entered, release = threading.Event(), threading.Event()
@@ -1448,13 +1476,15 @@ class AdminLaunchTests(unittest.TestCase):
         self.assertEqual(results, [None])
         self.assertEqual(json.loads(self.config.read_text())["ftp_port"], saved_port)
 
-    def test_unusable_saved_value_stops_with_a_message_instead_of_starting(self):
-        """A hand-edited config must not start a server the camera can never log in to."""
+    def test_unusable_saved_value_stops_with_a_message_before_the_folder_dialog(self):
+        """A hand-edited config must not start a server the camera can never log in to, nor waste a folder pick first."""
         self.config.write_text(json.dumps({"password": "12345678", "user": "has space"}))
-        with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.webbrowser.open") as opened:
+        with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.webbrowser.open") as opened, \
+                mock.patch("tether.choose_folder") as chooser:
             with self.assertRaises(SystemExit) as ctx:
-                tether.main(["--dir", str(self.root / "photos"), "--http-port", str(free_port())])
+                tether.main(["--http-port", str(free_port())])
         self.assertIn("--user", str(ctx.exception.code))
+        chooser.assert_not_called()
         opened.assert_not_called()
 
 

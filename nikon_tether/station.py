@@ -54,7 +54,7 @@ class Station:
         self.auth_failed_timeout = auth_failed_timeout
         self.camera: CameraEvent | None = None
         self.ftp: FtpService | None = None
-        # Set only when a failed save could not bring any FTP server back.
+        # Set only when a failed save left no FTP server running, not during a swap.
         self._ftp_down = False
         self.viewer: ViewerServer | None = None
         self._applying = threading.Lock()
@@ -182,7 +182,12 @@ class Station:
         self.camera = None
 
     def _start_ftp(self, ftp: FtpService) -> None:
-        ftp.start()
+        try:
+            ftp.start()
+        except Exception:
+            ftp.stop()
+            self._ftp_down = True
+            raise
         self.ftp = ftp
         self._ftp_down = False
 

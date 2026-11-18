@@ -1282,6 +1282,16 @@ class AdminFtpSettingsTests(AdminCase):
         self.login(ftp_port).voidcmd("NOOP")
         self.assertEqual(get_json(self.http_port, "/api/admin/status")[1]["camera"]["state"], "logged_in")
 
+    def test_ftp_that_binds_but_cannot_start_is_reported_down_and_a_resave_restarts_it(self):
+        ftp_port = self.raw["ftp"]["port"]
+        with mock.patch.object(FtpService, "start", side_effect=RuntimeError("can't start new thread")):
+            self.assertEqual(self.save({}, {"password": "other-pw"})[0], 500)
+        self.assertTrue(refused(ftp_port), "the port the new server bound must be released")
+        self.assertEqual(get_json(self.http_port, "/api/admin/status")[1]["camera"], {"state": "ftp_down"})
+
+        self.assertEqual(self.save({}, {"password": "other-pw"})[0], 200)
+        self.login(ftp_port, USER, "other-pw").voidcmd("NOOP")
+
     def test_retry_on_a_taken_port_while_ftp_is_down_brings_the_old_server_back(self):
         """The admin may try another port to recover; that port being taken must not keep the camera without a server."""
         ftp_port = self.raw["ftp"]["port"]

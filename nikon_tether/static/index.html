@@ -1526,7 +1526,7 @@ $("settings-form").onsubmit = async (e) => {
   admin.addresses = data.addresses;
   renderSetup();
   fillSettingsForm();
-  if (!data.saved) setNote(UNSAVED_TEXT, "error");
+  if (data.saved === false) setNote(UNSAVED_TEXT, "error");
   else setNote(ftpChanged ? "Đã áp dụng. Sửa profile FTP trong máy ảnh cho khớp các giá trị mới ở bước 2." : "Đã lưu.", "done");
 };
 

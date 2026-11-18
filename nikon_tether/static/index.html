@@ -1013,8 +1013,10 @@ function showImage(p) {
   img.alt = p.name;
   img.src = thumbUrl(p);
   // Sizing from the photo's own dimensions keeps the thumbnail placeholder and the full image on the same layout.
-  const tile = lists.map((list) => list.tile(p.index)?.firstChild).find((t) => t?.naturalWidth);
-  setSize(p.details?.width || tile?.naturalWidth || view.w, p.details?.height || tile?.naturalHeight || view.h);
+  const thumb = lists.map((list) => list.tile(p.index)?.firstChild).find((t) => t?.naturalWidth);
+  if (p.details?.width) setSize(p.details.width, p.details.height);
+  else if (thumb) guessSize(thumb.naturalWidth, thumb.naturalHeight);
+  else setSize(0, 0);
   loadError = false;
   showNote();
   loadDetails(p).then(() => {
@@ -1086,9 +1088,14 @@ function wantFull() {
 }
 
 img.addEventListener("load", () => {
-  const d = state.photos[state.current]?.details;
-  if (d && !d.width) setSize(img.naturalWidth, img.naturalHeight);
+  if (!view.w) guessSize(img.naturalWidth, img.naturalHeight);
 });
+
+// Until its details arrive a photo is taken to be larger than the screen, as a camera's are, so it already fills the frame.
+function guessSize(w, h) {
+  const k = (Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1)) / Math.max(w, h);
+  setSize(w * k, h * k);
+}
 
 function setSize(w, h) {
   view.w = w;

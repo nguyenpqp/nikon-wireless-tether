@@ -176,8 +176,6 @@ def read_exif(image: Image.Image) -> Exif:
 
 
 def describe(path: Path) -> Details:
-    if not has_jpeg_end_marker(path):
-        raise IncompleteJpeg(path.name)
     try:
         with Image.open(path) as image:
             width, height = image.size
@@ -223,6 +221,8 @@ class PhotoLibrary:
 
     def add(self, path: Path) -> Photo:
         path = Path(path)
+        if not has_jpeg_end_marker(path):
+            raise IncompleteJpeg(path.name)
         details = describe(path)
         size = path.stat().st_size
         with self._lock:

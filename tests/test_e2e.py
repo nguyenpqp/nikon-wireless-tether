@@ -353,16 +353,28 @@ class LargeFolderTests(AppCase):
 
         self.assertIn("DSC_CUT.JPG", [p["name"] for p in self.page()["photos"]])
         details = self.json_get("/api/photos/DSC_CUT.JPG")
-        self.assertEqual((details["width"], details["height"], details["exif"]["model"]), (None, None, None))
+        self.assertEqual((details["width"], details["height"]), (1200, 800), "size and EXIF sit at the start of the file, which a cut file keeps")
         self.assertEqual(self.http_get("/thumbs/DSC_CUT.JPG")[0], 500)
         self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
+
+    def test_listed_photo_with_data_after_its_end_marker_shows_its_details(self):
+        """Some cameras and editors append data after the image; a photo the grid lists and draws must also show its size and EXIF."""
+        self.seed(1)
+        trailer = self.photos_dir / "DSC_TAIL.JPG"
+        trailer.write_bytes(make_jpeg(seed=6) + b"trailer written after the image" * 4)
+        os.utime(trailer, (time.time() - 3600,) * 2)
+        self.library.scan()
+
+        details = self.json_get("/api/photos/DSC_TAIL.JPG")
+        self.assertEqual((details["width"], details["height"], details["exif"]["model"]), (1200, 800, "NIKON Z5_2"))
+        self.assertEqual(self.http_get("/thumbs/DSC_TAIL.JPG")[0], 200)
 
     def test_details_that_cannot_be_read_yet_are_read_again_when_asked_again(self):
         """A read can fail for a moment (a file still being copied, a scanner holding it); remembering that failure would hide the EXIF until a restart."""
         self.seed(1)
         whole = make_jpeg(seed=5)
         late = self.photos_dir / "DSC_LATE.JPG"
-        late.write_bytes(whole[: len(whole) // 2])
+        late.write_bytes(b"")
         os.utime(late, (time.time() - 3600,) * 2)
         self.library.scan()
         self.assertIsNone(self.json_get("/api/photos/DSC_LATE.JPG")["exif"]["model"])

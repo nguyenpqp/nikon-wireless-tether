@@ -342,26 +342,30 @@ class Prerenderer:
         self.library.unsubscribe(self._events)
 
     def _run(self) -> None:
-        # A stack, so a shot that just arrived jumps ahead of a folder's backlog.
-        pending = [p.name for p in self.library.list()]
+        # A stack, so a shot that just arrived jumps ahead of a folder's backlog, and every thumb in the
+        # backlog comes before any preview: the strip and grid need every thumb, and a preview takes several times as long.
+        pending = self._backlog()
         while True:
             try:
                 event = self._events.get(block=not pending)
             except queue.Empty:
-                self._render(pending.pop())
+                self._render(*pending.pop())
                 continue
             if event is self._STOP:
                 return
             if isinstance(event, FolderChanged):
-                pending = [p.name for p in self.library.list()]
+                pending = self._backlog()
             else:
-                pending.append(event.name)
+                pending += [(kind, event.name) for kind in reversed(RENDITIONS)]
 
-    def _render(self, name: str) -> None:
-        for kind in RENDITIONS:
-            try:
-                self.library.rendition(name, kind)
-            except KeyError:
-                return
-            except Exception:
-                log.exception("cannot render %s %s", kind.dir, name)
+    def _backlog(self) -> list[tuple[Rendition, str]]:
+        names = [p.name for p in self.library.list()]
+        return [(kind, name) for kind in reversed(RENDITIONS) for name in names]
+
+    def _render(self, kind: Rendition, name: str) -> None:
+        try:
+            self.library.rendition(name, kind)
+        except KeyError:
+            pass
+        except Exception:
+            log.exception("cannot render %s %s", kind.dir, name)

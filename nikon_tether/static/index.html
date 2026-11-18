@@ -2700,7 +2700,9 @@ function connect() {
     useEpoch(p.epoch);
     const known = state.photos[p.index];
     if (known?.name === p.name && known.received_at !== p.received_at) return replacePhoto(p);
+    const onNewest = state.total > 0 && document.activeElement === gridList.tile(state.total - 1);
     grow(Math.max(state.total, p.index + 1), [p]);
+    if (onNewest) gridList.tile(state.total - 1)?.focus({ preventScroll: true });
     // The card opened by itself only because nothing had arrived yet, so the first test shot takes its place.
     if (admin.autoOpened && !$("edit").open) closeSetup();
     else {

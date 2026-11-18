@@ -1218,6 +1218,7 @@ class AdminFtpSettingsTests(AdminCase):
                 self.assertEqual(list(body["errors"]), ["ftp." + next(iter(ftp_change))])
 
     def test_anonymous_user_is_refused_because_it_would_let_anyone_upload(self):
+        """pyftpdlib skips the password check for "anonymous", so anyone on the Wi-Fi could write into the shoot."""
         for user in ("anonymous", "Anonymous"):
             with self.subTest(user):
                 self.assertEqual(self.save({}, {"user": user}), (400, {"errors": {"ftp.user": "reserved"}}))
@@ -1268,6 +1269,7 @@ class AdminFtpSettingsTests(AdminCase):
         self.login(ftp_port, USER, "other-pw").voidcmd("NOOP")
 
     def test_ftp_that_cannot_be_brought_back_is_reported_and_a_resave_restarts_it(self):
+        """Saving the same values again is how the admin retries, so it must not be skipped while the camera has no server."""
         ftp_port = self.raw["ftp"]["port"]
         taken = OSError(errno.EADDRINUSE, "Address already in use")
         with mock.patch.object(self.station, "_new_ftp", side_effect=taken):
@@ -1311,6 +1313,7 @@ class AdminFtpSettingsTests(AdminCase):
         self.login(ftp_port, USER, "other-pw").voidcmd("NOOP")
 
     def test_viewer_that_binds_but_cannot_start_leaves_ftp_and_the_web_port_as_they_were(self):
+        """Otherwise the camera needs a password the page does not show, and the new port stays taken by this program."""
         ftp_port, new_http = self.raw["ftp"]["port"], free_port()
         with mock.patch.object(ViewerServer, "start", side_effect=RuntimeError("can't start new thread")):
             self.assertEqual(self.save({"http_port": new_http}, {"password": "other-pw"})[0], 500)
@@ -1319,6 +1322,7 @@ class AdminFtpSettingsTests(AdminCase):
         self.assertEqual(get_json(self.http_port, "/api/admin/settings")[1]["settings"], self.raw)
 
     def test_retry_on_a_taken_port_while_ftp_is_down_brings_the_old_server_back(self):
+        """The admin may try another port to recover; that port being taken must not keep the camera without a server."""
         ftp_port = self.raw["ftp"]["port"]
         with mock.patch.object(self.station, "_new_ftp", side_effect=OSError(errno.EADDRINUSE, "Address already in use")):
             self.assertEqual(self.save({}, {"password": "other-pw"})[1]["errors"][""], "ftp_down")
@@ -1362,6 +1366,7 @@ class AdminFtpSettingsTests(AdminCase):
         self.assertEqual(self.saved(), {"password": "other-pw", "last_dir": "/kept", "note": "typed by hand"})
 
     def test_settings_that_cannot_be_saved_still_run_and_the_page_says_so_until_a_resave_writes_them(self):
+        """Otherwise the next launch quietly goes back to the old password and the camera stops getting in."""
         with mock.patch.object(ConfigFile, "update", side_effect=PermissionError(13, "read-only")):
             status, body = self.save({}, {"password": "other-pw"})
         self.assertEqual((status, body["settings"]["ftp"]["password"], body["saved"]), (200, "other-pw", False))
@@ -1371,7 +1376,7 @@ class AdminFtpSettingsTests(AdminCase):
         status, body = self.save({}, {"password": "other-pw"})
         self.assertEqual((status, body["saved"]), (200, True))
         self.assertEqual(self.saved()["password"], "other-pw")
-        self.applied.assert_called_once()
+        self.applied.assert_called_once()  # the retry changed nothing, so the Terminal must not announce new settings
 
     def test_ports_cannot_move_onto_the_other_servers_port_in_one_save(self):
         """The new port is bound before the old server lets go, so the page must say why instead of blaming another program."""
@@ -1424,6 +1429,7 @@ class AdminCameraStatusTests(AdminCase):
         self.assertEqual((camera["state"], camera["ip"]), ("logged_in", "127.0.0.1"))
 
     def test_status_during_a_save_neither_claims_the_old_login_nor_an_outage(self):
+        """The page polls while the server swaps; either answer would send the admin to the camera for nothing."""
         self.login(self.raw["ftp"]["port"])
         binding, release = threading.Event(), threading.Event()
         self.addCleanup(release.set)
@@ -1502,6 +1508,7 @@ class AdminHttpPortTests(AdminCase):
         self.assertEqual(self.http_get(self.http_port, "/")[0], 200)
 
     def test_terminal_that_cannot_print_still_moves_the_page_and_releases_the_old_port(self):
+        """Printing the new values is a courtesy; a closed Terminal must not leave the page unanswered and the old port open."""
         self.applied.side_effect = BrokenPipeError(32, "Broken pipe")
         old_port, new_port = self.http_port, free_port()
 
@@ -1510,6 +1517,7 @@ class AdminHttpPortTests(AdminCase):
         self.assertEqual(get_json(new_port, "/api/admin/settings")[0], 200)
 
     def test_folder_dialog_still_open_from_the_old_port_blocks_a_second_one(self):
+        """Two stacked dialogs on the PC would race to decide the folder, whichever port the page is on now."""
         opened, release = threading.Event(), threading.Event()
         self.addCleanup(release.set)
 
@@ -1522,7 +1530,7 @@ class AdminHttpPortTests(AdminCase):
             try:
                 post_from_viewer(old_port, "/api/folder/choose")
             except OSError:
-                pass
+                pass  # the port change closes this connection while the dialog stays open
 
         old_port, new_port = self.http_port, free_port()
         with mock.patch("nikon_tether.folder_dialog.choose_folder", side_effect=slow_dialog) as chooser:
@@ -1553,6 +1561,7 @@ class AdminWildcardHostTests(AdminCase):
     host = "0.0.0.0"
 
     def test_web_port_another_program_holds_on_loopback_keeps_the_old_viewer(self):
+        """The page would move to http://localhost:<port>, reach the other program, and lose the admin page for good."""
         old_port = self.http_port
         for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
             with self.subTest(address), socket.socket(family) as blocker:
@@ -1568,6 +1577,7 @@ class AdminWildcardHostTests(AdminCase):
         self.assertNotIn("http_port", self.saved())
 
     def test_launch_on_a_web_port_another_program_holds_on_loopback_stops_instead(self):
+        """--open would show the other program at http://localhost:<port> as if it were this viewer."""
         ftp_port = free_port()
         with socket.socket() as blocker:
             blocker.bind(("127.0.0.1", 0))

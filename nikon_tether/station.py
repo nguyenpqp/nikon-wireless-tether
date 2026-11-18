@@ -183,7 +183,6 @@ class Station:
             ftp.start()
         except Exception:
             ftp.stop()
-            self._ftp_down = True
             raise
         self.ftp = ftp
         self._ftp_down = False

@@ -1034,7 +1034,14 @@ function showImage(p) {
       } else if (j >= 0 && j < state.total) need(j);
     }
   });
-  shown.dwell = setTimeout(() => loadFull(shown), FULL_AFTER_MS);
+  dwell();
+}
+
+function dwell() {
+  const shown = showing;
+  if (!shown) return;
+  clearTimeout(shown.dwell);
+  if (viewName() !== "grid") shown.dwell = setTimeout(() => loadFull(shown), FULL_AFTER_MS);
 }
 
 function sharpen(shown, url, sharpness, settled) {
@@ -1289,7 +1296,10 @@ function goLive() {
 for (const b of [$("live"), $("live-lb")]) b.onclick = () => (viewName() === "grid" ? grid.scrollTo({ top: 0, behavior: "smooth" }) : goLive());
 
 function renderView() {
-  document.body.dataset.view = viewName();
+  const name = viewName();
+  const changed = name !== document.body.dataset.view;
+  document.body.dataset.view = name;
+  if (changed) dwell();
   $("modes").hidden = cramped();
   for (const m of MODES) $(`mode-${m}`).setAttribute("aria-pressed", String(state.mode === m));
   $("rotate").setAttribute("aria-pressed", String(state.rotateLock));

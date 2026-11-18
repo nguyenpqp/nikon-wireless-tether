@@ -40,6 +40,9 @@ class Rendition:
 THUMB = Rendition(".thumbs", 320, 82)
 PREVIEW = Rendition(".previews", 1500, 85)
 RENDITIONS = (THUMB, PREVIEW)
+# Viewers ask for renditions as they scroll, and the same PC is receiving the shoot, so each kind gets half the cores.
+# Separate pools, so a preview for the photo just opened never waits behind a grid's worth of thumbs.
+RENDER_SLOTS = max(1, (os.cpu_count() or 2) // 2)
 
 
 class IncompleteJpeg(ValueError):
@@ -193,6 +196,7 @@ class PhotoLibrary:
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._render_locks: dict[Path, threading.Lock] = {}
+        self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS) for kind in RENDITIONS}
 
     def scan(self) -> None:
         self._replace(self.directory, _scan(self.directory), announce=False)
@@ -297,7 +301,7 @@ class PhotoLibrary:
                 return target
             target.parent.mkdir(exist_ok=True)
             partial = target.with_name(target.name + ".tmp")
-            with Image.open(source) as image:
+            with self._render_slots[kind], Image.open(source) as image:
                 # draft() makes the decoder scale by DCT, about 10x faster on 24 MP files.
                 image.draft("RGB", (kind.size, kind.size))
                 image = ImageOps.exif_transpose(image)
@@ -367,9 +371,9 @@ class FolderWatcher:
 
 
 class Prerenderer:
-    """Renders thumbs and previews in the background, newest photo first, so the viewer rarely waits on Pillow.
+    """Renders the thumb and preview of each photo that arrives, newest first, because viewers that follow the shoot open it at once.
 
-    One thread, because rendering is CPU-bound and the same PC is receiving the shoot.
+    Photos already in the folder are rendered only when a viewer asks for them.
     """
 
     _STOP = object()
@@ -388,9 +392,8 @@ class Prerenderer:
         self.library.unsubscribe(self._events)
 
     def _run(self) -> None:
-        # A stack, so a shot that just arrived jumps ahead of a folder's backlog, and every thumb in the
-        # backlog comes before any preview: the strip and grid need every thumb, and a preview takes several times as long.
-        pending = self._backlog()
+        # A stack, so during a burst the newest shot, the one viewers show, is rendered first.
+        pending: list[tuple[Rendition, str]] = []
         while True:
             try:
                 event = self._events.get(block=not pending)
@@ -400,13 +403,9 @@ class Prerenderer:
             if event is self._STOP:
                 return
             if isinstance(event, FolderChanged):
-                pending = self._backlog()
+                pending = []
             else:
                 pending += [(kind, event.photo.name) for kind in reversed(RENDITIONS)]
-
-    def _backlog(self) -> list[tuple[Rendition, str]]:
-        names = [p.name for p in self.library.list()]
-        return [(kind, name) for kind in reversed(RENDITIONS) for name in names]
 
     def _render(self, kind: Rendition, name: str) -> None:
         try:

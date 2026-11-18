@@ -962,12 +962,14 @@ class FolderSwitchTests(AppCase):
         self.assertNotEqual(after["epoch"], before)
         self.assertEqual([(p["index"], p["name"]) for p in after["photos"]], [(0, "DSC_0100.JPG"), (1, "DSC_0101.JPG")])
 
-    def test_photos_in_the_chosen_folder_are_rendered_before_anyone_opens_them(self):
-        """After a switch the viewer opens the newest photo of the new folder at once, so its preview must already be waiting."""
+    def test_photos_in_the_chosen_folder_are_rendered_only_when_a_viewer_asks(self):
+        """Rendering every photo of a large folder up front kept a core busy long after startup, so only what a viewer shows gets rendered."""
         self.chooser.return_value = self.other
         self.assertEqual(self.choose()[0], 200)
-        rendered = [self.other / folder / name for folder in (".thumbs", ".previews") for name in ("DSC_0100.JPG", "DSC_0101.JPG")]
-        self.assertTrue(wait_until(lambda: all(p.exists() for p in rendered), timeout=10))
+        self.assertEqual(self.http_get("/thumbs/DSC_0101.JPG")[0], 200)
+        time.sleep(0.5)
+        rendered = sorted(str(p.relative_to(self.other)) for p in self.other.glob(".*/*"))
+        self.assertEqual(rendered, [".thumbs/DSC_0101.JPG"])
 
     def test_camera_still_logged_in_from_before_the_switch_uploads_into_the_new_folder(self):
         """The camera keeps its FTP session for the whole shoot, so its next photo must not land in the folder just left."""

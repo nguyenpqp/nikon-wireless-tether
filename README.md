@@ -52,7 +52,7 @@ Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-t
 
 Khi khởi động, chương trình in ra các địa chỉ IPv4 của máy, đúng các giá trị cần nhập vào máy ảnh, địa chỉ trình xem, và lệnh mở tường lửa. Mở trình xem tại `http://<IP máy tính>:8080`. Trình xem chỉ nhận địa chỉ `localhost` hoặc IP (chặn DNS rebinding), nên mở bằng IP chứ không bằng tên máy.
 
-Quy tắc lưu file: ảnh vào thẳng thư mục đã chọn (không chia thư mục theo ngày). Trùng tên không bao giờ ghi đè, file sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`... Chỉ JPEG hiện trong trình xem. File khác vẫn được giữ trong thư mục nhưng không hiện. File tải dở (mất kết nối giữa chừng) bị xóa và không bao giờ vào danh sách. Ảnh thu nhỏ nằm trong thư mục ẩn `.thumbs`, ảnh xem trước cạnh dài 1500px nằm trong thư mục ẩn `.previews`.
+Quy tắc lưu file: ảnh vào thẳng thư mục đã chọn (không chia thư mục theo ngày). Trùng tên không bao giờ ghi đè, file sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`... Chỉ JPEG hiện trong trình xem. File khác vẫn được giữ trong thư mục nhưng không hiện. File tải dở (mất kết nối giữa chừng) bị xóa và không bao giờ vào danh sách. Ảnh thu nhỏ nằm trong thư mục ẩn `.thumbs`, ảnh xem trước cạnh dài 1500px nằm trong thư mục ẩn `.previews`. Ảnh mới từ máy ảnh có ngay ảnh thu nhỏ và ảnh xem trước; ảnh có sẵn trong thư mục chỉ được làm khi một trình xem cần tới.
 
 Trình xem hiện mọi ảnh JPEG có trong thư mục đã chọn, mới nhất ở đầu dải ảnh, và ảnh mới nhất được mở lớn. Ảnh mới từ máy ảnh được thêm vào ngay. Muốn bắt đầu một buổi chụp trống, chọn hoặc tạo một thư mục mới trong hộp thoại khi khởi động.
 

@@ -12,7 +12,7 @@ Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows). Cần Python 3.10 tr
 
 - Lần đầu script tự tạo `.venv` và cài thư viện, cần internet và mất vài phút. Các lần sau chạy ngay.
 - Mac: nếu macOS cảnh báo không mở được file, bấm chuột phải vào `run.command` > Open > Open (chỉ cần một lần).
-- Trình duyệt tự mở trình xem. Cửa sổ Terminal/CMD phải để mở suốt buổi chụp. Đóng cửa sổ hoặc nhấn Ctrl+C để dừng.
+- Trình duyệt tự mở trình xem trên chính máy tính đó, kèm thẻ **Cài máy ảnh** (xem [Trang trên máy tính chạy chương trình](#trang-trên-máy-tính-chạy-chương-trình)). Cửa sổ Terminal/CMD phải để mở suốt buổi chụp. Đóng cửa sổ hoặc nhấn Ctrl+C để dừng.
 - Mỗi lần khởi động hiện hộp thoại chọn thư mục lưu ảnh, mở sẵn ở thư mục lần trước. Bấm Cancel thì dùng lại đúng thư mục đó (lần đầu là `~/Pictures/NikonTether`).
 - Muốn bỏ qua hộp thoại hoặc thêm tùy chọn khác, chạy script từ Terminal: `./run.command --dir ~/Pictures/Shoot1` (Windows: `run.bat --dir D:\Shoot1`).
 
@@ -46,7 +46,9 @@ python tether.py [--dir THƯ_MỤC] [--ftp-port 2121] [--http-port 8080]
 
 Thư mục lưu ảnh: mỗi lần chạy, nếu không có `--dir` thì hiện hộp thoại chọn thư mục (macOS dùng hộp thoại hệ thống, Windows dùng tkinter). Hộp thoại mở sẵn ở thư mục lần trước, lưu trong khóa `last_dir` của `~/.nikon-tether.json`. Bấm Cancel, hoặc máy không có hộp thoại, thì dùng lại thư mục lần trước; chưa có thì dùng `~/Pictures/NikonTether`. Chương trình in ra thư mục đang dùng. `--dir THƯ_MỤC` bỏ qua hộp thoại và cũng được nhớ cho lần sau. `--no-dialog` bỏ qua hộp thoại và dùng thư mục lần trước, dùng khi chạy qua ssh hoặc không có màn hình. Hộp thoại trên macOS chưa được thử.
 
-Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-tether.json` (khóa `password`). Lần chạy đầu file chưa có thì chương trình tự tạo mật khẩu ngẫu nhiên 8 chữ số, lưu vào đó và in ra khi khởi động, nên profile trong máy ảnh vẫn dùng được sau mỗi lần khởi động lại. Có thể sửa file đó hoặc truyền `--password` để tự đặt.
+Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-tether.json` (khóa `password`). Lần chạy đầu file chưa có thì chương trình tự tạo mật khẩu ngẫu nhiên 8 chữ số, lưu vào đó và in ra khi khởi động, nên profile trong máy ảnh vẫn dùng được sau mỗi lần khởi động lại. Có thể sửa file đó, đổi trên trang quản trị, hoặc truyền `--password` để tự đặt.
+
+`--user`, `--password`, `--ftp-port`, `--passive-ports` và `--http-port` chỉ có tác dụng cho lần chạy đó và không được lưu. Không có cờ thì chương trình dùng giá trị đã lưu từ trang quản trị (khóa `user`, `password`, `ftp_port`, `passive_ports`, `http_port` trong `~/.nikon-tether.json`), chưa lưu thì dùng mặc định `nikon`, 2121, 60000-60100, 8080. Giá trị không hợp lệ (ví dụ sửa tay file cấu hình) làm chương trình dừng và in ra ô nào sai.
 
 Khi khởi động, chương trình in ra các địa chỉ IPv4 của máy, đúng các giá trị cần nhập vào máy ảnh, địa chỉ trình xem, và lệnh mở tường lửa. Mở trình xem tại `http://<IP máy tính>:8080`. Trình xem chỉ nhận địa chỉ `localhost` hoặc IP (chặn DNS rebinding), nên mở bằng IP chứ không bằng tên máy.
 
@@ -57,6 +59,23 @@ Trình xem hiện mọi ảnh JPEG có trong thư mục đã chọn, mới nhấ
 Trình xem có hai kiểu, đổi bằng hai nút ở đầu trang hoặc phím `g`: **Xem từng ảnh** (ảnh lớn kèm danh sách ảnh; màn hình ngang thì danh sách thành cột bên phải, hai ảnh mỗi hàng) và **Lưới ảnh** (bấm một ảnh để mở to trên nền tối; bấm **← Lưới**, bấm ra ngoài ảnh, Esc hoặc nút Back để về lưới). Máy tính chạy chương trình mặc định xem từng ảnh, máy khác mặc định xem lưới, và lựa chọn được nhớ theo trình duyệt. Điện thoại hoặc cửa sổ có cạnh ngắn dưới 600 px luôn dùng lưới. Khi xem ảnh to, mọi nút nằm trên một thanh ngang phía trên ảnh (tên file, giờ, nút (i), nút xoay, nút Mới nhất), nên không có gì che ảnh. Nút (i) mở bảng thông số (tốc độ, khẩu, ISO, tiêu cự, máy, ống kính, kích thước) đè lên góc ảnh; bấm lại (i), Esc hoặc bấm chỗ khác để đóng. Có thể vuốt ngang để chuyển ảnh, chụm hai ngón hoặc bấm đúp để phóng to. Nút **Xoay ảnh** (trên điện thoại) bật khóa xoay: ảnh ngang và thanh nút được vẽ xoay để lấp đầy màn hình dọc, xem bằng cách xoay điện thoại ngược chiều kim đồng hồ (đầu điện thoại sang trái). Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới trong lúc bạn đang xem ảnh cũ. Trên điện thoại hoặc máy khác (không phải máy chạy chương trình), thanh trên có nút **Tải ảnh về** để lưu ảnh gốc. Trình duyệt nhớ ảnh nào đã tải: nút chuyển thành dấu ✓, ảnh trong lưới có dấu ✓ ở góc, và muốn tải lại thì bấm nút thêm một lần khi nó hiện **Tải lại?**. Trang web không xem được file trong máy, nên dấu này chỉ nhớ theo trình duyệt đó (xóa dữ liệu trình duyệt thì mất). Trên iPhone và iPad, Safari không lưu được file vào app Ảnh, nên nút này chỉ nhắc cách lưu: nhấn giữ ảnh rồi chọn **Thêm vào Ảnh**. Menu này chỉ hiện khi ảnh gốc đã tải xong (thanh tải phía trên ảnh đã tắt), để không bao giờ lưu nhầm ảnh xem trước 1500px. Cách này không đánh dấu ✓.
 
 Đầu trình xem hiện thư mục đang dùng. Trên chính máy tính chạy chương trình (mở bằng `http://localhost:8080`) thấy đường dẫn đầy đủ và nút **Đổi thư mục**. Bấm vào đường dẫn thì thư mục đó mở trong Explorer (Mac: Finder), kể cả ở chế độ `--no-ftp`. Bấm nút thì hộp thoại chọn thư mục hiện trên máy tính đó. Chọn xong, mọi trình xem đang mở chuyển sang ảnh của thư mục mới mà không cần tải lại trang, ảnh tiếp theo từ máy ảnh vào thư mục mới (kể cả khi máy ảnh vẫn giữ kết nối FTP cũ), và thư mục này được nhớ cho lần khởi động sau. Điện thoại hoặc máy khác trong mạng chỉ thấy tên thư mục, không thấy đường dẫn và không có nút đổi. Chế độ `--no-ftp` không cho đổi thư mục, vì FTP server bên ngoài vẫn ghi vào thư mục cũ.
+
+## Trang trên máy tính chạy chương trình
+
+Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Mọi máy khác trong mạng chỉ xem ảnh: không thấy nút, không thấy mật khẩu, và khi thư mục còn trống chỉ hiện "Đang chờ ảnh từ máy ảnh…". Không cần đăng nhập.
+
+Thẻ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở phần sửa cài đặt). Khi đã có ảnh, nút **Cài máy ảnh** (hình máy ảnh trên màn hình hẹp) ở đầu trang mở lại thẻ. Thẻ có:
+
+- Các bước trong menu Z5II và đúng các giá trị cần nhập vào profile FTP: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`.
+- Trạng thái máy ảnh, cập nhật mỗi 2 giây: chưa kết nối, đã đăng nhập từ IP nào lúc mấy giờ, hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.
+- Một mã QR cho mỗi địa chỉ trình xem trong mạng LAN, để điện thoại quét. Mã được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
+- **Sửa cài đặt**: User (1 đến 32 ký tự: chữ không dấu, số, `.` `_` `-`), Password (4 đến 32 ký tự ASCII, không dấu cách), cổng FTP, dải cổng PASV (1024 đến 65535), cổng trình xem. Giới hạn ký tự của bàn phím Z5II chưa được kiểm tra, nên các quy tắc này cố ý chặt.
+
+Bấm **Lưu và áp dụng** thì FTP server khởi động lại với giá trị mới mà không cần tắt chương trình. Máy ảnh đang kết nối bị ngắt và phải đăng nhập lại bằng giá trị mới, nên hãy sửa profile trong máy ảnh. Giá trị sai, hoặc cổng đang có chương trình khác dùng, thì báo lỗi ngay dưới ô đó và server cũ vẫn chạy như trước. Chỉ những giá trị vừa đổi được lưu vào `~/.nikon-tether.json`, và Terminal in lại toàn bộ hướng dẫn với giá trị mới.
+
+Đổi cổng trình xem: cổng mới được mở trước, rồi trang quản trị tự chuyển sang `http://localhost:<cổng mới>`. Cổng cũ được đóng, nên điện thoại và iPad đang xem báo mất kết nối và phải mở lại bằng địa chỉ mới (mã QR đã đổi theo). Nhớ mở cổng mới trong tường lửa.
+
+Ở chế độ `--no-ftp`, thẻ chỉ nói rằng FTP đang tắt, hiện mã QR và cho đổi cổng trình xem.
 
 ## Thiết lập máy ảnh Z5II
 
@@ -108,7 +127,8 @@ macOS: khi hộp thoại "Allow incoming network connections" hiện cho Python,
 - **Máy ảnh đăng nhập được nhưng ảnh không lên:** thường là cổng thụ động bị chặn. Nikon cho phép cổng trong khoảng 32768-61000, mặc định 60000-60100 nằm trong khoảng này. Nếu đổi `--passive-ports`, hãy mở đúng dải đó trong tường lửa.
 - **Có nhiều IP được in ra:** các IP của card ảo (VPN, WSL, Hyper-V) cũng hiện. Chọn IP cùng dải mạng với máy ảnh.
 - **Trình xem báo "Mất kết nối":** trình duyệt tự kết nối lại mỗi 2 giây và tự đồng bộ ảnh bị lỡ. Nếu mãi không được, kiểm tra `tether.py` còn chạy và cổng 8080 được mở.
-- **Cổng đang bận:** đổi `--ftp-port` hoặc `--http-port`, và cập nhật lại profile trong máy ảnh nếu đổi cổng FTP.
+- **Cổng đang bận:** đổi cổng trong thẻ **Cài máy ảnh** (hoặc `--ftp-port`, `--http-port` cho một lần chạy), và cập nhật lại profile trong máy ảnh nếu đổi cổng FTP.
+- **Thẻ Cài máy ảnh báo đăng nhập sai:** ô User hoặc Password trong profile FTP của máy ảnh không khớp với giá trị ở bước 2.
 - **Ảnh không lên dù đã gửi RAW:** Auto upload phải ở chế độ JPEG only. File NEF/HEIF không được hiển thị.
 
 ## Lưu ý quan trọng: FTP server của bên thứ ba
@@ -125,6 +145,55 @@ Nếu máy ảnh không chịu kết nối, phương án dự phòng:
    ```
 
    Chế độ này quét thư mục mỗi giây và chỉ thêm file JPEG khi kích thước ổn định qua hai lần quét liên tiếp và có đủ dấu kết thúc JPEG, nên file đang copy dở sẽ không hiện. Độ trễ khoảng 1 đến 2 giây.
+
+## API của trang quản trị
+
+Trang `nikon_tether/static/index.html` chỉ nói chuyện với server qua các route dưới đây, nên một server khác (ví dụ app Android) phục vụ cùng trang đó chỉ cần làm đúng hợp đồng này.
+
+Mọi route quản trị chỉ trả lời khi kết nối đến từ loopback (`127.0.0.0/8`, `::1`); máy khác nhận `403`. Route ghi còn yêu cầu header `Origin` là `http://localhost:<cổng>`, `http://127.0.0.1:<cổng>` hoặc `http://[::1]:<cổng>` với đúng cổng trình xem, và `Content-Type: application/json`; thiếu thì `403`. Header `Host` phải là `localhost` hoặc một địa chỉ IP (chặn DNS rebinding), như mọi route khác. Thứ tự kiểm tra: `Host`, route có tồn tại (`404`), nguồn gửi (`403`), rồi mới phân tích body JSON.
+
+Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. Mọi cổng là số nguyên JSON (không nhận `true`, `21.0` hay chuỗi).
+
+```json
+{
+  "http_port": 8080,
+  "ftp": {"user": "nikon", "password": "12345678", "port": 2121, "passive_ports": [60000, 60100]}
+}
+```
+
+| Trường | Quy tắc |
+| --- | --- |
+| `http_port`, `ftp.port` | 1 đến 65535 |
+| `ftp.user` | 1 đến 32 ký tự `A-Z a-z 0-9 . _ -` |
+| `ftp.password` | 4 đến 32 ký tự ASCII in được từ `!` (0x21) tới `~` (0x7E), tức không có dấu cách |
+| `ftp.passive_ports` | mảng `[thấp, cao]`, 1024 ≤ thấp ≤ cao ≤ 65535 |
+| giữa các trường | `ftp.port` khác `http_port`; cả hai nằm ngoài dải PASV |
+
+`GET /api/admin/settings` trả `200`:
+
+```json
+{"settings": {...settings...}, "addresses": ["192.168.1.20"]}
+```
+
+`addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address và mã QR `http://<ip>:<http_port>`.
+
+`GET /api/admin/status` trả `200` với lần đăng nhập FTP gần nhất. Mật khẩu đã thử không bao giờ có trong đây. `at` là số giây Unix. Trạng thái về `none` mỗi khi cài đặt FTP đổi.
+
+```json
+{"camera": {"state": "none"}}
+{"camera": {"state": "logged_in", "ip": "192.168.1.31", "at": 1763441234.5}}
+{"camera": {"state": "login_failed", "ip": "192.168.1.31", "at": 1763441230.1, "wrong": "password"}}
+```
+
+`wrong` là `"user"` khi tên đăng nhập không khớp, ngược lại là `"password"`.
+
+`POST /api/admin/settings` với body là settings đầy đủ:
+
+- `200` với cùng body như `GET /api/admin/settings`, khi đã áp dụng xong. Nếu `http_port` đổi, server đã mở cổng mới trước khi trả lời và đóng cổng cũ (kể cả các luồng `/events` đang mở) ngay sau khi trả lời. Trang chuyển sang cổng mới, cùng tên host.
+- `400` với `{"errors": {"<trường>": "<mã>"}}` khi có lỗi. Không có gì thay đổi và server cũ vẫn chạy. Trường là `http_port`, `ftp.user`, `ftp.password`, `ftp.port`, `ftp.passive_ports`; `ftp` khi có `ftp` mà FTP đang tắt hoặc ngược lại; `""` khi body không phải một object JSON. Mã là `invalid` (sai quy tắc), `conflict` (trùng cổng khác), `in_use` (cổng đang có chương trình khác dùng), hoặc `unavailable` (không mở được cổng vì lý do khác). Trang tự viết câu báo lỗi tiếng Việt từ mã.
+- `409` khi một lần lưu khác đang được áp dụng.
+
+Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình.
 
 ## Chạy test
 

@@ -113,44 +113,50 @@ class Albums:
         return found
 
     def library(self, album: Album) -> PhotoLibrary | None:
-        if same_dir(album.folder, self.camera.directory):
-            return self.camera
-        own = self._own_library(album)
-        if own is not None:
-            return own if album.folder.is_dir() else None
-        # A scan of a slow drive must not hold up visitors of the other albums, who need self._lock for every request.
-        with self._build_lock:
-            if (own := self._own_library(album)) is not None or album.id not in self._albums or not album.folder.is_dir():
-                return own
-            library = PhotoLibrary(album.folder)
-            try:
-                library.scan()
-            except OSError as err:
-                # Such as macOS refusing Desktop or Documents to a program not given access to them.
-                log.warning("cannot read album %s: %s", album.folder, err)
+        built = self._built(album)
+        if built is None:
+            # A scan of a slow drive must not hold up visitors of the other albums, who need self._lock for every request.
+            with self._build_lock:
+                built = self._built(album) or self._build(album)
+            if built is None:
                 return None
-            with self._lock:
-                if album.id not in self._albums:
-                    return None
-                watcher = FolderWatcher(library, self.watch_seconds)
-                watcher.start()
-                self._own[album.id] = (library, watcher)
-        return library
+        library, watcher = built
+        return None if watcher is not None and watcher.missing else library
 
     def count(self, album: Album) -> int | None:
         """Without building a library, so showing the card starts no folder watcher while nobody can visit."""
-        library = self.camera if same_dir(album.folder, self.camera.directory) else self._own_library(album)
-        if library is not None:
-            return len(library.list())
+        built = self._built(album)
+        if built is not None:
+            library, watcher = built
+            return None if watcher is not None and watcher.missing else len(library.list())
         try:
             return len(list_jpegs(album.folder))
         except OSError:
             return None
 
-    def _own_library(self, album: Album) -> PhotoLibrary | None:
+    def _built(self, album: Album) -> tuple[PhotoLibrary, FolderWatcher | None] | None:
+        if same_dir(album.folder, self.camera.directory):
+            return self.camera, None
         with self._lock:
-            own = self._own.get(album.id)
-        return None if own is None else own[0]
+            return self._own.get(album.id)
+
+    def _build(self, album: Album) -> tuple[PhotoLibrary, FolderWatcher] | None:
+        if album.id not in self._albums or not album.folder.is_dir():
+            return None
+        library = PhotoLibrary(album.folder)
+        try:
+            library.scan()
+        except OSError as err:
+            # Such as macOS refusing Desktop or Documents to a program not given access to them.
+            log.warning("cannot read album %s: %s", album.folder, err)
+            return None
+        with self._lock:
+            if album.id not in self._albums:
+                return None
+            watcher = FolderWatcher(library, self.watch_seconds)
+            watcher.start()
+            own = self._own[album.id] = (library, watcher)
+        return own
 
     def add(self, folder: Path) -> Album:
         folder = Path(folder).expanduser().resolve()
@@ -345,13 +351,16 @@ def _funnel_port_allowed(caps: dict) -> bool:
     return True
 
 
+def _on_443(config: dict, hostport: str) -> tuple[dict, dict]:
+    handlers = ((config.get("Web") or {}).get(hostport) or {}).get("Handlers") or {}
+    return handlers, (config.get("TCP") or {}).get(str(FUNNEL_PORT)) or {}
+
+
 def _serving(serve: dict, host: str, port: int, old_port: int | None) -> RemoteState:
     hostport = f"{host}:{FUNNEL_PORT}"
-    handlers = ((serve.get("Web") or {}).get(hostport) or {}).get("Handlers") or {}
-    tcp = (serve.get("TCP") or {}).get(str(FUNNEL_PORT)) or {}
+    handlers, tcp = _on_443(serve, hostport)
     # A `tailscale funnel` left running in a terminal keeps its config apart from the --bg one.
-    foreground = [c for c in (serve.get("Foreground") or {}).values() if isinstance(c, dict)]
-    if any(((c.get("Web") or {}).get(hostport) or (c.get("TCP") or {}).get(str(FUNNEL_PORT))) for c in foreground):
+    if any(any(_on_443(c, hostport)) for c in (serve.get("Foreground") or {}).values() if isinstance(c, dict)):
         return "busy"
     proxy = handlers.get("/", {}).get("Proxy") if len(handlers) == 1 else None
     if proxy == f"http://127.0.0.1:{port}" and (serve.get("AllowFunnel") or {}).get(hostport):
@@ -472,11 +481,12 @@ class Share:
 
     def _funnel(self) -> int | None:
         port = self.config.get("share_funnel")
-        return port if isinstance(port, int) else None
+        return port if type(port) is int else None
 
     def _remember(self, remote: Remote) -> Remote:
-        funnel = {"on": self.port, "off": None}.get(remote.state, self._funnel())
-        if funnel != self._funnel():
+        saved = self._funnel()
+        funnel = self.port if remote.state == "on" else None if remote.state == "off" else saved
+        if funnel != saved:
             try:
                 self.config.update(share_funnel=funnel)
             except OSError as err:

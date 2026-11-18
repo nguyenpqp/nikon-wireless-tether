@@ -453,6 +453,20 @@ class LiveAlbumTests(AlbumCase):
             stream = self.stream(self.link(self.on_camera, "events"))
         self.assertTrue(stream.closed.wait(5), "the page reconnects instead of hearing the private folder")
         self.assertFalse((private / ".thumbs").exists(), "nothing rendered from the private folder")
+        self.camera.switch(self.camera_dir)
+        self.assertIs(self.albums.library(self.on_camera), self.camera)
+        look_up = self.camera.path
+
+        def looked_up_then_moved(name):
+            path = look_up(name)
+            self.camera.switch(private)
+            return path
+
+        for rest in ("api/photos/CAM_0001.JPG", "thumbs/CAM_0001.JPG"):
+            with self.subTest(rest, moved="after the check"), mock.patch.object(self.camera, "path", looked_up_then_moved):
+                status, _, body = self.get(self.link(self.on_camera, rest))
+                self.assertEqual(status, 404, body[:200])
+            self.camera.switch(self.camera_dir)
 
     def test_camera_moving_away_leaves_the_album_on_its_folder(self):
         album = self.stream(self.link(self.on_camera, "events"))
@@ -531,6 +545,9 @@ class ShareCase(unittest.TestCase):
 
     def tailscale_calls(self) -> list[list[str]]:
         return json.loads(self.tailscale_state.read_text()).get("calls", [])
+
+    def serve(self) -> dict:
+        return json.loads(self.tailscale_state.read_text())["serve"]
 
     def act(self, action: str, body: dict | None = None) -> tuple[int, dict]:
         return post_from_viewer(self.lan.port, f"/api/admin/share/{action}", body=json.dumps(body or {}).encode())
@@ -620,7 +637,7 @@ class FunnelTests(ShareCase):
         self.assertEqual(state["remote"]["state"], "busy")
         self.act("off")
         self.assertEqual({c[1] for c in self.tailscale_calls() if c[0] == "funnel"}, {"status"}, "only read, never changed")
-        self.assertEqual(json.loads(self.tailscale_state.read_text())["serve"], serve)
+        self.assertEqual(self.serve(), serve)
 
     def test_each_tailscale_problem_is_named_and_changes_nothing(self):
         def without(cap):
@@ -661,7 +678,7 @@ class FunnelTests(ShareCase):
         self.share.stop()
         self.port = free_port()
         again = self.make_share()
-        proxy = lambda: json.loads(self.tailscale_state.read_text())["serve"].get("Web", {}).get(f"{HOST}:443", {}).get("Handlers", {}).get("/", {}).get("Proxy")
+        proxy = lambda: self.serve().get("Web", {}).get(f"{HOST}:443", {}).get("Handlers", {}).get("/", {}).get("Proxy")
         self.assertTrue(wait_until(lambda: proxy() == f"http://127.0.0.1:{self.port}"), "the launch re-points Funnel")
         self.assertEqual(again.state()["remote"]["state"], "on")
         self.assertEqual(self.album_get(f"/a/{album['secret']}/api/folder"), 200)
@@ -671,11 +688,11 @@ class FunnelTests(ShareCase):
         running = json.loads(self.tailscale_state.read_text())
         self.tailscale_state.write_text(json.dumps({**running, "status": {**READY, "BackendState": "Stopped"}}))
         self.assertEqual(self.act("off")[0], 200)
-        self.assertTrue(json.loads(self.tailscale_state.read_text())["serve"], "Tailscale could not be reached")
+        self.assertTrue(self.serve(), "Tailscale could not be reached")
         self.share.stop()
         self.tailscale_state.write_text(json.dumps({**json.loads(self.tailscale_state.read_text()), "status": READY}))
         self.make_share()
-        self.assertTrue(wait_until(lambda: json.loads(self.tailscale_state.read_text())["serve"] == {}), "the program's Funnel is gone")
+        self.assertTrue(wait_until(lambda: self.serve() == {}), "the program's Funnel is gone")
         self.assertTrue(wait_until(lambda: json.loads(self.config_path.read_text())["share_funnel"] is None), "and is not retried again")
 
     def test_a_failed_save_leaves_nothing_listening(self):
@@ -691,14 +708,14 @@ class FunnelTests(ShareCase):
             self.assertEqual(self.act("off"), (500, {"error": "unsaved"}))
         with self.assertRaises(OSError):
             self.album_get(f"/a/{album['secret']}/")
-        self.assertEqual(json.loads(self.tailscale_state.read_text())["serve"], {}, "Funnel is off with the listener")
+        self.assertEqual(self.serve(), {}, "Funnel is off with the listener")
 
     def test_a_late_funnel_step_follows_the_latest_switch(self):
         """'Kiểm tra lại' then 'Tắt chia sẻ' can overlap; Funnel must end as the last switch left it."""
         self.act("on")
         self.act("off")
         self.share._follow()
-        self.assertEqual(json.loads(self.tailscale_state.read_text())["serve"], {})
+        self.assertEqual(self.serve(), {})
 
     def test_funnel_never_publishes_another_program_on_the_album_port(self):
         """Funnel proxies to 127.0.0.1:<port>, so whatever holds the port while this program cannot would be on the internet."""
@@ -707,7 +724,7 @@ class FunnelTests(ShareCase):
         other = socket.create_server(("127.0.0.1", self.port))
         self.addCleanup(other.close)
         again = self.make_share()
-        self.assertTrue(wait_until(lambda: json.loads(self.tailscale_state.read_text())["serve"] == {}), "the launch turns Funnel off")
+        self.assertTrue(wait_until(lambda: self.serve() == {}), "the launch turns Funnel off")
         self.assertEqual((again.state()["listening"], again.state()["error"]), (False, "port_in_use"))
 
     def test_showing_the_card_starts_no_folder_watcher(self):

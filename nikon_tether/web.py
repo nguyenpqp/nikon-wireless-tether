@@ -390,13 +390,13 @@ class _Handler(BaseHTTPRequestHandler):
         album = self.scope.album
         return album is not None and not same_dir(self.scope.library.directory, album.folder)
 
-    def _within_album(self, path: Path) -> bool:
+    def _within_album(self, *paths: Path) -> bool:
         if self.scope.album is None:
             return True
         # The album's own folder, not the library's: the camera's library may have just moved to another folder.
         root = os.path.normcase(os.path.realpath(self.scope.album.folder))
         allowed = {root, *(os.path.join(root, kind.dir) for kind in RENDITIONS)}
-        return os.path.dirname(os.path.normcase(os.path.realpath(path))) in allowed
+        return all(os.path.dirname(os.path.normcase(os.path.realpath(path))) in allowed for path in paths)
 
     def _send_json(self, status: int, data: dict):
         self._send(status, json.dumps(data).encode(), "application/json")
@@ -440,6 +440,8 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._within_album(library.path(name)):
                 raise KeyError(name)
             photo, details = library.details(name)
+            if self._album_moved():
+                raise KeyError(name)
         except KeyError:
             self._send(404, b"not found", "text/plain")
             return
@@ -450,9 +452,10 @@ class _Handler(BaseHTTPRequestHandler):
         with ExitStack() as serving:
             try:
                 path = library.path(name)
+                target = path if kind is None else path.parent / kind.dir / name
                 # Checked before rendering too, or a rendition would copy what a symlink points at into the album's folder,
                 # or write through a symlinked rendition folder over a file outside it.
-                if not self._within_album(path) or (kind is not None and not self._within_album(path.parent / kind.dir / name)):
+                if not self._within_album(path, target):
                     raise KeyError(name)
                 if kind is not None:
                     path = serving.enter_context(library.rendition(name, kind, self._client_gone))
@@ -486,10 +489,11 @@ class _Handler(BaseHTTPRequestHandler):
     def _stream_events(self, tail: str):
         scope, station = self.scope, self.server.station
         library, album, admin = scope.library, scope.album, scope.role is Role.ADMIN
+        q = library.subscribe()
         if not self.server.open_stream(scope):
+            library.unsubscribe(q)
             self._send(429, b"too many open event streams", "text/plain")
             return
-        q = library.subscribe()
         self.server.add_stream(q)
         self.close_connection = True
         try:

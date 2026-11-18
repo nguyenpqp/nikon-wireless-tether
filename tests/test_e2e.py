@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nikon_tether.ftp import FtpService  # noqa: E402
 from nikon_tether.library import PREVIEW, FolderWatcher, PhotoLibrary  # noqa: E402
-from nikon_tether.web import ViewerServer, is_loopback  # noqa: E402
+from nikon_tether.web import IMMUTABLE, ViewerServer, is_loopback  # noqa: E402
 import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
 
@@ -240,8 +240,21 @@ class CameraUploadTests(AppCase):
         self.assertTrue(wait_until(lambda: len(self.library.list()) == 2))
         for name, _, expected in cases:
             with self.subTest(name):
-                with Image.open(self.library.rendition(name, PREVIEW)) as preview:
+                status, ctype, body = self.http_get(f"/previews/{name}")
+                self.assertEqual((status, ctype), (200, "image/jpeg"))
+                with Image.open(io.BytesIO(body)) as preview:
                     self.assertEqual(preview.size, expected)
+
+    def test_preview_is_cached_by_the_browser_for_good(self):
+        """The page adds ?v=<received_at> to the URL, so stepping back to a photo must not fetch its preview again."""
+        self.upload(self.connect_ftp(), "DSC_0006.JPG", make_jpeg(seed=7))
+        self.assertTrue(wait_until(lambda: self.library.has("DSC_0006.JPG")))
+        conn = http.client.HTTPConnection("127.0.0.1", self.web.port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request("GET", "/previews/DSC_0006.JPG?v=1")
+        response = conn.getresponse()
+        response.read()
+        self.assertEqual((response.status, response.getheader("Cache-Control")), (200, IMMUTABLE))
 
 
 class ViewerSecurityTests(AppCase):
@@ -256,6 +269,8 @@ class ViewerSecurityTests(AppCase):
             "/photos/..%2f..%2fsecret",
             "/photos/..%2fsecret.jpg",
             "/thumbs/..%2fsecret.jpg",
+            "/previews/..%2fsecret.jpg",
+            "/previews/missing.jpg",
             "/photos/../secret.jpg",
             "/photos/missing.jpg",
         ):

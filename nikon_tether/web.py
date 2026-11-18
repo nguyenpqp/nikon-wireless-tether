@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from . import folder_dialog
-from .library import THUMB, FolderChanged, PhotoLibrary, folder_name
+from .library import PREVIEW, THUMB, FolderChanged, PhotoLibrary, Rendition, folder_name
 
 log = logging.getLogger(__name__)
 
@@ -88,9 +88,11 @@ class _Handler(BaseHTTPRequestHandler):
             elif path == "/events":
                 self._stream_events()
             elif path.startswith("/photos/"):
-                self._send_photo(path.removeprefix("/photos/"), thumbnail=False)
+                self._send_photo(path.removeprefix("/photos/"), None)
             elif path.startswith("/thumbs/"):
-                self._send_photo(path.removeprefix("/thumbs/"), thumbnail=True)
+                self._send_photo(path.removeprefix("/thumbs/"), THUMB)
+            elif path.startswith("/previews/"):
+                self._send_photo(path.removeprefix("/previews/"), PREVIEW)
             else:
                 self._send(404, b"not found", "text/plain")
         except ConnectionError:
@@ -193,10 +195,10 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
             shutil.copyfileobj(f, self.wfile)
 
-    def _send_photo(self, name: str, thumbnail: bool):
+    def _send_photo(self, name: str, kind: Rendition | None):
         library = self.server.library
         try:
-            path = library.rendition(name, THUMB) if thumbnail else library.path(name)
+            path = library.path(name) if kind is None else library.rendition(name, kind)
         except KeyError:
             self._send(404, b"not found", "text/plain")
             return

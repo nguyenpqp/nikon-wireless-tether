@@ -294,7 +294,7 @@ class PhotoLibrary:
                 raise KeyError(name)
             return self.directory / name
 
-    def rendition(self, name: str, kind: Rendition, abandoned: Callable[[], bool] = lambda: False) -> Path:
+    def rendition(self, name: str, kind: Rendition, abandoned: Callable[[], bool] | None = None) -> Path:
         source = self.path(name)
         target = source.parent / kind.dir / name
         if _is_fresh(target, source):
@@ -320,8 +320,8 @@ class PhotoLibrary:
 
 
 @contextmanager
-def _acquired(lock, abandoned: Callable[[], bool]):
-    while not lock.acquire(timeout=0.05):
+def _acquired(lock, abandoned: Callable[[], bool] | None):
+    while not lock.acquire(timeout=-1 if abandoned is None else 0.05):
         if abandoned():
             raise Abandoned
     try:

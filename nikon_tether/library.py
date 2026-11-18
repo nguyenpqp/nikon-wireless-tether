@@ -359,25 +359,24 @@ class FolderWatcher:
     def poll(self) -> None:
         listed = {p.name: p.bytes for p in self.library.list()}
         for entry in list_jpegs(self.library.directory):
-            path = Path(entry.path)
+            name, path = entry.name, Path(entry.path)
             try:
                 size = entry.stat().st_size
-                if listed.get(entry.name) == size:
+                if listed.get(name) == size:
                     continue
-                stable = size > 0 and self._last_size.get(path.name) == size
-                self._last_size[path.name] = size
+                stable = size > 0 and self._last_size.get(name) == size
+                self._last_size[name] = size
                 if not (stable and has_jpeg_end_marker(path)):
                     continue
-                del self._last_size[path.name]
-                if entry.name not in listed:
-                    self.library.add(path)
-                    continue
-                # A listed photo grew, as when the other FTP server resumes an upload cut off before this launch.
-                # Its index stays, so only a new listing makes viewers drop their copy.
-                self.library.scan(announce=True)
-                return
+                del self._last_size[name]
+                if name in listed:
+                    # A listed photo grew, as when the other FTP server resumes an upload cut off before this launch.
+                    # Its index stays, so only a new listing makes viewers drop their copy.
+                    self.library.scan(announce=True)
+                    return
+                self.library.add(path)
             except (OSError, ValueError) as err:
-                log.warning("cannot read %s yet: %s", path.name, err)
+                log.warning("cannot read %s yet: %s", name, err)
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="folder-watcher", daemon=True)

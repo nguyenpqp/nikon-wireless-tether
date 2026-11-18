@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import errno
 import ftplib
 import http.client
@@ -132,6 +133,19 @@ class AppCase(unittest.TestCase):
 
     def upload(self, ftp: ftplib.FTP, name: str, payload: bytes) -> None:
         ftp.storbinary(f"STOR {name}", io.BytesIO(payload))
+
+    @contextlib.contextmanager
+    def released_connections(self):
+        """Yields the list of connections the viewer has let go of so far, so a test can wait for a handler to end."""
+        released: list[socket.socket] = []
+        shutdown_request = self.web.shutdown_request
+
+        def release(request):
+            shutdown_request(request)
+            released.append(request)
+
+        with mock.patch.object(self.web, "shutdown_request", release):
+            yield released
 
     def json_get(self, path: str):
         status, data = get_json(self.web.port, path)
@@ -358,7 +372,7 @@ class LargeFolderTests(AppCase):
         self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
 
     def test_listed_photo_with_data_after_its_end_marker_shows_its_details(self):
-        """Some cameras and editors append data after the image; a photo the grid lists and draws must also show its size and EXIF."""
+        """Listing and drawing a photo never look at its tail, so its details must not either: size and EXIF sit at the start of the file."""
         self.seed(1)
         trailer = self.photos_dir / "DSC_TAIL.JPG"
         trailer.write_bytes(make_jpeg(seed=6) + b"trailer written after the image" * 4)
@@ -434,14 +448,7 @@ class LargeFolderTests(AppCase):
                 gate.wait(10)
             return real_open(path, *args, **kwargs)
 
-        let_go = []
-        shutdown_request = self.web.shutdown_request
-
-        def release(request):
-            let_go.append(request)
-            shutdown_request(request)
-
-        with mock.patch("nikon_tether.library.Image.open", held_open), mock.patch.object(self.web, "shutdown_request", release):
+        with mock.patch("nikon_tether.library.Image.open", held_open), self.released_connections() as let_go:
             for name in busy:
                 threading.Thread(target=self.http_get, args=(f"/previews/{name}",), daemon=True).start()
             self.assertTrue(wait_until(lambda: len(rendering) == len(busy)))
@@ -484,20 +491,13 @@ class ViewerSecurityTests(AppCase):
 class ClientDisconnectTests(AppCase):
     def serve_one_connection(self, use) -> str:
         """Runs use(socket) on a fresh connection and returns what the server printed by the time it let that connection go."""
-        released = threading.Event()
-        shutdown_request = self.web.shutdown_request
-
-        def release(request):
-            shutdown_request(request)
-            released.set()
-
-        with mock.patch.object(self.web, "shutdown_request", release), mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+        with self.released_connections() as released, mock.patch("sys.stderr", new_callable=io.StringIO) as err:
             sock = socket.create_connection(("127.0.0.1", self.web.port), timeout=10)
             try:
                 use(sock)
             finally:
                 sock.close()
-            self.assertTrue(released.wait(5))
+            self.assertTrue(wait_until(lambda: released))
         return err.getvalue()
 
     def test_browser_dropping_a_connection_prints_nothing(self):

@@ -148,7 +148,8 @@ body.ios #photo:not(.full) { -webkit-touch-callout: none; }
 #title.noted #title-text, #title:not(.noted) #note { visibility: hidden; }
 #filename { min-width: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; }
 #time { flex: none; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
-#note { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Wraps rather than truncates, so the save hint reads in full beside the phone's row of buttons. */
+#note { align-self: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--dim); font-size: 13px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 #note.error { color: var(--warn); }
 .barbtn {
   display: grid;
@@ -789,7 +790,7 @@ function renderDownload(p) {
   a.href = fullUrl(p);
   a.download = p.name;
   clearTimeout(armTimer);
-  setDownloadState(downloaded.has(downloadKey(p)) ? "done" : "new");
+  setDownloadState(!IOS && downloaded.has(downloadKey(p)) ? "done" : "new");
 }
 
 $("download").onclick = (e) => {

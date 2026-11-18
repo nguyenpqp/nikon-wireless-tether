@@ -104,6 +104,8 @@ if sys.platform == "darwin":
         return _send_id(_objc.objc_getClass(b"NSFileManager"), b"defaultManager")
 
     def _error_text(error) -> str:
+        if not error.value:
+            return "the Trash refused it without saying why"
         return _send_str(_send_id(error, b"localizedDescription"), b"UTF8String").decode("utf-8", "replace")
 
     def available(directory: Path) -> bool:
@@ -154,7 +156,7 @@ elif sys.platform == "win32":
         return ctypes.windll.kernel32.GetDriveTypeW(root.value) == _DRIVE_FIXED
 
     def move(path: Path) -> None:
-        op = _FileOp(wFunc=_FO_DELETE, pFrom=str(path.resolve()) + "\0", fFlags=_FLAGS)
+        op = _FileOp(wFunc=_FO_DELETE, pFrom=str(path.parent.resolve() / path.name) + "\0", fFlags=_FLAGS)
         code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
         if code:
             raise OSError(f"SHFileOperationW failed with code {code:#x}")

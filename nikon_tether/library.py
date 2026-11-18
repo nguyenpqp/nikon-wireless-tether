@@ -312,14 +312,11 @@ class PhotoLibrary:
                 held.enter_context(self._render_lock(target))
             try:
                 stat = path.stat()
-            except FileNotFoundError:
-                stat = None
-            # A photo edited in place has a new size too, but nothing writes to it any more.
-            if stat and stat.st_size != photo.bytes and time.time() - stat.st_mtime < STILL_ARRIVING_SECONDS:
-                return "receiving"
-            with self._lock:
-                self._leaving.add(photo.name)
-            try:
+                # A photo edited in place has a new size too, but nothing writes to it any more.
+                if stat.st_size != photo.bytes and time.time() - stat.st_mtime < STILL_ARRIVING_SECONDS:
+                    return "receiving"
+                with self._lock:
+                    self._leaving.add(photo.name)
                 if permanent:
                     path.unlink()
                 else:

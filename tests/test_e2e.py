@@ -1378,6 +1378,18 @@ class DeleteTests(AppCase):
         self.assertEqual(self.listed(), [(0, "DSC_0000.JPG"), (1, "DSC_0003.JPG"), (2, "DSC_0001.JPG")])
         self.assertEqual(self.http_get("/photos/DSC_0001.JPG")[2], shot)
 
+    def test_photo_that_cannot_even_be_looked_at_is_reported_and_the_others_still_go(self):
+        real_stat = Path.stat
+
+        def stat(path, *args, **kwargs):
+            if path.name == "DSC_0002.JPG":
+                raise PermissionError(13, "Permission denied")
+            return real_stat(path, *args, **kwargs)
+
+        with mock.patch.object(Path, "stat", stat):
+            status, body = self.delete([1, 2])
+        self.assertEqual((status, body), (200, {"deleted": ["DSC_0001.JPG"], "failed": [{"name": "DSC_0002.JPG", "reason": "failed"}]}))
+
     def test_photos_already_in_the_trash_leave_the_listing_when_a_later_one_breaks(self):
         """Left listed, they would show as broken tiles on every page until a restart."""
         def break_on_second(path):
@@ -1394,6 +1406,8 @@ class DeleteTests(AppCase):
         (self.photos_dir / "DSC_0000.JPG").unlink()
         self.assertEqual(self.delete([0]), (200, {"deleted": ["DSC_0000.JPG"], "failed": []}))
         self.assertEqual(len(self.listed()), 3)
+        # The macOS Trash reports a missing file as a plain error, which would keep it listed as a failure.
+        self.trash_move.assert_not_called()
 
     def test_malformed_requests_delete_nothing(self):
         epoch = self.epoch()

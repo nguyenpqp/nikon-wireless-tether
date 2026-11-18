@@ -51,7 +51,7 @@ def main() -> int:
 
     rows = adb(
         serial, "shell", "content", "query", "--uri", "content://media/external/images/media",
-        "--projection", "_id:_display_name:relative_path",
+        "--projection", "_display_name:relative_path",
     ).decode()
     mine = [line for line in rows.splitlines() if f"DSC_{stem}" in line]
     print("\n".join(mine))
@@ -64,8 +64,8 @@ def main() -> int:
         if "relative_path=Pictures/NikonTether/" not in line:
             failures.append(f"{name} not in Pictures/NikonTether: {line!r}")
             continue
-        media_id = re.search(r"_id=(\d+)", line).group(1)
-        stored = adb(serial, "exec-out", "content", "read", "--uri", f"content://media/external/images/media/{media_id}")
+        # `adb shell content read` fails on API 29 with a SecurityException, so read the file itself.
+        stored = adb(serial, "exec-out", "cat", f"/sdcard/Pictures/NikonTether/{name}")
         if stored != data:
             failures.append(f"{name}: stored {len(stored)} bytes differ from the {len(data)} sent")
 

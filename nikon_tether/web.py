@@ -276,7 +276,6 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(404, b"not found", "text/plain")
             return
         except OSError as err:
-            # A file cut short before this run is listed without being opened, so it fails here, once per request.
             log.warning("cannot serve %s: %s", name, err)
             self._send(500, b"cannot read photo", "text/plain")
             return

@@ -40,9 +40,7 @@ class Rendition:
 THUMB = Rendition(".thumbs", 320, 82)
 PREVIEW = Rendition(".previews", 1500, 85)
 RENDITIONS = (THUMB, PREVIEW)
-# Viewers ask for renditions as they scroll, and the same PC is receiving the shoot, so each kind gets half the cores.
-# Separate pools, so a preview for the photo just opened never waits behind a grid's worth of thumbs.
-RENDER_SLOTS = max(1, (os.cpu_count() or 2) // 2)
+RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
 
 
 class IncompleteJpeg(ValueError):
@@ -61,8 +59,6 @@ class Exif:
 
 @dataclass(frozen=True)
 class Photo:
-    """What a directory listing tells about a photo, without opening it. index is its place in the folder, oldest first."""
-
     index: int
     name: str
     received_at: float
@@ -196,7 +192,7 @@ class PhotoLibrary:
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._render_locks: dict[Path, threading.Lock] = {}
-        self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS) for kind in RENDITIONS}
+        self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
 
     def scan(self) -> None:
         self._replace(self.directory, _scan(self.directory), announce=False)
@@ -210,7 +206,6 @@ class PhotoLibrary:
     def _replace(self, directory: Path, found: list[Photo], announce: bool) -> None:
         with self._lock:
             self.directory = directory
-            # Indexes count from the oldest photo of one listing, so a page holding them must learn the listing changed.
             self.epoch = uuid.uuid4().hex[:12]
             self._photos = found
             self._by_name = {p.name: p for p in found}
@@ -256,7 +251,6 @@ class PhotoLibrary:
             return list(self._photos)
 
     def page(self, before: int | None, limit: int) -> tuple[str, int, list[Photo]]:
-        """The photos just below index `before` (the newest when None), oldest first, with the epoch and total they belong to."""
         with self._lock:
             total = len(self._photos)
             end = total if before is None else min(max(before, 0), total)
@@ -318,7 +312,6 @@ def _is_fresh(target: Path, source: Path) -> bool:
 
 
 def _scan(directory: Path) -> list[Photo]:
-    """Lists without opening any photo: on a folder of thousands, reading each file is what made startup take seconds."""
     found = []
     for entry in list_jpegs(directory):
         try:
@@ -371,11 +364,6 @@ class FolderWatcher:
 
 
 class Prerenderer:
-    """Renders the thumb and preview of each photo that arrives, newest first, because viewers that follow the shoot open it at once.
-
-    Photos already in the folder are rendered only when a viewer asks for them.
-    """
-
     _STOP = object()
 
     def __init__(self, library: PhotoLibrary):
@@ -392,7 +380,6 @@ class Prerenderer:
         self.library.unsubscribe(self._events)
 
     def _run(self) -> None:
-        # A stack, so during a burst the newest shot, the one viewers show, is rendered first.
         pending: list[tuple[Rendition, str]] = []
         while True:
             try:

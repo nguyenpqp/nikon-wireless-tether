@@ -13,7 +13,7 @@ from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import folder_dialog
 from .library import PREVIEW, THUMB, FolderChanged, PhotoLibrary, Rendition, folder_name
@@ -28,6 +28,7 @@ STATIC = Path(__file__).parent / "static"
 INDEX = STATIC / "index.html"
 QR_SCRIPT = STATIC / "qrcode.js"
 HEARTBEAT_SECONDS = 15
+PAGE_DEFAULT, PAGE_MAX = 200, 1000
 # Photo names are unique (uploads never overwrite) and the page adds ?v=<received_at>, so caching is safe.
 IMMUTABLE = "public, max-age=31536000, immutable"
 _LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
@@ -84,7 +85,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not host_allowed(self.headers.get("Host")):
             self._send(403, b"forbidden host", "text/plain")
             return
-        path = unquote(urlsplit(self.path).path)
+        url = urlsplit(self.path)
+        path = unquote(url.path)
         try:
             if path == "/":
                 self._send_file(INDEX, "text/html; charset=utf-8", "no-cache")
@@ -95,8 +97,9 @@ class _Handler(BaseHTTPRequestHandler):
             elif path in ("/api/admin/settings", "/api/admin/status"):
                 self._send_admin(path)
             elif path == "/api/photos":
-                body = json.dumps([p.to_dict() for p in self.server.library.list()]).encode()
-                self._send(200, body, "application/json", "no-store")
+                self._send_page(parse_qs(url.query, keep_blank_values=True))
+            elif path.startswith("/api/photos/"):
+                self._send_details(path.removeprefix("/api/photos/"))
             elif path == "/events":
                 self._stream_events()
             elif path.startswith("/photos/"):
@@ -247,6 +250,24 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
             shutil.copyfileobj(f, self.wfile)
 
+    def _send_page(self, query: dict[str, list[str]]):
+        try:
+            before = int(query["before"][0]) if "before" in query else None
+            limit = min(max(int(query.get("limit", [PAGE_DEFAULT])[0]), 1), PAGE_MAX)
+        except ValueError:
+            self._send(400, b"before and limit must be integers", "text/plain")
+            return
+        epoch, total, photos = self.server.library.page(before, limit)
+        self._send_json(200, {"epoch": epoch, "total": total, "photos": [p.to_dict() for p in photos]})
+
+    def _send_details(self, name: str):
+        try:
+            photo, details = self.server.library.details(name)
+        except KeyError:
+            self._send(404, b"not found", "text/plain")
+            return
+        self._send_json(200, {**photo.to_dict(), **details.to_dict()})
+
     def _send_photo(self, name: str, kind: Rendition | None):
         library = self.server.library
         try:
@@ -254,8 +275,9 @@ class _Handler(BaseHTTPRequestHandler):
         except KeyError:
             self._send(404, b"not found", "text/plain")
             return
-        except OSError:
-            log.exception("cannot serve %s", name)
+        except OSError as err:
+            # A file cut short before this run is listed without being opened, so it fails here, once per request.
+            log.warning("cannot serve %s: %s", name, err)
             self._send(500, b"cannot read photo", "text/plain")
             return
         self._send_file(path, "image/jpeg", IMMUTABLE)
@@ -280,9 +302,9 @@ class _Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": heartbeat\n\n")
                     continue
                 if isinstance(item, FolderChanged):
-                    event, data = "folder-changed", {"name": item.name}
+                    event, data = "folder-changed", {"name": item.name, "epoch": item.epoch}
                 else:
-                    event, data = "photo-added", item.to_dict()
+                    event, data = "photo-added", {**item.photo.to_dict(), "epoch": item.epoch}
                 self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
         except OSError:
             pass

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import dataclasses
 import itertools
 import logging
 import os
@@ -8,6 +7,7 @@ import queue
 import shutil
 import threading
 import time
+import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -58,9 +58,19 @@ class Exif:
 
 @dataclass(frozen=True)
 class Photo:
+    """What a directory listing tells about a photo, without opening it. index is its place in the folder, oldest first."""
+
+    index: int
     name: str
     received_at: float
     bytes: int
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class Details:
     width: int | None = None
     height: int | None = None
     exif: Exif = field(default_factory=Exif)
@@ -70,8 +80,15 @@ class Photo:
 
 
 @dataclass(frozen=True)
+class Added:
+    epoch: str
+    photo: Photo
+
+
+@dataclass(frozen=True)
 class FolderChanged:
     name: str
+    epoch: str
 
 
 def folder_name(directory: Path) -> str:
@@ -96,12 +113,9 @@ def is_jpeg_name(name: str) -> bool:
     return Path(name).suffix.lower() in JPEG_SUFFIXES
 
 
-def list_jpegs(directory: Path) -> list[Path]:
-    return [
-        p
-        for p in directory.iterdir()
-        if p.is_file() and not p.name.startswith(".") and is_jpeg_name(p.name)
-    ]
+def list_jpegs(directory: Path) -> list[os.DirEntry]:
+    with os.scandir(directory) as entries:
+        return [e for e in entries if e.is_file() and not e.name.startswith(".") and is_jpeg_name(e.name)]
 
 
 def has_jpeg_end_marker(path: Path) -> bool:
@@ -155,7 +169,7 @@ def read_exif(image: Image.Image) -> Exif:
         return Exif()
 
 
-def describe(path: Path, received_at: float) -> Photo:
+def describe(path: Path) -> Details:
     if not has_jpeg_end_marker(path):
         raise IncompleteJpeg(path.name)
     try:
@@ -163,63 +177,63 @@ def describe(path: Path, received_at: float) -> Photo:
             width, height = image.size
             if image.getexif().get(_TAG_ORIENTATION) in (5, 6, 7, 8):
                 width, height = height, width
-            exif = read_exif(image)
+            return Details(width=width, height=height, exif=read_exif(image))
     except OSError as err:
         raise ValueError(f"{path.name}: not a readable JPEG ({err})") from err
-    return Photo(
-        name=path.name,
-        received_at=received_at,
-        bytes=path.stat().st_size,
-        width=width,
-        height=height,
-        exif=exif,
-    )
 
 
 class PhotoLibrary:
     def __init__(self, directory: Path):
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
+        self.epoch = ""
         self._photos: list[Photo] = []
         self._by_name: dict[str, Photo] = {}
+        self._details: dict[str, Details] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._render_locks: dict[Path, threading.Lock] = {}
 
     def scan(self) -> None:
-        found = _scan(self.directory)
-        with self._lock:
-            self._photos = found
-            self._by_name = {p.name: p for p in found}
+        self._replace(self.directory, _scan(self.directory), announce=False)
 
     def switch(self, directory: Path) -> None:
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
-        found = _scan(directory)
+        self._replace(directory, _scan(directory), announce=True)
+        log.info("switched folder to %s", directory)
+
+    def _replace(self, directory: Path, found: list[Photo], announce: bool) -> None:
         with self._lock:
             self.directory = directory
+            # Indexes count from the oldest photo of one listing, so a page holding them must learn the listing changed.
+            self.epoch = uuid.uuid4().hex[:12]
             self._photos = found
             self._by_name = {p.name: p for p in found}
-            for q in self._subscribers:
-                q.put(FolderChanged(folder_name(directory)))
-        log.info("switched folder to %s", directory)
+            self._details = {}
+            if announce:
+                for q in self._subscribers:
+                    q.put(FolderChanged(folder_name(directory), self.epoch))
 
     def add(self, path: Path) -> Photo:
         path = Path(path)
-        photo = describe(path, time.time())
+        details = describe(path)
+        size = path.stat().st_size
         with self._lock:
             if not same_dir(path.parent, self.directory):
                 # An FTP session that logged in before a folder switch still writes under the old folder.
                 target = unused_path(self.directory / path.name)
                 shutil.move(path, target)
-                photo = dataclasses.replace(photo, name=target.name)
-            existing = self._by_name.get(photo.name)
+                path = target
+            existing = self._by_name.get(path.name)
             if existing is not None:
                 return existing
+            photo = Photo(index=len(self._photos), name=path.name, received_at=time.time(), bytes=size)
             self._photos.append(photo)
             self._by_name[photo.name] = photo
+            self._details[photo.name] = details
             for q in self._subscribers:
-                q.put(photo)
+                q.put(Added(self.epoch, photo))
         log.info("new photo %s", photo.name)
         return photo
 
@@ -236,6 +250,29 @@ class PhotoLibrary:
     def list(self) -> list[Photo]:
         with self._lock:
             return list(self._photos)
+
+    def page(self, before: int | None, limit: int) -> tuple[str, int, list[Photo]]:
+        """The photos just below index `before` (the newest when None), oldest first, with the epoch and total they belong to."""
+        with self._lock:
+            total = len(self._photos)
+            end = total if before is None else min(max(before, 0), total)
+            return self.epoch, total, self._photos[max(0, end - limit) : end]
+
+    def details(self, name: str) -> tuple[Photo, Details]:
+        with self._lock:
+            photo = self._by_name[name]
+            known = self._details.get(name)
+            directory = self.directory
+        if known is None:
+            try:
+                known = describe(directory / name)
+            except (OSError, ValueError) as err:
+                log.warning("cannot read %s: %s", name, err)
+                known = Details()
+            with self._lock:
+                if self._by_name.get(name) is photo:
+                    self._details[name] = known
+        return photo, known
 
     def has(self, name: str) -> bool:
         with self._lock:
@@ -277,14 +314,17 @@ def _is_fresh(target: Path, source: Path) -> bool:
 
 
 def _scan(directory: Path) -> list[Photo]:
-    found: list[Photo] = []
-    for path in list_jpegs(directory):
+    """Lists without opening any photo: on a folder of thousands, reading each file is what made startup take seconds."""
+    found = []
+    for entry in list_jpegs(directory):
         try:
-            found.append(describe(path, path.stat().st_mtime))
-        except ValueError as err:
-            log.warning("skipping %s: %s", path.name, err)
-    found.sort(key=lambda p: (p.received_at, p.name))
-    return found
+            stat = entry.stat()
+        except OSError as err:
+            log.warning("skipping %s: %s", entry.name, err)
+            continue
+        found.append((stat.st_mtime, entry.name, stat.st_size))
+    found.sort()
+    return [Photo(index=i, name=name, received_at=mtime, bytes=size) for i, (mtime, name, size) in enumerate(found)]
 
 
 class FolderWatcher:
@@ -298,9 +338,10 @@ class FolderWatcher:
         self._thread: threading.Thread | None = None
 
     def poll(self) -> None:
-        for path in list_jpegs(self.library.directory):
-            if self.library.has(path.name):
+        for entry in list_jpegs(self.library.directory):
+            if self.library.has(entry.name):
                 continue
+            path = Path(entry.path)
             try:
                 size = path.stat().st_size
                 stable = size > 0 and self._last_size.get(path.name) == size
@@ -361,7 +402,7 @@ class Prerenderer:
             if isinstance(event, FolderChanged):
                 pending = self._backlog()
             else:
-                pending += [(kind, event.name) for kind in reversed(RENDITIONS)]
+                pending += [(kind, event.photo.name) for kind in reversed(RENDITIONS)]
 
     def _backlog(self) -> list[tuple[Rendition, str]]:
         names = [p.name for p in self.library.list()]

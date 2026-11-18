@@ -133,6 +133,11 @@ class AppCase(unittest.TestCase):
     def upload(self, ftp: ftplib.FTP, name: str, payload: bytes) -> None:
         ftp.storbinary(f"STOR {name}", io.BytesIO(payload))
 
+    def json_get(self, path: str):
+        status, data = get_json(self.web.port, path)
+        self.assertEqual(status, 200, path)
+        return data
+
     def http_get(self, path: str) -> tuple[int, str, bytes]:
         conn = http.client.HTTPConnection("127.0.0.1", self.web.port, timeout=10)
         try:
@@ -161,11 +166,13 @@ class CameraUploadTests(AppCase):
         self.assertEqual(photo["name"], "DSC_0001.JPG")
 
         status, ctype, body = self.http_get("/api/photos")
-        listed = json.loads(body)
+        listed = json.loads(body)["photos"]
         self.assertEqual((status, [p["name"] for p in listed]), (200, ["DSC_0001.JPG"]))
-        exif = listed[0]["exif"]
+        self.assertEqual((listed[0]["index"], listed[0]["bytes"]), (0, len(payload)))
+        status, _, body = self.http_get("/api/photos/DSC_0001.JPG")
+        details = json.loads(body)
         self.assertEqual(
-            exif,
+            details["exif"],
             {
                 "model": "NIKON Z5_2",
                 "lens": "NIKKOR Z 50mm f/1.8 S",
@@ -175,7 +182,7 @@ class CameraUploadTests(AppCase):
                 "focal_length": "50mm",
             },
         )
-        self.assertEqual((listed[0]["width"], listed[0]["height"], listed[0]["bytes"]), (1200, 800, len(payload)))
+        self.assertEqual((details["width"], details["height"], details["bytes"]), (1200, 800, len(payload)))
 
         status, ctype, body = self.http_get("/photos/DSC_0001.JPG")
         self.assertEqual((status, ctype, body), (200, "image/jpeg", payload))
@@ -235,8 +242,8 @@ class CameraUploadTests(AppCase):
         ftp = self.connect_ftp()
         self.upload(ftp, "DSC_0003.JPG", make_jpeg(seed=5, size=(1200, 800), orientation=6))
         self.assertTrue(wait_until(lambda: len(self.library.list()) == 1))
-        photo = self.library.list()[0]
-        self.assertEqual((photo.width, photo.height), (800, 1200))
+        details = self.json_get("/api/photos/DSC_0003.JPG")
+        self.assertEqual((details["width"], details["height"]), (800, 1200))
 
     def test_preview_has_a_1500px_long_edge_drawn_as_the_photo_is_shown(self):
         """The large view swaps the preview in at the photo's own layout, so it must keep the ratio and the orientation."""
@@ -284,6 +291,89 @@ class CameraUploadTests(AppCase):
         self.assertEqual((response.status, response.getheader("Cache-Control")), (200, IMMUTABLE))
 
 
+class LargeFolderTests(AppCase):
+    def seed(self, count: int, size=(60, 40)) -> None:
+        payload = make_jpeg(seed=1, size=size)
+        now = time.time()
+        for i in range(count):
+            path = self.photos_dir / f"DSC_{i:04d}.JPG"
+            path.write_bytes(payload)
+            os.utime(path, (now - 1000 + i, now - 1000 + i))
+        self.library.scan()
+
+    def page(self, query: str = "") -> dict:
+        return self.json_get(f"/api/photos{query}")
+
+    def test_pages_cover_the_folder_once_each_without_reading_exif(self):
+        """The viewer fetches only the part of a large folder it shows, so walking the pages must yield every photo once, in order."""
+        self.seed(25)
+        newest = self.page("?limit=10")
+        self.assertEqual((newest["total"], [p["index"] for p in newest["photos"]]), (25, list(range(15, 25))))
+        self.assertEqual(set(newest["photos"][0]), {"index", "name", "received_at", "bytes"})
+        seen: list[dict] = []
+        before = 25
+        while before > 0:
+            photos = self.page(f"?before={before}&limit=10")["photos"]
+            seen = photos + seen
+            before = photos[0]["index"]
+        self.assertEqual([p["name"] for p in seen], [f"DSC_{i:04d}.JPG" for i in range(25)])
+        self.assertEqual([p["index"] for p in seen], list(range(25)))
+
+    def test_bad_page_arguments_are_refused_and_limits_are_capped(self):
+        self.seed(3)
+        for query in ("?before=x", "?limit=", "?limit=2.5"):
+            with self.subTest(query):
+                self.assertEqual(self.http_get(f"/api/photos{query}")[0], 400)
+        self.assertEqual(len(self.page("?limit=0")["photos"]), 1)
+        self.assertEqual(self.page("?before=99&limit=2")["photos"], self.page("?limit=2")["photos"])
+        self.assertEqual(self.page("?before=-4")["photos"], [])
+
+    def test_a_new_photo_takes_the_next_index_and_older_pages_stay_put(self):
+        """A page fetched before a shot arrives must still line up with the event that announces it."""
+        self.seed(5)
+        older = self.page("?before=3&limit=2")
+        sse = SSEClient(self.web.port)
+        self.addCleanup(sse.close)
+        self.upload(self.connect_ftp(), "DSC_9999.JPG", make_jpeg(seed=2))
+
+        name, added, _ = sse.events.get(timeout=5)
+        self.assertEqual((name, added["index"], added["name"]), ("photo-added", 5, "DSC_9999.JPG"))
+        self.assertEqual(self.page("?before=3&limit=2"), {**older, "total": 6})
+        newest = self.page("?limit=1")
+        self.assertEqual([{**p, "epoch": newest["epoch"]} for p in newest["photos"]], [added])
+
+    def test_unreadable_file_already_in_the_folder_is_listed_and_fails_alone(self):
+        """Listing no longer opens files, so a JPEG cut short by a crash is listed; it must fail by itself, not break the list or the server."""
+        self.seed(2)
+        whole = make_jpeg(seed=3)
+        (self.photos_dir / "DSC_CUT.JPG").write_bytes(whole[: len(whole) // 2])
+        self.library.scan()
+
+        self.assertIn("DSC_CUT.JPG", [p["name"] for p in self.page()["photos"]])
+        details = self.json_get("/api/photos/DSC_CUT.JPG")
+        self.assertEqual((details["width"], details["height"], details["exif"]["model"]), (None, None, None))
+        self.assertEqual(self.http_get("/thumbs/DSC_CUT.JPG")[0], 500)
+        self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
+
+    def test_many_viewers_asking_for_the_same_thumbs_at_once_all_get_whole_images(self):
+        """Thumbs are rendered when asked for, so parallel requests for one photo must never see a half-written file."""
+        self.seed(4, size=(2400, 1600))
+        results: list[tuple[int, int]] = []
+
+        def fetch(name: str) -> None:
+            status, _, body = self.http_get(f"/thumbs/{name}")
+            with Image.open(io.BytesIO(body)) as thumb:
+                thumb.load()
+                results.append((status, max(thumb.size)))
+
+        threads = [threading.Thread(target=fetch, args=(f"DSC_{i % 4:04d}.JPG",)) for i in range(16)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30)
+        self.assertEqual(results, [(200, 320)] * 16)
+
+
 class ViewerSecurityTests(AppCase):
     def test_path_traversal_is_404(self):
         """Only names the library knows may be served, even if the file exists outside the folder."""
@@ -300,6 +390,8 @@ class ViewerSecurityTests(AppCase):
             "/previews/missing.jpg",
             "/photos/../secret.jpg",
             "/photos/missing.jpg",
+            "/api/photos/..%2fsecret.jpg",
+            "/api/photos/missing.jpg",
         ):
             with self.subTest(path):
                 self.assertEqual(self.http_get(path)[0], 404)
@@ -459,9 +551,9 @@ class FolderWatcherTests(unittest.TestCase):
         self.addCleanup(source.unlink)
         shutil.copy(source, self.dir / "DSC_0010.JPG")
 
-        photo = sub.get(timeout=5)
+        photo = sub.get(timeout=5).photo
         self.assertEqual(photo.name, "DSC_0010.JPG")
-        self.assertEqual(photo.exif.shutter, "1/250")
+        self.assertEqual(self.library.details(photo.name)[1].exif.shutter, "1/250")
 
     def test_watcher_waits_for_file_to_stop_growing(self):
         """A copy in progress must not be listed half-written."""
@@ -495,17 +587,16 @@ class RestartTests(AppCase):
         self.library.scan()
 
     def api(self) -> list[dict]:
-        status, _, body = self.http_get("/api/photos")
-        self.assertEqual(status, 200)
-        return json.loads(body)
+        return self.json_get("/api/photos")["photos"]
 
     def test_restart_lists_every_photo_in_the_folder_oldest_first(self):
-        """The chosen folder is the shoot, so the viewer must show all of its photos at once, newest last, with their EXIF."""
+        """The chosen folder is the shoot, so the viewer must list all of its photos, newest last, and still show their EXIF."""
         self.start_over_old_folder()
 
         photos = self.api()
         self.assertEqual([p["name"] for p in photos], ["DSC_0001.JPG", "DSC_0002.JPG", "DSC_0003.jpeg"])
-        self.assertEqual(photos[0]["exif"]["model"], "NIKON Z5_2")
+        self.assertEqual([p["index"] for p in photos], [0, 1, 2])
+        self.assertEqual(self.json_get("/api/photos/DSC_0001.JPG")["exif"]["model"], "NIKON Z5_2")
         for p in photos:
             self.assertEqual(self.http_get(f"/photos/{p['name']}")[0], 200)
             self.assertEqual(self.http_get(f"/thumbs/{p['name']}")[0], 200)
@@ -803,7 +894,7 @@ class FolderSwitchTests(AppCase):
         return json.loads(body)
 
     def names(self) -> list[str]:
-        return [p["name"] for p in json.loads(self.http_get("/api/photos")[2])]
+        return [p["name"] for p in self.json_get("/api/photos")["photos"]]
 
     def test_viewer_on_this_computer_sees_the_full_path_and_may_change_it(self):
         self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True})
@@ -846,7 +937,7 @@ class FolderSwitchTests(AppCase):
 
         self.assertEqual(status, 200)
         self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True})
-        self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2"}))
+        self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2", "epoch": self.json_get("/api/photos")["epoch"]}))
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])
         self.assertEqual(self.http_get("/photos/DSC_0100.JPG")[2], (self.other / "DSC_0100.JPG").read_bytes())
         self.assertEqual(self.http_get("/thumbs/DSC_0101.JPG")[0], 200)
@@ -861,6 +952,15 @@ class FolderSwitchTests(AppCase):
         self.assertEqual((self.other / "DSC_0102.JPG").read_bytes(), payload)
         self.assertFalse((self.photos_dir / "DSC_0102.JPG").exists())
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG", "DSC_0102.JPG"])
+
+    def test_switch_starts_a_new_listing_so_open_pages_drop_their_indexes(self):
+        """Indexes count from the oldest photo of one folder, so a page holding them must be able to tell the folder changed."""
+        before = self.json_get("/api/photos")["epoch"]
+        self.chooser.return_value = self.other
+        self.assertEqual(self.choose()[0], 200)
+        after = self.json_get("/api/photos")
+        self.assertNotEqual(after["epoch"], before)
+        self.assertEqual([(p["index"], p["name"]) for p in after["photos"]], [(0, "DSC_0100.JPG"), (1, "DSC_0101.JPG")])
 
     def test_photos_in_the_chosen_folder_are_rendered_before_anyone_opens_them(self):
         """After a switch the viewer opens the newest photo of the new folder at once, so its preview must already be waiting."""

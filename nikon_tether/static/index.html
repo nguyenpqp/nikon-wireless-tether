@@ -788,10 +788,22 @@ const thumbUrl = (p) => `/thumbs/${encodeURIComponent(p.name)}?v=${p.received_at
 const previewUrl = (p) => `/previews/${encodeURIComponent(p.name)}?v=${p.received_at}`;
 const detailsUrl = (p) => `/api/photos/${encodeURIComponent(p.name)}`;
 
+// With every connection taken the server answers 503 and Retry-After at once. An <img> sees only an error, so images wait the server's usual 2 s.
+const BUSY_MS = 2000;
+const BUSY_RETRIES = 3;
+// Doubling, and spread out so that viewers turned away together do not all come back together.
+const busyWait = (tries, ms = BUSY_MS) => ms * 2 ** tries * (0.75 + Math.random() / 2);
+
 async function getJson(url) {
-  const r = await fetch(url, { cache: "no-store" });
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return r.json();
+  for (let tries = 0; ; tries++) {
+    const r = await fetch(url, { cache: "no-store" });
+    if (r.status === 503 && tries < BUSY_RETRIES) {
+      await new Promise((done) => setTimeout(done, busyWait(tries, Number(r.headers.get("Retry-After")) * 1000 || BUSY_MS)));
+      continue;
+    }
+    if (!r.ok) throw new Error(`${url}: ${r.status}`);
+    return r.json();
+  }
 }
 
 const PAGE = 200;
@@ -880,7 +892,7 @@ const STEP_PAUSE_MS = 150;
 const SPEED_WINDOW_MS = 100;
 // One of the browser's six connections to the server is the event stream, and previews and pages need the others.
 const THUMB_MAX = 4;
-const thumbs = { limit: THUMB_MAX, active: new Set(), queue: [] };
+const thumbs = { limit: THUMB_MAX, active: new Set(), queue: [], paused: 0 };
 
 function wantThumbs(imgs) {
   thumbs.queue = imgs;
@@ -888,7 +900,7 @@ function wantThumbs(imgs) {
 }
 
 function pumpThumbs() {
-  while (thumbs.active.size < Math.floor(thumbs.limit) && thumbs.queue.length > 0) {
+  while (!thumbs.paused && thumbs.active.size < Math.floor(thumbs.limit) && thumbs.queue.length > 0) {
     const t = thumbs.queue.shift();
     if (!t.isConnected || t.src) continue;
     const started = performance.now();
@@ -896,7 +908,19 @@ function pumpThumbs() {
       if (!thumbs.active.delete(t)) return;
       const ms = performance.now() - started;
       if (ok && ms < 250) thumbs.limit = Math.min(THUMB_MAX, thumbs.limit + 1 / thumbs.limit);
-      else if (ms > 1000) thumbs.limit = Math.max(1, thumbs.limit / 2);
+      else if (!ok || ms > 1000) thumbs.limit = Math.max(1, thumbs.limit / 2);
+      // A busy server turns every thumb away just as fast, so the whole queue waits rather than each thumb in turn.
+      const tries = t.tries ?? 0;
+      if (!ok && tries < BUSY_RETRIES) {
+        t.removeAttribute("src");
+        t.removeAttribute("alt");
+        thumbs.queue.unshift(t);
+        thumbs.paused ||= setTimeout(() => {
+          thumbs.paused = 0;
+          pumpThumbs();
+        }, busyWait(tries));
+        t.tries = tries + 1;
+      }
       pumpThumbs();
     };
     t.onload = () => done(true);
@@ -1278,8 +1302,12 @@ function sharpen(shown, url, sharpness, settled) {
     }
     settled(ok, loader);
   };
+  let tries = 0;
   loader.onload = () => finish(true);
-  loader.onerror = () => finish(false);
+  loader.onerror = () => {
+    if (tries === BUSY_RETRIES) return finish(false);
+    setTimeout(() => showing === shown && (loader.src = url), busyWait(tries++));
+  };
   shown.pending++;
   $("loading").hidden = false;
   loader.src = url;

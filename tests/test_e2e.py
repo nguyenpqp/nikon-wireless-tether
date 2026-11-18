@@ -346,7 +346,9 @@ class LargeFolderTests(AppCase):
         """Listing no longer opens files, so a JPEG cut short by a crash is listed; it must fail by itself, not break the list or the server."""
         self.seed(2)
         whole = make_jpeg(seed=3)
-        (self.photos_dir / "DSC_CUT.JPG").write_bytes(whole[: len(whole) // 2])
+        cut = self.photos_dir / "DSC_CUT.JPG"
+        cut.write_bytes(whole[: len(whole) // 2])
+        os.utime(cut, (time.time() - 3600,) * 2)
         self.library.scan()
 
         self.assertIn("DSC_CUT.JPG", [p["name"] for p in self.page()["photos"]])
@@ -354,6 +356,24 @@ class LargeFolderTests(AppCase):
         self.assertEqual((details["width"], details["height"], details["exif"]["model"]), (None, None, None))
         self.assertEqual(self.http_get("/thumbs/DSC_CUT.JPG")[0], 500)
         self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
+
+    def test_photo_still_arriving_when_the_folder_is_listed_is_announced_once_whole(self):
+        """A folder can be re-listed while the camera is sending; listing the half file would leave it broken with no event when it completes."""
+        self.seed(2)
+        whole = make_jpeg(seed=4)
+        arriving = self.photos_dir / "DSC_0500.JPG"
+        arriving.write_bytes(whole[: len(whole) // 2])
+        self.library.scan()
+        self.assertEqual([p["name"] for p in self.page()["photos"]], ["DSC_0000.JPG", "DSC_0001.JPG"])
+
+        sse = SSEClient(self.web.port)
+        self.addCleanup(sse.close)
+        arriving.write_bytes(whole)
+        self.library.add(arriving)
+
+        name, added, _ = sse.events.get(timeout=5)
+        self.assertEqual((name, added["index"], added["bytes"]), ("photo-added", 2, len(whole)))
+        self.assertEqual(self.json_get("/api/photos/DSC_0500.JPG")["exif"]["model"], "NIKON Z5_2")
 
     def test_many_viewers_asking_for_the_same_thumbs_at_once_all_get_whole_images(self):
         """Thumbs are rendered when asked for, so parallel requests for one photo must never see a half-written file."""

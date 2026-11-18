@@ -40,6 +40,7 @@ class Rendition:
 THUMB = Rendition(".thumbs", 320, 82)
 PREVIEW = Rendition(".previews", 1500, 85)
 RENDITIONS = (THUMB, PREVIEW)
+STILL_ARRIVING_SECONDS = 60
 RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
 
 
@@ -313,9 +314,13 @@ def _is_fresh(target: Path, source: Path) -> bool:
 
 def _scan(directory: Path) -> list[Photo]:
     found = []
+    now = time.time()
     for entry in list_jpegs(directory):
         try:
             stat = entry.stat()
+            # Listed now, a photo still arriving would never be announced once whole; the upload or the watcher adds it then.
+            if now - stat.st_mtime < STILL_ARRIVING_SECONDS and not has_jpeg_end_marker(Path(entry.path)):
+                continue
         except OSError as err:
             log.warning("skipping %s: %s", entry.name, err)
             continue

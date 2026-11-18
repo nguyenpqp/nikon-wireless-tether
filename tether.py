@@ -25,7 +25,7 @@ _PROBE_TARGETS = ("8.8.8.8", "192.168.1.1", "192.168.0.1", "10.0.0.1", "172.16.0
 DEFAULTS = {"user": "nikon", "ftp_port": 2121, "passive_ports": [60000, 60100], "http_port": 8080}
 _RULES = {
     "http_port": ("--http-port", "http_port", "một số từ 1 đến 65535"),
-    "ftp.user": ("--user", "user", "1 đến 32 ký tự: chữ không dấu, số, dấu . _ -"),
+    "ftp.user": ("--user", "user", "1 đến 32 ký tự: chữ không dấu, số, dấu . _ -; không dùng anonymous"),
     "ftp.password": ("--password", "password", "4 đến 32 ký tự ASCII, không dấu cách, không chữ có dấu"),
     "ftp.port": ("--ftp-port", "ftp_port", "một số từ 1 đến 65535"),
     "ftp.passive_ports": ("--passive-ports", "passive_ports", "THẤP-CAO với 1024 ≤ THẤP ≤ CAO ≤ 65535"),

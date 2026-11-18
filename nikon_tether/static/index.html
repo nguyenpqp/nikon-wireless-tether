@@ -512,7 +512,7 @@ body.client .thumb.got::after {
                 <div class="ftp-only field">
                   <label for="f-user">User</label>
                   <input id="f-user" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
-                  <span class="rule">1 đến 32 ký tự: chữ không dấu, số, dấu . _ -</span>
+                  <span class="rule">1 đến 32 ký tự: chữ không dấu, số, dấu . _ -; không dùng anonymous.</span>
                   <span class="err" data-for="ftp.user"></span>
                 </div>
                 <div class="ftp-only field">
@@ -1304,6 +1304,7 @@ const ERROR_TEXT = {
   held: "Chương trình đang dùng cổng này cho phần còn lại. Đổi cổng kia trước, lưu, rồi đổi cổng này.",
   in_use: "Cổng này đang có chương trình khác dùng. Chọn cổng khác.",
   unavailable: "Không mở được cổng này (bị chặn hoặc cần quyền quản trị).",
+  reserved: "Tên anonymous là đăng nhập ẩn danh, máy chủ FTP không hỏi mật khẩu. Chọn tên khác.",
 };
 
 function startAdmin() {

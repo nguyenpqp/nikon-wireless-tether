@@ -13,6 +13,7 @@ CONFLICT = "conflict"
 IN_USE = "in_use"
 HELD = "held"
 UNAVAILABLE = "unavailable"
+RESERVED = "reserved"
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,9 @@ def parse_settings(raw: object, ftp_enabled: bool) -> Settings:
         errors["ftp"] = INVALID
     elif ftp_enabled:
         user = _text(ftp_raw.get("user"), _USER, "ftp.user", errors)
+        # pyftpdlib lets "anonymous" in with any password. Other spellings are checked, but read as the same name.
+        if "ftp.user" not in errors and user.lower() == "anonymous":
+            errors["ftp.user"] = RESERVED
         password = _text(ftp_raw.get("password"), _PASSWORD, "ftp.password", errors)
         port = _port(ftp_raw.get("port"), "ftp.port", errors)
         passive = _passive(ftp_raw.get("passive_ports"), errors)

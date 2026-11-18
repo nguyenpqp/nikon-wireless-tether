@@ -1214,6 +1214,16 @@ class AdminFtpSettingsTests(AdminCase):
                 self.assertEqual(status, 400)
                 self.assertEqual(list(body["errors"]), ["ftp." + next(iter(ftp_change))])
 
+    def test_anonymous_user_is_refused_because_it_would_let_anyone_upload(self):
+        """pyftpdlib skips the password check for "anonymous", so anyone on the Wi-Fi could write into the shoot."""
+        for user in ("anonymous", "Anonymous"):
+            with self.subTest(user):
+                self.assertEqual(self.save({}, {"user": user}), (400, {"errors": {"ftp.user": "reserved"}}))
+        with self.assertRaises(ftplib.error_perm):
+            self.login(self.raw["ftp"]["port"], "anonymous", "any-password")
+        self.login(self.raw["ftp"]["port"]).voidcmd("NOOP")
+        self.assertNotIn("user", self.saved())
+
     def test_ports_that_clash_with_each_other_are_refused(self):
         """FTP, its data ports and the viewer cannot share a port, and only one of them would get it."""
         http_port = self.http_port

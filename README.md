@@ -164,7 +164,7 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 | Trường | Quy tắc |
 | --- | --- |
 | `http_port`, `ftp.port` | 1 đến 65535 |
-| `ftp.user` | 1 đến 32 ký tự `A-Z a-z 0-9 . _ -` |
+| `ftp.user` | 1 đến 32 ký tự `A-Z a-z 0-9 . _ -`, không phải `anonymous` (không phân biệt hoa thường) |
 | `ftp.password` | 4 đến 32 ký tự ASCII in được từ `!` (0x21) tới `~` (0x7E), tức không có dấu cách |
 | `ftp.passive_ports` | mảng `[thấp, cao]`, 1024 ≤ thấp ≤ cao ≤ 65535 |
 | giữa các trường | `ftp.port` khác `http_port`; cả hai nằm ngoài dải PASV |
@@ -190,7 +190,7 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 `POST /api/admin/settings` với body là settings đầy đủ:
 
 - `200` với cùng body như `GET /api/admin/settings`, khi đã áp dụng xong. Nếu `http_port` đổi, server đã mở cổng mới trước khi trả lời và đóng cổng cũ (kể cả các luồng `/events` đang mở) ngay sau khi trả lời. Trang chuyển sang cổng mới, cùng tên host.
-- `400` với `{"errors": {"<trường>": "<mã>"}}` khi có lỗi. Không có gì thay đổi và server cũ vẫn chạy. Trường là `http_port`, `ftp.user`, `ftp.password`, `ftp.port`, `ftp.passive_ports`; `ftp` khi có `ftp` mà FTP đang tắt hoặc ngược lại; `""` khi body không phải một object JSON. Mã là `invalid` (sai quy tắc), `conflict` (trùng cổng khác), `held` (cổng đang được server kia của chính chương trình giữ, ví dụ đổi chỗ cổng FTP và cổng trình xem trong một lần lưu; cổng mới luôn được mở trước khi cổng cũ đóng nên việc này phải làm qua hai lần lưu), `in_use` (cổng đang có chương trình khác dùng), hoặc `unavailable` (không mở được cổng vì lý do khác). Trang tự viết câu báo lỗi tiếng Việt từ mã.
+- `400` với `{"errors": {"<trường>": "<mã>"}}` khi có lỗi. Không có gì thay đổi và server cũ vẫn chạy. Trường là `http_port`, `ftp.user`, `ftp.password`, `ftp.port`, `ftp.passive_ports`; `ftp` khi có `ftp` mà FTP đang tắt hoặc ngược lại; `""` khi body không phải một object JSON. Mã là `invalid` (sai quy tắc), `conflict` (trùng cổng khác), `held` (cổng đang được server kia của chính chương trình giữ, ví dụ đổi chỗ cổng FTP và cổng trình xem trong một lần lưu; cổng mới luôn được mở trước khi cổng cũ đóng nên việc này phải làm qua hai lần lưu), `in_use` (cổng đang có chương trình khác dùng), `unavailable` (không mở được cổng vì lý do khác), hoặc `reserved` (`ftp.user` là `anonymous`: pyftpdlib cho tên này đăng nhập với mật khẩu bất kỳ). Trang tự viết câu báo lỗi tiếng Việt từ mã.
 - `409` khi một lần lưu khác đang được áp dụng.
 
 Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200`; lỗi được ghi vào log ở Terminal.

@@ -1489,10 +1489,7 @@ function closeOpened() {
   gridList.tile(state.current)?.focus({ preventScroll: true });
 }
 
-function singleTap(x, y) {
-  const onPhoto = x >= view.x && x <= view.x + view.w * view.scale && y >= view.y && y <= view.y + view.h * view.scale;
-  if (!onPhoto) closeOpened();
-}
+const onPhoto = (x, y) => x >= view.x && x <= view.x + view.w * view.scale && y >= view.y && y <= view.y + view.h * view.scale;
 
 function revealTile() {
   if (state.current === null) grid.scrollTop = 0;
@@ -1557,7 +1554,6 @@ const pointers = new Map();
 let press = null;
 let dismissing = false;
 let lastTap = null;
-let tapTimer = 0;
 scroller.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "mouse" && e.button !== 0) return;
   scroller.setPointerCapture(e.pointerId);
@@ -1605,13 +1601,15 @@ const endPointer = (e) => {
   // A long-press is how iOS saves the photo, so it never closes the lightbox or counts toward a double tap.
   if (e.timeStamp - press.t > 500) return;
   // A double tap is detected here for mouse and touch alike, because touch browsers do not reliably send dblclick.
-  if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
-    clearTimeout(tapTimer);
+  // Only the photo zooms on a double tap, so a tap on the backdrop closes at once instead of waiting out the double-tap window.
+  if (viewName() === "opened" && !onPhoto(x, y)) {
+    lastTap = null;
+    closeOpened();
+  } else if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
     toggleZoom(x, y);
     lastTap = null;
   } else {
     lastTap = { x, y, t: e.timeStamp };
-    if (viewName() === "opened") tapTimer = setTimeout(() => singleTap(x, y), 350);
   }
 };
 scroller.addEventListener("pointerup", endPointer);

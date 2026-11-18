@@ -271,6 +271,10 @@ body:not([data-view="single"]) #strip { display: none; }
   text-overflow: ellipsis;
 }
 .thumb.sel { border-color: var(--accent); }
+/* One marker per tile: the keyboard focus takes the accent border instead of adding an outline around it, and hides the current-photo border elsewhere. */
+.thumb:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.thumb:focus-visible .name { color: var(--text); }
+#grid:has(.thumb:focus-visible) .thumb.sel:not(:focus-visible) { border-color: transparent; }
 body.client .thumb.got::after {
   content: "✓";
   position: absolute;
@@ -287,6 +291,7 @@ body.client .thumb.got::after {
   font-weight: 700;
 }
 .thumb.sel .name { color: var(--text); }
+#grid:has(.thumb:focus-visible) .thumb.sel:not(:focus-visible) .name { color: var(--dim); }
 #selbar {
   position: absolute;
   inset: 0 0 auto;
@@ -1766,6 +1771,13 @@ function removePhotos({ indexes, next_epoch, total }) {
   renderChrome();
 }
 
+// On load the arrow keys and Enter start from the newest photo; touch screens get no ring, and a focus the user already placed is kept.
+function focusNewest() {
+  if (viewName() !== "grid" || !state.total || !matchMedia("(pointer: fine)").matches) return;
+  if (document.activeElement && document.activeElement !== document.body) return;
+  gridList.tile(state.total - 1)?.focus({ preventScroll: true });
+}
+
 function useEpoch(epoch) {
   if (epoch === state.epoch) return;
   resetPhotos();
@@ -1783,6 +1795,7 @@ async function sync() {
     useEpoch(page.epoch);
     grow(page.total, page.photos);
     renderChrome();
+    focusNewest();
     if (folder.local && !admin.on) startAdmin();
   } catch {
     // The next successful EventSource open syncs again.

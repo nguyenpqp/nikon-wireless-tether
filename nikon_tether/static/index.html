@@ -961,7 +961,7 @@ scroller.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "mouse" && e.button !== 0) return;
   scroller.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, local(e));
-  if (pointers.size === 1) press = { at: local(e), moved: false, pinched: false, zoomed: isZoomed(), dismissed: dismissing };
+  if (pointers.size === 1) press = { at: local(e), t: e.timeStamp, moved: false, pinched: false, zoomed: isZoomed(), dismissed: dismissing };
   else press.moved = press.pinched = true;
   dismissing = false;
 });
@@ -1001,6 +1001,8 @@ const endPointer = (e) => {
     if (!press.pinched && !press.zoomed && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
     return;
   }
+  // A long-press is how iOS saves the photo, so it never closes the lightbox or counts toward a double tap.
+  if (e.timeStamp - press.t > 500) return;
   // A double tap is detected here for mouse and touch alike, because touch browsers do not reliably send dblclick.
   if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
     clearTimeout(tapTimer);

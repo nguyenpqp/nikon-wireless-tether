@@ -172,10 +172,10 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 `GET /api/admin/settings` trả `200`:
 
 ```json
-{"settings": {...settings...}, "addresses": ["192.168.1.20"]}
+{"settings": {...settings...}, "addresses": ["192.168.1.20"], "saved": true}
 ```
 
-`addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address và mã QR `http://<ip>:<http_port>`.
+`addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address và mã QR `http://<ip>:<http_port>`. `saved` là `false` khi lần lưu gần nhất đã áp dụng nhưng không ghi được vào file cấu hình.
 
 `GET /api/admin/status` trả `200` với lần đăng nhập FTP gần nhất. Mật khẩu đã thử không bao giờ có trong đây. `at` là số giây Unix. Trạng thái về `none` mỗi khi cài đặt FTP đổi, và là `ftp_down` khi server FTP đang dừng (xem mã `ftp_down` bên dưới).
 
@@ -195,7 +195,7 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 - `409` khi một lần lưu khác đang được áp dụng.
 - `500` với một dòng chữ khi lỗi không lường trước; server cũ đã được mở lại như trước lần lưu, chi tiết nằm trong log ở Terminal.
 
-Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200`; lỗi được ghi vào log ở Terminal.
+Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200` với `"saved": false`; lỗi được ghi vào log ở Terminal. Lần lưu sau, kể cả lưu lại đúng các giá trị đó, ghi lại những giá trị chưa ghi được.
 
 ## Chạy test
 

@@ -1311,6 +1311,7 @@ const SAVE_ERROR_TEXT = {
   folder_missing: "Chưa lưu: thư mục ảnh không còn nữa (bị xóa hoặc đổi tên). Bấm Đổi thư mục, rồi lưu lại.",
   ftp_down: "Máy chủ FTP đã dừng và không mở lại được, nên máy ảnh chưa gửi ảnh được. Sửa ô báo lỗi nếu có rồi bấm Lưu để thử lại, hoặc khởi động lại tether.",
 };
+const UNSAVED_TEXT = "Đã áp dụng nhưng chưa ghi được vào file cài đặt (xem log ở Terminal), nên lần chạy sau sẽ dùng giá trị cũ. Bấm Lưu và áp dụng để ghi lại.";
 
 function startAdmin() {
   admin.on = true;
@@ -1351,10 +1352,11 @@ function loadQr() {
 }
 
 async function refreshSettings(withForm) {
+  let data;
   try {
     const r = await fetch("/api/admin/settings", { cache: "no-store" });
     if (!r.ok) return;
-    const data = await r.json();
+    data = await r.json();
     admin.settings = data.settings;
     admin.addresses = data.addresses;
   } catch {
@@ -1362,6 +1364,7 @@ async function refreshSettings(withForm) {
   }
   renderSetup();
   if (withForm) fillSettingsForm();
+  if (data.saved === false) setNote(UNSAVED_TEXT, "error");
   clearInterval(admin.poll);
   if (admin.settings.ftp && !$("setup").hidden) {
     pollStatus();
@@ -1521,7 +1524,8 @@ $("settings-form").onsubmit = async (e) => {
   admin.addresses = data.addresses;
   renderSetup();
   fillSettingsForm();
-  setNote(ftpChanged ? "Đã áp dụng. Sửa profile FTP trong máy ảnh cho khớp các giá trị mới ở bước 2." : "Đã lưu.", "done");
+  if (!data.saved) setNote(UNSAVED_TEXT, "error");
+  else setNote(ftpChanged ? "Đã áp dụng. Sửa profile FTP trong máy ảnh cho khớp các giá trị mới ở bước 2." : "Đã lưu.", "done");
 };
 
 async function pollStatus() {

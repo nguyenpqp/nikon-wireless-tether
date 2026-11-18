@@ -1310,12 +1310,17 @@ class AdminFtpSettingsTests(AdminCase):
         self.assertEqual(self.save({}, {"password": "other-pw"})[0], 200)
         self.assertEqual(self.saved(), {"password": "other-pw", "last_dir": "/kept", "note": "typed by hand"})
 
-    def test_settings_that_cannot_be_saved_still_run(self):
-        """The servers already switched, so the page and the next save must describe what actually runs."""
+    def test_settings_that_cannot_be_saved_still_run_and_the_page_says_so_until_a_resave_writes_them(self):
+        """Otherwise the next launch quietly goes back to the old password and the camera stops getting in."""
         with mock.patch.object(ConfigFile, "update", side_effect=PermissionError(13, "read-only")):
             status, body = self.save({}, {"password": "other-pw"})
-        self.assertEqual((status, body["settings"]["ftp"]["password"]), (200, "other-pw"))
+        self.assertEqual((status, body["settings"]["ftp"]["password"], body["saved"]), (200, "other-pw", False))
         self.login(self.raw["ftp"]["port"], USER, "other-pw").voidcmd("NOOP")
+        self.assertFalse(get_json(self.http_port, "/api/admin/settings")[1]["saved"], "a reloaded page must still warn")
+
+        status, body = self.save({}, {"password": "other-pw"})
+        self.assertEqual((status, body["saved"]), (200, True))
+        self.assertEqual(self.saved()["password"], "other-pw")
 
     def test_ports_cannot_move_onto_the_other_servers_port_in_one_save(self):
         """The new port is bound before the old server lets go, so the page must say why instead of blaming another program."""
@@ -1456,7 +1461,7 @@ class AdminAccessTests(AdminCase):
 
     def test_viewer_on_this_computer_reads_settings_and_lan_addresses(self):
         status, body = get_json(self.http_port, "/api/admin/settings")
-        self.assertEqual((status, body), (200, {"settings": self.raw, "addresses": ["192.168.1.20"]}))
+        self.assertEqual((status, body), (200, {"settings": self.raw, "addresses": ["192.168.1.20"], "saved": True}))
 
     def test_body_that_is_not_settings_is_refused(self):
         for body in (b"not json", b"[]", b"null"):

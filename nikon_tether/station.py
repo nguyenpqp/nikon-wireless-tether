@@ -55,6 +55,8 @@ class Station:
         self.ftp: FtpService | None = None
         self.viewer: ViewerServer | None = None
         self._applying = threading.Lock()
+        # Config keys whose running value the last save could not write.
+        self._unsaved: set[str] = set()
 
     def start(self) -> None:
         """Raises OSError when a port is taken, with nothing left running."""
@@ -76,7 +78,7 @@ class Station:
             self.ftp.stop()
 
     def admin_settings(self) -> dict:
-        return {"settings": settings_to_json(self.settings), "addresses": self.addresses()}
+        return {"settings": settings_to_json(self.settings), "addresses": self.addresses(), "saved": not self._unsaved}
 
     def camera_status(self) -> dict:
         if self._ftp_down():
@@ -99,7 +101,7 @@ class Station:
         try:
             old = self.settings
             restart_ftp = new.ftp != old.ftp or self._ftp_down()
-            if new == old and not restart_ftp:
+            if new == old and not restart_ftp and not self._unsaved:
                 return None
             _refuse_ports_held_by_the_other_server(old, new)
             # Checked before anything stops, because the old FTP server cannot come back without the folder either.
@@ -120,17 +122,25 @@ class Station:
                 viewer.start()
                 retired, self.viewer = self.viewer, viewer
             self.settings = new
-            saved = config_values(old)
-            changed = {key: value for key, value in config_values(new).items() if saved[key] != value}
-            try:
-                # Only what the admin changed, so a value given by a command-line flag for this launch is not saved by an unrelated edit.
-                self.config.update(**changed)
-            except OSError:
-                log.exception("the new settings run now but could not be saved to %s for the next launch", self.config.path)
+            self._save(old, new)
             self.on_applied(new)
             return retired
         finally:
             self._applying.release()
+
+    def _save(self, old: Settings, new: Settings) -> None:
+        before, values = config_values(old), config_values(new)
+        # Only what the admin changed, so a value given by a command-line flag for this launch is not saved by an unrelated edit.
+        keys = {key for key, value in values.items() if before[key] != value} | self._unsaved
+        if not keys:
+            return
+        try:
+            self.config.update(**{key: values[key] for key in keys})
+        except OSError:
+            log.exception("the new settings run now but could not be saved to %s for the next launch", self.config.path)
+            self._unsaved = keys
+        else:
+            self._unsaved = set()
 
     def _ftp_down(self) -> bool:
         return self.settings.ftp is not None and self.ftp is None

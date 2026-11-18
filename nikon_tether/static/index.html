@@ -1358,6 +1358,7 @@ function renderChrome() {
   else if ($("info-toggle").getAttribute("aria-expanded") === "true") $("details").hidden = false;
   const p = idx === null ? null : state.photos[idx];
   if (p) renderInfo(p);
+  renderCameraStatus();
 }
 
 function renderInfo(p) {
@@ -2243,6 +2244,7 @@ let cameraStatus = null;
 
 const CAMERA_TEXT = {
   none: () => "Chưa thấy máy ảnh kết nối.",
+  ftp_off: () => "Chương trình đang chạy với --no-ftp, nên không nhận ảnh qua FTP.",
   ftp_down: () => "Máy chủ FTP đang dừng, máy ảnh không kết nối được. Bấm Lưu và áp dụng trong Sửa cài đặt để thử lại.",
   connected: (c) => `Máy ảnh đang kết nối từ ${c.ip}, đăng nhập lúc ${clock(c.at)}.`,
   idle: (c) => `Máy ảnh đã ngắt kết nối. Lần đăng nhập cuối từ ${c.ip} lúc ${clock(c.at)}.`,

@@ -654,6 +654,12 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
                   <span class="rule">1 đến 65535. Đổi cổng thì điện thoại, iPad đang xem phải mở lại bằng địa chỉ mới.</span>
                   <span class="err" data-for="http_port"></span>
                 </div>
+                <div class="field">
+                  <label for="f-preview-cache">Dung lượng ảnh xem trước (MB)</label>
+                  <input id="f-preview-cache" inputmode="numeric" autocomplete="off">
+                  <span class="rule">100 đến 1048576. Khi thư mục ẩn .previews vượt mức này, ảnh xem trước lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 1024 MB chứa khoảng 10.000 ảnh của Z5II.</span>
+                  <span class="err" data-for="preview_cache_mb"></span>
+                </div>
                 <div class="form-end">
                   <button id="settings-save" type="submit">Lưu và áp dụng</button>
                   <span id="settings-note" aria-live="polite"></span>
@@ -2539,8 +2545,9 @@ async function renderQr() {
 }
 
 function fillSettingsForm() {
-  const { ftp, http_port } = admin.settings;
+  const { ftp, http_port, preview_cache_mb } = admin.settings;
   $("f-http-port").value = http_port;
+  $("f-preview-cache").value = preview_cache_mb;
   if (ftp) {
     $("f-user").value = ftp.user;
     $("f-password").value = ftp.password;
@@ -2556,6 +2563,7 @@ const FIELD_INPUTS = {
   "ftp.port": ["f-ftp-port"],
   "ftp.passive_ports": ["f-passive-low", "f-passive-high"],
   http_port: ["f-http-port"],
+  preview_cache_mb: ["f-preview-cache"],
 };
 
 function showErrors(errors) {
@@ -2583,6 +2591,7 @@ $("settings-form").onsubmit = async (e) => {
   const before = admin.settings;
   const body = {
     http_port: portValue("f-http-port"),
+    preview_cache_mb: portValue("f-preview-cache"),
     ftp: before.ftp && {
       user: $("f-user").value,
       password: $("f-password").value,

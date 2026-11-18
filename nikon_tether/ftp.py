@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 # e: cwd, l: list/size, w: store. No delete, rename, append or retrieve.
 _PERMISSIONS = "elw"
 _CACHE_DIRS = {r.dir for r in RENDITIONS}
+FTP_CONNECTIONS = 64
+FTP_CONNECTIONS_PER_IP = 8
 
 
 @dataclass(frozen=True)
@@ -73,6 +75,20 @@ class _TetherHandler(FTPHandler):
 
     def on_disconnect(self):
         self.on_camera(Disconnected(id(self)))
+
+    def handle_max_cons_per_ip(self):
+        # A camera whose Wi-Fi dropped leaves sessions that look open until they time out, so the newest one is the camera.
+        same_ip = [
+            other for other in self.ioloop.socket_map.values()
+            if isinstance(other, FTPHandler) and other is not self and other.remote_ip == self.remote_ip
+        ]
+        if not same_ip:
+            return super().handle_max_cons_per_ip()
+        min(same_ip, key=lambda other: other.started).close()
+        try:
+            self.handle()
+        except Exception:
+            self.handle_error()
 
     def _in_cache(self, path) -> bool:
         # Relative to the session's own root, not the library's current folder: a camera still logged in from
@@ -165,6 +181,8 @@ class FtpService:
         handler.auth_failed_timeout = auth_failed_timeout
         # A private loop: pyftpdlib's default is a process-wide singleton.
         self._server = FTPServer((host, port), handler, ioloop=IOLoop())
+        self._server.max_cons = FTP_CONNECTIONS
+        self._server.max_cons_per_ip = FTP_CONNECTIONS_PER_IP
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="ftp", daemon=True)
 

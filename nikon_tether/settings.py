@@ -7,6 +7,7 @@ from dataclasses import dataclass
 _USER = re.compile(r"[A-Za-z0-9._-]{1,32}")
 _PASSWORD = re.compile(r"[!-~]{4,32}")
 PASSIVE_MIN = 1024
+PREVIEW_CACHE_MB = range(100, 1048577)
 
 INVALID = "invalid"
 CONFLICT = "conflict"
@@ -34,6 +35,7 @@ class FtpSettings:
 class Settings:
     http_port: int
     ftp: FtpSettings | None
+    preview_cache_mb: int
 
 
 class Busy(Exception):
@@ -54,6 +56,9 @@ def parse_settings(raw: object, ftp_enabled: bool) -> Settings:
     if not isinstance(raw, dict):
         raise InvalidSettings({"": INVALID})
     http_port = _port(raw.get("http_port"), "http_port", errors)
+    preview_cache_mb = raw.get("preview_cache_mb")
+    if not (_is_int(preview_cache_mb) and preview_cache_mb in PREVIEW_CACHE_MB):
+        errors["preview_cache_mb"] = INVALID
     ftp = None
     ftp_raw = raw.get("ftp")
     if ftp_enabled != isinstance(ftp_raw, dict):
@@ -74,13 +79,14 @@ def parse_settings(raw: object, ftp_enabled: bool) -> Settings:
                 errors["ftp.passive_ports"] = CONFLICT
     if errors:
         raise InvalidSettings(errors)
-    return Settings(http_port, ftp)
+    return Settings(http_port, ftp, preview_cache_mb)
 
 
 def settings_to_json(settings: Settings) -> dict:
     ftp = settings.ftp
     return {
         "http_port": settings.http_port,
+        "preview_cache_mb": settings.preview_cache_mb,
         "ftp": None if ftp is None else {
             "user": ftp.user,
             "password": ftp.password,
@@ -92,7 +98,7 @@ def settings_to_json(settings: Settings) -> dict:
 
 def config_values(settings: Settings) -> dict:
     """The config file keeps flat keys, as it already did for "password"."""
-    values = {"http_port": settings.http_port}
+    values = {"http_port": settings.http_port, "preview_cache_mb": settings.preview_cache_mb}
     if settings.ftp is not None:
         values |= {
             "user": settings.ftp.user,

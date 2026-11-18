@@ -10,6 +10,7 @@ import socket
 import sys
 import threading
 from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,7 +18,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import folder_dialog, trash
-from .library import PREVIEW, THUMB, Abandoned, Added, FolderChanged, PhotoLibrary, Refused, Rendition, folder_name
+from .library import PREVIEW, THUMB, Abandoned, Added, FellBehind, FolderChanged, PhotoLibrary, Refused, Rendition, folder_name
 from .settings import INVALID, Busy, InvalidSettings
 
 if TYPE_CHECKING:
@@ -34,6 +35,10 @@ STATIC = Path(__file__).parent / "static"
 INDEX = STATIC / "index.html"
 QR_SCRIPT = STATIC / "qrcode.js"
 HEARTBEAT_SECONDS = 15
+MAX_CONNECTIONS = 64
+# Half the connections, so open event streams can never take the slots that images need.
+MAX_STREAMS = MAX_CONNECTIONS // 2
+IDLE_SECONDS = 60
 PAGE_DEFAULT, PAGE_MAX = 200, 1000
 BODY_MAX = 65536
 # Deleting every photo of a large folder at once lists each index.
@@ -81,6 +86,7 @@ def same_machine_origin(origin: str | None, port: int) -> bool:
 
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    timeout = IDLE_SECONDS
     server: "ViewerServer"
 
     def setup(self):
@@ -311,19 +317,20 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _send_photo(self, name: str, kind: Rendition | None):
         library = self.server.library
-        try:
-            path = library.path(name) if kind is None else library.rendition(name, kind, self._client_gone)
-        except Abandoned:
-            self.close_connection = True
-            return
-        except KeyError:
-            self._send(404, b"not found", "text/plain")
-            return
-        except OSError as err:
-            log.warning("cannot serve %s: %s", name, err)
-            self._send(500, b"cannot read photo", "text/plain")
-            return
-        self._send_file(path, "image/jpeg", IMAGE_CACHE)
+        with ExitStack() as serving:
+            try:
+                path = library.path(name) if kind is None else serving.enter_context(library.rendition(name, kind, self._client_gone))
+            except Abandoned:
+                self.close_connection = True
+                return
+            except KeyError:
+                self._send(404, b"not found", "text/plain")
+                return
+            except OSError as err:
+                log.warning("cannot serve %s: %s", name, err)
+                self._send(500, b"cannot read photo", "text/plain")
+                return
+            self._send_file(path, "image/jpeg", IMAGE_CACHE)
 
     def _client_gone(self) -> bool:
         # A browser cancels an image it no longer shows by closing the connection, so the socket reads as ended.
@@ -342,6 +349,7 @@ class _Handler(BaseHTTPRequestHandler):
         library, station = self.server.library, self.server.station
         local = self._is_local()
         q = library.subscribe()
+        self.server.add_stream(q)
         self.close_connection = True
         try:
             self.send_response(200)
@@ -362,6 +370,8 @@ class _Handler(BaseHTTPRequestHandler):
                     # A write to a vanished client eventually fails, which frees this thread.
                     self.wfile.write(b": heartbeat\n\n")
                     continue
+                if isinstance(item, FellBehind):
+                    return
                 if isinstance(item, CameraChanged):
                     # Most changes leave a stream's status as it was, such as a failed login for a viewer.
                     if (status := station.camera_status(detail=local)) == camera:
@@ -379,6 +389,7 @@ class _Handler(BaseHTTPRequestHandler):
             pass
         finally:
             library.unsubscribe(q)
+            self.server.remove_stream(q)
 
     def _write_event(self, event: str, data: dict):
         self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
@@ -407,7 +418,23 @@ class ViewerServer(ThreadingHTTPServer):
         self.dialog_lock = dialog_lock or threading.Lock()
         self._connections: set[socket.socket] = set()
         self._connections_lock = threading.Lock()
+        self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self._streams: dict[queue.Queue, None] = {}
+        self._streams_lock = threading.Lock()
         self._thread = threading.Thread(target=self.serve_forever, name="http", daemon=True)
+
+    def add_stream(self, q: queue.Queue) -> None:
+        """Ends the oldest stream over MAX_STREAMS, since a tab left open somewhere keeps its stream for good."""
+        with self._streams_lock:
+            self._streams[q] = None
+            oldest = next(iter(self._streams)) if len(self._streams) > MAX_STREAMS else None
+        if oldest is not None:
+            self.remove_stream(oldest)
+            self.library.end(oldest)
+
+    def remove_stream(self, q: queue.Queue) -> None:
+        with self._streams_lock:
+            self._streams.pop(q, None)
 
     @property
     def port(self) -> int:
@@ -420,6 +447,31 @@ class ViewerServer(ThreadingHTTPServer):
         # Browsers drop connections whenever the viewer moves on from a photo, which is no error of ours.
         if not isinstance(sys.exc_info()[1], ConnectionError):
             super().handle_error(request, client_address)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            try:
+                request.settimeout(1)
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 2\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                # Closing with the request unread would send a reset, which a browser may report in place of the 503.
+                request.shutdown(socket.SHUT_WR)
+                request.settimeout(0.05)
+                request.recv(BODY_MAX)
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
     def finish_request(self, request, client_address):
         with self._connections_lock:

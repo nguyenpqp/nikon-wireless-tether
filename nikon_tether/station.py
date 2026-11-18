@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .config import ConfigFile
 from .ftp import CameraEvent, Disconnected, FtpService, LoggedIn, LoginFailed, Uploaded
-from .library import PhotoLibrary
+from .library import PREVIEW, PhotoLibrary
 from .settings import (
     FOLDER_MISSING,
     FTP_DOWN,
@@ -85,6 +85,7 @@ class Station:
 
     def start(self) -> None:
         """Raises OSError when a port is taken, with nothing left running."""
+        self.library.set_cap(PREVIEW, self.settings.preview_cache_mb << 20)
         if self.settings.ftp is not None:
             self.ftp = self._new_ftp(self.settings.ftp)
         try:
@@ -159,6 +160,8 @@ class Station:
             retired = None
             if viewer is not None:
                 retired, self.viewer = self.viewer, viewer
+            if new.preview_cache_mb != old.preview_cache_mb:
+                self.library.set_cap(PREVIEW, new.preview_cache_mb << 20)
             self.settings = new
             self._save(old, new)
             if changed:

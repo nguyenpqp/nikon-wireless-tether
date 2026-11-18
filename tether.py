@@ -10,7 +10,7 @@ from pathlib import Path
 
 from nikon_tether.config import ConfigFile
 from nikon_tether.folder_dialog import choose_folder
-from nikon_tether.library import FolderWatcher, PhotoLibrary, Prerenderer
+from nikon_tether.library import PREVIEW, FolderWatcher, PhotoLibrary, Prerenderer
 from nikon_tether.netaddr import local_ipv4_addresses
 from nikon_tether.settings import CONFLICT, InvalidSettings, Settings, parse_settings
 from nikon_tether.station import Station
@@ -18,13 +18,14 @@ from nikon_tether.station import Station
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
 CONFIG_PATH = Path.home() / ".nikon-tether.json"
 # Keyed like the config file, which also holds what the admin page saved.
-DEFAULTS = {"user": "nikon", "ftp_port": 2121, "passive_ports": [60000, 60100], "http_port": 8080}
+DEFAULTS = {"user": "nikon", "ftp_port": 2121, "passive_ports": [60000, 60100], "http_port": 8080, "preview_cache_mb": PREVIEW.cap >> 20}
 _RULES = {
     "http_port": ("--http-port", "http_port", "một số từ 1 đến 65535"),
     "ftp.user": ("--user", "user", "1 đến 32 ký tự: chữ không dấu, số, dấu . _ -; không dùng anonymous"),
     "ftp.password": ("--password", "password", "4 đến 32 ký tự ASCII, không dấu cách, không chữ có dấu"),
     "ftp.port": ("--ftp-port", "ftp_port", "một số từ 1 đến 65535"),
     "ftp.passive_ports": ("--passive-ports", "passive_ports", "THẤP-CAO với 1024 ≤ THẤP ≤ CAO ≤ 65535"),
+    "preview_cache_mb": ("", "preview_cache_mb", "một số MB từ 100 đến 1048576"),
 }
 
 
@@ -65,7 +66,7 @@ def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
         saved = config.get(key)
         return DEFAULTS[key] if saved is None else saved
 
-    raw = {"http_port": pick(args.http_port, "http_port"), "ftp": None}
+    raw = {"http_port": pick(args.http_port, "http_port"), "preview_cache_mb": pick(None, "preview_cache_mb"), "ftp": None}
     if not args.no_ftp:
         raw["ftp"] = {
             "user": pick(args.user, "user"),
@@ -80,7 +81,7 @@ def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
         for field, code in err.errors.items():
             flag, key, rule = _RULES.get(field, ("", field, ""))
             reason = "trùng với một cổng khác" if code == CONFLICT else f"cần {rule}"
-            lines.append(f"  {flag} ({key}): {reason}")
+            lines.append(f"  {flag} ({key}): {reason}" if flag else f"  {key}: {reason}")
         sys.exit("\n".join(lines))
 
 
@@ -180,13 +181,8 @@ def main(argv: list[str] | None = None) -> int:
     library = PhotoLibrary(photo_dir)
     library.scan()
 
-    prerenderer = Prerenderer(library)
-    prerenderer.start()
-    services = [prerenderer]
-    if args.no_ftp:
-        watcher = FolderWatcher(library)
-        watcher.start()
-        services.append(watcher)
+    # Created now so they see every photo from here on, started once the station has put the saved cache caps in force.
+    services = [Prerenderer(library)] + ([FolderWatcher(library)] if args.no_ftp else [])
 
     def applied(new: Settings) -> None:
         print("\nĐã áp dụng cài đặt mới từ trang quản trị.")
@@ -199,9 +195,9 @@ def main(argv: list[str] | None = None) -> int:
         station.start()
     except OSError as err:
         print(f"Không khởi động được (cổng đang bận?): {err}", file=sys.stderr)
-        for service in reversed(services):
-            service.stop()
         return 1
+    for service in services:
+        service.start()
     services.append(station)
 
     print_instructions(photo_dir, settings, local_ipv4_addresses())

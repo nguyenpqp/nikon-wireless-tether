@@ -22,17 +22,20 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from PIL import Image, ImageCms
+from PIL import Image, ImageCms, ImageOps
 from PIL.TiffImagePlugin import IFDRational
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nikon_tether.config import ConfigFile  # noqa: E402
 from nikon_tether.ftp import FtpService  # noqa: E402
-from nikon_tether.library import RENDER_SLOTS_PER_KIND, RENDITIONS, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
+from nikon_tether.library import (  # noqa: E402
+    PREVIEW, RENDER_SLOTS_PER_KIND, RENDITIONS, THUMB, Abandoned, FolderWatcher, PhotoLibrary, Prerenderer, Rendition,
+)
 from nikon_tether.settings import parse_settings  # noqa: E402
 from nikon_tether.station import Station  # noqa: E402
-from nikon_tether.web import ViewerServer, is_loopback  # noqa: E402
+from nikon_tether.web import CameraChanged, ViewerServer, is_loopback  # noqa: E402
+from nikon_tether import web  # noqa: E402
 import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
 
@@ -486,6 +489,308 @@ class LargeFolderTests(AppCase):
         self.assertEqual(sorted(p.name for p in previews.glob("*.JPG")), sorted(busy + ["DSC_NEW.JPG"]))
 
 
+class BoundedMemoryTests(AppCase):
+    """A long shoot keeps adding photos, so nothing the server keeps per photo may grow with the folder."""
+
+    def seed(self, count: int) -> list[str]:
+        now = time.time()
+        names = [f"DSC_{i:04d}.JPG" for i in range(count)]
+        for i, name in enumerate(names):
+            path = self.photos_dir / name
+            path.write_bytes(make_jpeg(seed=60 + i, size=(300, 200)))
+            os.utime(path, (now - 1000 + i, now - 1000 + i))
+        self.library.scan()
+        return names
+
+    def on_disk(self, kind: Rendition = PREVIEW) -> dict[str, int]:
+        folder = self.photos_dir / kind.dir
+        return {p.name: p.stat().st_size for p in folder.iterdir()} if folder.exists() else {}
+
+    def test_details_of_photos_viewed_long_ago_are_read_again_not_kept(self):
+        """Stepping through a whole shoot would otherwise keep every photo's EXIF in memory until the folder changes."""
+        names = self.seed(5)
+        with mock.patch("nikon_tether.library.DETAILS_KEPT", 3):
+            for name in names:
+                self.json_get(f"/api/photos/{name}")
+            self.assertLessEqual(len(self.library._details), 3)
+            self.assertEqual(self.json_get(f"/api/photos/{names[0]}")["width"], 300, "a photo dropped from memory is read from its file again")
+
+    def test_nothing_is_kept_per_file_once_its_requests_end(self):
+        """A lock kept for every rendition ever served grows with the folder; renders that gave up must let theirs go too."""
+        names = self.seed(3)
+        for name in names:
+            for route in ("thumbs", "previews"):
+                self.assertEqual(self.http_get(f"/{route}/{name}")[0], 200)
+        target = self.photos_dir / PREVIEW.dir / "DSC_0009.JPG"
+        with self.library._claim(target) as busy, busy.lock:
+            (self.photos_dir / "DSC_0009.JPG").write_bytes(make_jpeg(seed=9))
+            self.library.scan()
+            with self.assertRaises(Abandoned):
+                with self.library.rendition("DSC_0009.JPG", PREVIEW, abandoned=lambda: True):
+                    pass
+        self.assertTrue(wait_until(lambda: not self.library._claims), self.library._claims)
+
+    def test_renditions_over_their_cap_go_least_recently_served_first_and_photos_never_do(self):
+        """A long shoot fills the disk with renditions nobody looks at again; the ones seen lately stay, and the photos are the user's own."""
+        for kind, route, other in ((PREVIEW, "previews", THUMB), (THUMB, "thumbs", PREVIEW)):
+            with self.subTest(kind.dir):
+                names = self.seed(6)
+                for name in names:
+                    self.assertEqual(self.http_get(f"/thumbs/{name}")[0], 200)
+                    self.assertEqual(self.http_get(f"/previews/{name}")[0], 200)
+                served = [names[i] for i in (3, 0, 5, 1, 4, 2)]
+                for name in served:
+                    time.sleep(0.01)
+                    self.assertEqual(self.http_get(f"/{route}/{name}")[0], 200)
+                sizes = self.on_disk(kind)
+                originals = {name: (self.photos_dir / name).read_bytes() for name in names}
+                cap = sum(sizes[name] for name in served[-3:])
+
+                self.library.set_cap(kind, cap)
+
+                self.assertTrue(wait_until(lambda: sum(self.on_disk(kind).values()) <= cap))
+                kept = self.on_disk(kind)
+                self.assertTrue(0 < len(kept) < len(names), kept)
+                self.assertEqual(served[-len(kept):], [name for name in served if name in kept], "only the least recently served go")
+                self.assertEqual({name: (self.photos_dir / name).read_bytes() for name in names}, originals)
+                self.assertEqual(sorted(self.on_disk(other)), names, "each kind has its own cap")
+                self.assertEqual(self.http_get(f"/{route}/{served[0]}")[0], 200, "a trimmed rendition is made again when asked")
+                self.library.set_cap(kind, kind.cap)
+
+    @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "needs a folder the server cannot list")
+    def test_a_cache_folder_that_cannot_be_listed_leaves_the_other_one_capped(self):
+        """A .thumbs left unreadable, say by copying a folder from another account, must not let .previews fill the disk."""
+        names = self.seed(4)
+        for name in names:
+            self.assertEqual(self.http_get(f"/previews/{name}")[0], 200)
+        thumbs = self.photos_dir / THUMB.dir
+        thumbs.mkdir(exist_ok=True)
+        thumbs.chmod(0)
+        self.addCleanup(thumbs.chmod, 0o755)
+        cap = min(self.on_disk(PREVIEW).values())
+        with self.assertLogs("nikon_tether.library", "WARNING"):
+            self.library.set_cap(PREVIEW, cap)
+            self.assertTrue(wait_until(lambda: sum(self.on_disk(PREVIEW).values()) <= cap), self.on_disk(PREVIEW))
+
+    def test_partial_renders_left_behind_are_removed_but_not_one_being_written(self):
+        """A crash or a full disk mid-render leaves a .tmp file that nothing would ever delete."""
+        names = self.seed(2)
+        self.assertEqual(self.http_get(f"/thumbs/{names[0]}")[0], 200)
+        folder = self.photos_dir / THUMB.dir
+        leftover, writing = folder / f"{names[0]}.tmp", folder / f"{names[1]}.tmp"
+        leftover.write_bytes(b"half")
+        writing.write_bytes(b"half")
+        with self.library._claim(folder / names[1]):
+            self.library.trim()
+        self.assertEqual((leftover.exists(), writing.exists()), (False, True))
+        self.assertTrue((folder / names[0]).exists())
+
+    def test_preview_in_use_is_left_until_its_reply_ends(self):
+        """The trim runs while phones fetch previews, so it must never remove one between finding it and sending it."""
+        names = self.seed(2)
+        with self.library.rendition(names[0], PREVIEW) as path:
+            self.library.set_cap(PREVIEW, 1)
+            self.library.trim()
+            self.assertTrue(path.exists())
+        self.library.trim()
+        self.assertEqual(self.on_disk(), {})
+
+        self.library.set_cap(PREVIEW, 1)
+        replies, stop = [], threading.Event()
+
+        def trim():
+            while not stop.is_set():
+                self.library.trim()
+
+        trimmer = threading.Thread(target=trim)
+        trimmer.start()
+        self.addCleanup(trimmer.join)
+        self.addCleanup(stop.set)
+        for _ in range(15):
+            for name in names:
+                status, _, body = self.http_get(f"/previews/{name}")
+                replies.append((status, body.endswith(b"\xff\xd9")))
+        self.assertEqual(replies, [(200, True)] * len(replies))
+
+    def test_trim_starts_by_itself_when_previews_grow_past_the_cap(self):
+        """Nobody presses a button during a shoot; rendering new previews is what must keep the folder under the cap."""
+        names = self.seed(8)
+        self.assertEqual(self.http_get(f"/previews/{names[0]}")[0], 200)
+        cap = 3 * self.on_disk()[names[0]]
+        self.library.set_cap(PREVIEW, cap)
+        for name in names[1:]:
+            self.assertEqual(self.http_get(f"/previews/{name}")[0], 200)
+        self.assertTrue(wait_until(lambda: sum(self.on_disk().values()) <= cap), self.on_disk())
+        self.assertIn(names[-1], self.on_disk())
+
+
+class ServingLimitTests(AppCase):
+    """Viewers and cameras come and go for hours; what each holds on the server must have a ceiling and be let go."""
+
+    def add(self, name: str, seed: int) -> None:
+        path = self.photos_dir / name
+        path.write_bytes(make_jpeg(seed=seed, size=(300, 200)))
+        self.library.add(path)
+
+    def test_a_viewer_that_stops_reading_events_is_dropped_not_queued_for(self):
+        """A phone asleep with its stream open would otherwise collect every later event in the server's memory."""
+        with mock.patch("nikon_tether.library.EVENTS_KEPT", 3):
+            stalled = self.library.subscribe()
+        for i in range(5):
+            self.add(f"DSC_{i:04d}.JPG", seed=70 + i)
+        events = []
+        while not stalled.empty():
+            events.append(stalled.get_nowait())
+        self.assertEqual([type(e).__name__ for e in events], ["Added"] * 3 + ["FellBehind"])
+        self.assertNotIn(stalled, self.library._subscribers)
+
+    def test_camera_news_for_a_viewer_that_stopped_reading_is_bounded_too(self):
+        """Every camera session and upload is news on the streams, and the camera's own thread must never wait on a viewer."""
+        with mock.patch("nikon_tether.library.EVENTS_KEPT", 3):
+            stalled = self.library.subscribe()
+        flood = threading.Thread(target=lambda: [self.library.notify(CameraChanged()) for _ in range(10)], daemon=True)
+        flood.start()
+        flood.join(5)
+        waited = flood.is_alive()
+        events = []
+        while flood.is_alive() or not stalled.empty():
+            with contextlib.suppress(queue.Empty):
+                events.append(stalled.get(timeout=0.1))
+        self.assertFalse(waited, "notify waited for a stream that stopped reading")
+        self.assertEqual([type(e).__name__ for e in events], ["CameraChanged"] * 3 + ["FellBehind"])
+
+    def test_ending_a_full_stream_for_a_newer_one_never_holds_up_the_camera(self):
+        """A stream at its event limit can also be the oldest over the stream limit; ending it twice must not block an upload."""
+        with mock.patch("nikon_tether.library.EVENTS_KEPT", 3), mock.patch("nikon_tether.web.MAX_STREAMS", 1):
+            stalled = self.library.subscribe()
+            self.web.add_stream(stalled)
+            for i in range(3):
+                self.add(f"DSC_{i:04d}.JPG", seed=90 + i)
+            self.web.add_stream(self.library.subscribe())
+        upload = threading.Thread(target=self.add, args=("DSC_0003.JPG", 93), daemon=True)
+        upload.start()
+        upload.join(5)
+        waited = upload.is_alive()
+        events = []
+        while upload.is_alive() or not stalled.empty():
+            with contextlib.suppress(queue.Empty):
+                events.append(stalled.get(timeout=0.1))
+        self.assertFalse(waited, "the upload waited for a stream that was already ended")
+        self.assertEqual([type(e).__name__ for e in events], ["Added"] * 3 + ["FellBehind"])
+
+    def test_event_stream_of_a_viewer_that_fell_behind_ends_so_the_page_reconnects(self):
+        with mock.patch("nikon_tether.library.EVENTS_KEPT", 0):
+            stream = socket.create_connection(("127.0.0.1", self.web.port), timeout=5)
+            self.addCleanup(stream.close)
+            stream.sendall(b"GET /events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            opened = b""
+            while b"retry: 2000" not in opened:
+                opened += stream.recv(4096)
+        self.add("DSC_0001.JPG", seed=71)
+        rest = b""
+        while chunk := stream.recv(4096):
+            rest += chunk
+        self.assertNotIn(b"photo-added", rest)
+
+    def test_a_new_event_stream_over_the_limit_ends_the_oldest(self):
+        """Tabs left open keep their streams for good, and enough of them would take every connection."""
+        def open_stream():
+            stream = socket.create_connection(("127.0.0.1", self.web.port), timeout=5)
+            self.addCleanup(stream.close)
+            stream.sendall(b"GET /events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            opened = b""
+            while b"retry: 2000" not in opened:
+                opened += stream.recv(4096)
+            return stream
+
+        with mock.patch("nikon_tether.web.MAX_STREAMS", 2):
+            oldest, kept = open_stream(), open_stream()
+            newest = open_stream()
+        while oldest.recv(4096):
+            pass
+        self.add("DSC_0001.JPG", seed=72)
+        for stream in (kept, newest):
+            got = b""
+            while b"photo-added" not in got:
+                got += stream.recv(4096)
+
+    def test_connections_over_the_limit_get_a_503_and_idle_ones_are_closed(self):
+        """Each connection holds a thread, and browsers keep idle ones open for minutes."""
+        with mock.patch("nikon_tether.web.MAX_CONNECTIONS", 2):
+            viewer = ViewerServer(self.library, "127.0.0.1", 0)
+        viewer.start()
+        self.addCleanup(viewer.stop)
+        idle = [socket.create_connection(("127.0.0.1", viewer.port), timeout=5) for _ in range(2)]
+        for sock in idle:
+            self.addCleanup(sock.close)
+        time.sleep(0.2)
+        self.assertEqual(get_json(viewer.port, "/api/folder")[0], 503)
+        idle.pop().close()
+        self.assertTrue(wait_until(lambda: get_json(viewer.port, "/api/folder")[0] == 200))
+
+        self.assertTrue(0 < web._Handler.timeout <= 300, "idle connections must be closed by default")
+        with mock.patch.object(web._Handler, "timeout", 0.3):
+            quiet = socket.create_connection(("127.0.0.1", self.web.port), timeout=5)
+            self.addCleanup(quiet.close)
+            self.assertEqual(quiet.recv(1), b"", "an idle connection is closed by the server")
+
+    def test_ftp_sessions_over_the_total_limit_are_refused(self):
+        """Something on the Wi-Fi opening sessions without end must not exhaust the server the camera needs."""
+        with mock.patch.multiple("nikon_tether.ftp", FTP_CONNECTIONS=3, FTP_CONNECTIONS_PER_IP=0):
+            ftp = FtpService(self.library, USER, PASSWORD, host="127.0.0.1", port=0)
+        ftp.start()
+        self.addCleanup(ftp.stop)
+        # The listening socket counts towards pyftpdlib's limit.
+        for _ in range(2):
+            self.addCleanup(AppCase._quit, ftp_login(ftp.port, USER, PASSWORD))
+        refused_session = ftplib.FTP()
+        self.addCleanup(refused_session.close)
+        with self.assertRaises(ftplib.error_temp) as ctx:
+            refused_session.connect("127.0.0.1", ftp.port, timeout=10)
+        self.assertTrue(str(ctx.exception).startswith("421"))
+
+    def test_a_new_ftp_session_over_the_per_ip_limit_replaces_the_oldest(self):
+        """A camera whose Wi-Fi keeps dropping leaves sessions open until they time out, and must still get back in at once."""
+        with mock.patch("nikon_tether.ftp.FTP_CONNECTIONS_PER_IP", 2):
+            ftp = FtpService(self.library, USER, PASSWORD, host="127.0.0.1", port=0)
+        ftp.start()
+        self.addCleanup(ftp.stop)
+        oldest, kept = ftp_login(ftp.port, USER, PASSWORD), ftp_login(ftp.port, USER, PASSWORD)
+        self.addCleanup(oldest.close)
+        self.addCleanup(AppCase._quit, kept)
+        newest = ftp_login(ftp.port, USER, PASSWORD)
+        self.addCleanup(AppCase._quit, newest)
+        self.assertTrue(newest.voidcmd("NOOP").startswith("200"))
+        self.assertTrue(kept.voidcmd("NOOP").startswith("200"))
+        with self.assertRaises((EOFError, OSError, ftplib.Error)):
+            oldest.voidcmd("NOOP")
+
+    def test_a_backlog_of_renders_keeps_only_the_newest_photos(self):
+        """A burst of shots faster than rendering would queue every one; the viewer renders an older one when it is opened."""
+        rendering, finish = threading.Event(), threading.Event()
+        transpose = ImageOps.exif_transpose
+
+        def slow_once(image):
+            if not rendering.is_set():
+                rendering.set()
+                finish.wait(5)
+            return transpose(image)
+
+        with mock.patch("nikon_tether.library.PRERENDER_KEPT_PHOTOS", 1), \
+                mock.patch("nikon_tether.library.ImageOps.exif_transpose", side_effect=slow_once):
+            self.add("DSC_0000.JPG", seed=80)
+            self.assertTrue(rendering.wait(5))
+            for i in range(1, 5):
+                self.add(f"DSC_{i:04d}.JPG", seed=80 + i)
+            time.sleep(0.2)
+            finish.set()
+            newest = [self.photos_dir / kind.dir / "DSC_0004.JPG" for kind in RENDITIONS]
+            self.assertTrue(wait_until(lambda: all(p.exists() for p in newest)))
+            time.sleep(0.3)
+        skipped = [self.photos_dir / kind.dir / f"DSC_{i:04d}.JPG" for kind in RENDITIONS for i in (1, 2, 3)]
+        self.assertEqual([p.name for p in skipped if p.exists()], [])
+
+
 class ViewerSecurityTests(AppCase):
     def test_path_traversal_is_404(self):
         """Only names the library knows may be served, even if the file exists outside the folder."""
@@ -591,7 +896,8 @@ class FtpIntegrityTests(AppCase):
         self.add_photo(ftp)
         for kind in RENDITIONS:
             with self.subTest(kind.dir):
-                cached = self.library.rendition("DSC_0001.JPG", kind).read_bytes()
+                with self.library.rendition("DSC_0001.JPG", kind) as path:
+                    cached = path.read_bytes()
                 targets = [f"{kind.dir}/DSC_0001.JPG", f"/{kind.dir}/DSC_0001.JPG", f"sub/../{kind.dir}/DSC_0001.JPG"]
                 if os.name == "nt":
                     targets += [f"{kind.dir.upper()}/DSC_0001.JPG", f"{kind.dir}./DSC_0001.JPG"]
@@ -604,7 +910,8 @@ class FtpIntegrityTests(AppCase):
                     ftp.sendcmd(f"STOU {kind.dir}/x")
                 with self.assertRaises(ftplib.error_perm):
                     ftp.cwd(kind.dir)
-                self.assertEqual(self.library.rendition("DSC_0001.JPG", kind).read_bytes(), cached)
+                with self.library.rendition("DSC_0001.JPG", kind) as path:
+                    self.assertEqual(path.read_bytes(), cached)
                 self.assertEqual(sorted(p.name for p in (self.photos_dir / kind.dir).iterdir()), ["DSC_0001.JPG"])
 
     def test_cache_folders_cannot_be_created(self):
@@ -698,6 +1005,17 @@ class FolderWatcherTests(unittest.TestCase):
         photo = sub.get(timeout=5).photo
         self.assertEqual(photo.name, "DSC_0010.JPG")
         self.assertEqual(self.library.details(photo.name)[1].exif.shutter, "1/250")
+
+    def test_watcher_forgets_files_that_left_before_they_were_whole(self):
+        """A copy given up halfway and deleted would otherwise keep its entry for as long as the program runs."""
+        watcher = FolderWatcher(self.library)
+        half = self.dir / "DSC_0020.JPG"
+        half.write_bytes(make_jpeg(seed=7)[:500])
+        watcher.poll()
+        self.assertIn("DSC_0020.JPG", watcher._last_size)
+        half.unlink()
+        watcher.poll()
+        self.assertEqual(watcher._last_size, {})
 
     def test_watcher_waits_for_file_to_stop_growing(self):
         """A copy in progress must not be listed half-written."""
@@ -1258,6 +1576,32 @@ class DeleteTests(AppCase):
     def renditions(self, name: str) -> list[bool]:
         return [(self.photos_dir / kind.dir / name).exists() for kind in RENDITIONS]
 
+    def test_delete_waits_for_a_render_of_the_photo_so_it_leaves_no_rendition(self):
+        """A render still reading the photo would block the move on Windows and write its preview back after the delete removed it."""
+        rendering, finish = threading.Event(), threading.Event()
+        transpose = ImageOps.exif_transpose
+
+        def slow_transpose(image):
+            rendering.set()
+            finish.wait(5)
+            return transpose(image)
+
+        with mock.patch("nikon_tether.library.ImageOps.exif_transpose", side_effect=slow_transpose):
+            render = threading.Thread(target=lambda: self.http_get("/previews/DSC_0000.JPG"))
+            render.start()
+            self.addCleanup(render.join)
+            self.assertTrue(rendering.wait(5))
+            results = []
+            deleting = threading.Thread(target=lambda: results.append(self.delete([0])))
+            deleting.start()
+            time.sleep(0.3)
+            self.assertEqual(results, [], "the delete must wait for the render")
+            finish.set()
+            deleting.join(10)
+        self.assertEqual(results[0][0], 200)
+        self.assertEqual(self.renditions("DSC_0000.JPG"), [False, False])
+        self.assertNotIn("DSC_0000.JPG", self.on_disk())
+
     def test_lan_viewer_cannot_delete(self):
         """Anyone on the shoot's Wi-Fi can open the viewer; only the PC's own browser may throw photos away."""
         with mock.patch("nikon_tether.web.is_loopback", return_value=False):
@@ -1575,7 +1919,7 @@ class AdminCase(unittest.TestCase):
         self.library = PhotoLibrary(self.root / "photos")
         self.library.scan()
         ftp_port, http_port, low = free_ports(3)
-        self.raw = {"http_port": http_port, "ftp": None}
+        self.raw = {"http_port": http_port, "preview_cache_mb": 1024, "ftp": None}
         if self.ftp_enabled:
             self.raw["ftp"] = {"user": USER, "password": PASSWORD, "port": ftp_port, "passive_ports": [low, low]}
         self.applied = mock.Mock()
@@ -1652,6 +1996,21 @@ class AdminFtpSettingsTests(AdminCase):
         self.assertEqual(self.save({})[0], 200)
         session.voidcmd("NOOP")
         self.applied.assert_not_called()
+
+    def test_preview_cap_is_checked_applied_and_saved_without_logging_the_camera_out(self):
+        """The admin may shrink the previews' disk use mid-shoot, which must not cut the camera's upload."""
+        session = self.login(self.raw["ftp"]["port"])
+        with mock.patch.object(self.library, "set_cap", wraps=self.library.set_cap) as applied:
+            status, body = self.save({"preview_cache_mb": 100})
+        self.assertEqual((status, body["settings"]["preview_cache_mb"]), (200, 100))
+        applied.assert_called_once_with(PREVIEW, 100 << 20)
+        self.assertEqual(self.saved()["preview_cache_mb"], 100)
+        session.voidcmd("NOOP")
+        self.assertEqual(self.save({"preview_cache_mb": 1048576})[0], 200)
+        for value in (99, 1048577, 0, -1, True, "1024", 1024.0, None):
+            with self.subTest(value):
+                self.assertEqual(self.save({"preview_cache_mb": value}), (400, {"errors": {"preview_cache_mb": "invalid"}}))
+        self.assertEqual(self.saved()["preview_cache_mb"], 1048576)
 
     def test_passive_range_is_the_one_saved(self):
         """The firewall is opened for exactly this range, so a data port outside it would block every upload."""
@@ -1950,6 +2309,18 @@ class AdminCameraStatusTests(AdminCase):
         second.quit()
         self.assertTrue(wait_until(lambda: self.status()["state"] == "idle"))
 
+    def test_a_session_closed_for_a_newer_one_from_the_same_ip_no_longer_reads_connected(self):
+        """A camera that lost Wi-Fi comes back on the same IP; its stale session is closed for it and must not hold the state."""
+        with mock.patch("nikon_tether.ftp.FTP_CONNECTIONS_PER_IP", 2):
+            self.assertEqual(self.save({}, {"password": "other-pw"})[0], 200)
+        port = self.raw["ftp"]["port"]
+        self.login(port, USER, "other-pw")
+        sessions = [self.login(port, USER, "other-pw") for _ in range(2)]
+        self.assertEqual(self.status()["state"], "connected")
+        for session in sessions:
+            session.quit()
+        self.assertTrue(wait_until(lambda: self.status()["state"] == "idle"), self.status())
+
     def test_failed_login_stays_shown_after_its_connection_closes_until_a_login_succeeds(self):
         port = self.raw["ftp"]["port"]
         with self.assertRaises(ftplib.error_perm):
@@ -2202,7 +2573,7 @@ class AdminNoFtpTests(AdminCase):
     ftp_enabled = False
 
     def test_settings_have_no_ftp_part_and_refuse_one(self):
-        self.assertEqual(get_json(self.http_port, "/api/admin/settings")[1]["settings"], {"http_port": self.raw["http_port"], "ftp": None})
+        self.assertEqual(get_json(self.http_port, "/api/admin/settings")[1]["settings"], {"http_port": self.raw["http_port"], "preview_cache_mb": 1024, "ftp": None})
         ftp = {"user": USER, "password": PASSWORD, "port": free_port(), "passive_ports": [60000, 60100]}
         self.assertEqual(self.save({"ftp": ftp}), (400, {"errors": {"ftp": "invalid"}}))
 
@@ -2211,6 +2582,12 @@ class AdminNoFtpTests(AdminCase):
         sse = SSEClient(self.http_port)
         self.addCleanup(sse.close)
         self.assertEqual(next_camera(sse), {"state": "ftp_off", "last_sent": None})
+
+    def test_preview_cap_can_change_without_ftp(self):
+        """An external FTP server fills the folder just the same, so its previews need the same cap."""
+        status, body = self.save({"preview_cache_mb": 500})
+        self.assertEqual((status, body["settings"]["preview_cache_mb"]), (200, 500))
+        self.assertEqual(self.saved()["preview_cache_mb"], 500)
 
     def test_web_port_can_still_change(self):
         new_port = free_port()
@@ -2244,7 +2621,8 @@ class AdminLaunchTests(unittest.TestCase):
 
     def test_settings_saved_on_the_admin_page_are_used_by_the_next_launch(self):
         http_port, ftp_port, new_http, new_ftp = free_ports(4)
-        new = {"http_port": new_http, "ftp": {"user": "z5ii", "password": "n3w_Pass", "port": new_ftp, "passive_ports": [61000, 61010]}}
+        new = {"http_port": new_http, "preview_cache_mb": 2048,
+               "ftp": {"user": "z5ii", "password": "n3w_Pass", "port": new_ftp, "passive_ports": [61000, 61010]}}
         results = []
         first = self.run_main("--http-port", str(http_port), "--ftp-port", str(ftp_port), while_running=lambda: results.append(
             post_from_viewer(http_port, "/api/admin/settings", body=json.dumps(new).encode())[0]
@@ -2279,6 +2657,15 @@ class AdminLaunchTests(unittest.TestCase):
         self.assertIn("--user", str(ctx.exception.code))
         chooser.assert_not_called()
         opened.assert_not_called()
+
+    def test_unusable_saved_preview_cap_names_its_key(self):
+        """The cap has no flag, so the message must point at the key to fix in the config file."""
+        self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": 10}))
+        with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.choose_folder") as chooser:
+            with self.assertRaises(SystemExit) as ctx:
+                tether.main(["--http-port", str(free_port())])
+        self.assertIn("preview_cache_mb", str(ctx.exception.code))
+        chooser.assert_not_called()
 
 
 if __name__ == "__main__":

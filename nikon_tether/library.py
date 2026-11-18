@@ -8,7 +8,8 @@ import shutil
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections import OrderedDict
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -40,13 +41,18 @@ class Rendition:
     dir: str
     size: int
     quality: int
+    cap: int
 
 
-THUMB = Rendition(".thumbs", 320, 82)
-PREVIEW = Rendition(".previews", 1500, 85)
+THUMB = Rendition(".thumbs", 320, 82, 256 << 20)
+PREVIEW = Rendition(".previews", 1500, 85, 1 << 30)
 RENDITIONS = (THUMB, PREVIEW)
 STILL_ARRIVING_SECONDS = 60
 RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
+DETAILS_KEPT = 1000
+EVENTS_KEPT = 1000
+PRERENDER_KEPT_PHOTOS = 500
+TRIM_TO_FRACTION = 0.9
 
 
 class IncompleteJpeg(ValueError):
@@ -61,6 +67,12 @@ class Refused(Exception):
     def __init__(self, reason: Literal["stale", "trash"]):
         super().__init__(reason)
         self.reason = reason
+
+
+@dataclass
+class _Claim:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    users: int = 0
 
 
 @dataclass(frozen=True)
@@ -112,6 +124,11 @@ class Deleted:
     next_epoch: str
     indexes: tuple[int, ...]
     total: int
+
+
+@dataclass(frozen=True)
+class FellBehind:
+    pass
 
 
 @dataclass(frozen=True)
@@ -216,14 +233,19 @@ class PhotoLibrary:
         self.epoch = ""
         self._photos: list[Photo] = []
         self._by_name: dict[str, Photo] = {}
-        self._details: dict[str, Details] = {}
+        self._details: OrderedDict[str, Details] = OrderedDict()
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._deleting = threading.Lock()
         # Names whose file a running delete moves away, so a new shot that takes the name joins the listing instead of replacing the leaving entry.
         self._leaving: set[str] = set()
-        self._render_locks: dict[Path, threading.Lock] = {}
+        self._claims: dict[Path, _Claim] = {}
+        self._claims_lock = threading.Lock()
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
+        self._caps = {kind: kind.cap for kind in RENDITIONS}
+        self._known_bytes: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
+        self._trimming = False
+        self._trim_again = False
 
     def scan(self) -> None:
         self._replace(self.directory, _scan(self.directory), announce=False)
@@ -240,10 +262,11 @@ class PhotoLibrary:
             self.epoch = uuid.uuid4().hex[:12]
             self._photos = found
             self._by_name = {p.name: p for p in found}
-            self._details = {}
+            self._details = OrderedDict()
+            self._known_bytes = dict.fromkeys(RENDITIONS)
             if announce:
-                for q in self._subscribers:
-                    q.put(FolderChanged(folder_name(directory), self.epoch))
+                self._trim_soon_locked()
+                self._publish_locked(FolderChanged(folder_name(directory), self.epoch))
 
     def add(self, path: Path) -> Photo:
         path = Path(path)
@@ -268,9 +291,8 @@ class PhotoLibrary:
             else:
                 self._photos[index] = photo
             self._by_name[photo.name] = photo
-            self._details[photo.name] = details
-            for q in self._subscribers:
-                q.put(Added(self.epoch, photo))
+            self._remember(photo.name, details)
+            self._publish_locked(Added(self.epoch, photo))
         log.info("new photo %s", photo.name)
         return photo
 
@@ -309,7 +331,7 @@ class PhotoLibrary:
         with ExitStack() as held:
             # A render reads the source, which Windows will not move while it is open, and would write its rendition back after it was removed.
             for target in targets:
-                held.enter_context(self._render_lock(target))
+                held.enter_context(held.enter_context(self._claim(target)).lock)
             try:
                 stat = path.stat()
                 # A photo edited in place has a new size too, but nothing writes to it any more.
@@ -336,9 +358,24 @@ class PhotoLibrary:
                         log.warning("cannot remove %s: %s", leftover, err)
         return None
 
-    def _render_lock(self, target: Path) -> threading.Lock:
-        with self._lock:
-            return self._render_locks.setdefault(target, threading.Lock())
+    @contextmanager
+    def _claim(self, target: Path) -> Iterator[_Claim]:
+        with self._claims_lock:
+            claim = self._claims.setdefault(target, _Claim())
+            claim.users += 1
+        try:
+            yield claim
+        finally:
+            with self._claims_lock:
+                claim.users -= 1
+                if not claim.users:
+                    del self._claims[target]
+
+    def _remember(self, name: str, details: Details) -> None:
+        self._details[name] = details
+        self._details.move_to_end(name)
+        if len(self._details) > DETAILS_KEPT:
+            self._details.popitem(last=False)
 
     def _unlist(self, epoch: str, deleted: list[Photo]) -> None:
         with self._lock:
@@ -352,11 +389,30 @@ class PhotoLibrary:
                     self._details.pop(p.name, None)
             self.epoch = uuid.uuid4().hex[:12]
             event = Deleted(epoch, self.epoch, tuple(p.index for p in deleted), len(self._photos))
-            for q in self._subscribers:
+            self._publish_locked(event)
+
+    def _publish_locked(self, event: object) -> None:
+        for q in list(self._subscribers):
+            if q.maxsize and q.qsize() >= q.maxsize - 1:
+                self._subscribers.discard(q)
+                q.put(FellBehind())
+            else:
                 q.put(event)
 
+    def end(self, q: queue.Queue) -> None:
+        """Ends a subscriber's stream the way falling behind does; under the lock, so nothing else can fill the slot FellBehind needs."""
+        with self._lock:
+            if q in self._subscribers:
+                self._subscribers.discard(q)
+                q.put_nowait(FellBehind())
+
     def subscribe(self) -> queue.Queue:
-        q: queue.Queue = queue.Queue()
+        return self._subscribe(queue.Queue(EVENTS_KEPT + 1))
+
+    def subscribe_unbounded(self) -> queue.Queue:
+        return self._subscribe(queue.Queue())
+
+    def _subscribe(self, q: queue.Queue) -> queue.Queue:
         with self._lock:
             self._subscribers.add(q)
         return q
@@ -368,8 +424,7 @@ class PhotoLibrary:
     def notify(self, item: object) -> None:
         """For news that the event streams carry beside the photos'."""
         with self._lock:
-            for q in self._subscribers:
-                q.put(item)
+            self._publish_locked(item)
 
     def list(self) -> list[Photo]:
         with self._lock:
@@ -385,6 +440,8 @@ class PhotoLibrary:
         with self._lock:
             photo = self._by_name[name]
             known = self._details.get(name)
+            if known is not None:
+                self._details.move_to_end(name)
             directory = self.directory
         if known is None:
             try:
@@ -394,7 +451,7 @@ class PhotoLibrary:
                 return photo, Details()
             with self._lock:
                 if self._by_name.get(name) is photo:
-                    self._details[name] = known
+                    self._remember(name, known)
         return photo, known
 
     def has(self, name: str) -> bool:
@@ -407,27 +464,113 @@ class PhotoLibrary:
                 raise KeyError(name)
             return self.directory / name
 
-    def rendition(self, name: str, kind: Rendition, abandoned: Callable[[], bool] | None = None) -> Path:
+    @contextmanager
+    def rendition(self, name: str, kind: Rendition, abandoned: Callable[[], bool] | None = None) -> Iterator[Path]:
+        """Yields the rendition's file, made if missing or stale; trimming skips it until the block ends."""
         source = self.path(name)
         target = source.parent / kind.dir / name
-        if _is_fresh(target, source):
-            return target
-        # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
-        with _acquired(self._render_lock(target), abandoned):
-            if _is_fresh(target, source):
-                return target
-            target.parent.mkdir(exist_ok=True)
-            partial = _partial(target)
-            with _acquired(self._render_slots[kind], abandoned), Image.open(source) as image:
-                # draft() makes the decoder scale by DCT, about 10x faster on 24 MP files.
-                image.draft("RGB", (kind.size, kind.size))
-                image = ImageOps.exif_transpose(image)
-                image.thumbnail((kind.size, kind.size))
-                image.convert("RGB").save(
-                    partial, format="JPEG", quality=kind.quality, icc_profile=image.info.get("icc_profile")
-                )
-            os.replace(partial, target)
-        return target
+        with self._claim(target) as claim:
+            if not _is_fresh(target, source):
+                # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
+                with _acquired(claim.lock, abandoned):
+                    if not _is_fresh(target, source):
+                        self._render(source, target, kind, abandoned)
+            else:
+                _mark_served(target)
+            yield target
+
+    def _render(self, source: Path, target: Path, kind: Rendition, abandoned: Callable[[], bool] | None) -> None:
+        target.parent.mkdir(exist_ok=True)
+        partial = _partial(target)
+        with _acquired(self._render_slots[kind], abandoned), Image.open(source) as image:
+            # draft() makes the decoder scale by DCT, about 10x faster on 24 MP files.
+            image.draft("RGB", (kind.size, kind.size))
+            image = ImageOps.exif_transpose(image)
+            image.thumbnail((kind.size, kind.size))
+            image.convert("RGB").save(
+                partial, format="JPEG", quality=kind.quality, icc_profile=image.info.get("icc_profile")
+            )
+        os.replace(partial, target)
+        size = target.stat().st_size
+        with self._lock:
+            known = self._known_bytes[kind]
+            if known is not None and source.parent == self.directory:
+                self._known_bytes[kind] = known = known + size
+            if known is None:
+                if not self._trimming:
+                    self._trim_soon_locked()
+            elif known > self._caps[kind]:
+                self._trim_soon_locked()
+
+    def set_cap(self, kind: Rendition, cap_bytes: int) -> None:
+        with self._lock:
+            self._caps[kind] = cap_bytes
+            self._trim_soon_locked()
+
+    def _trim_soon_locked(self) -> None:
+        if self._trimming:
+            self._trim_again = True
+            return
+        self._trimming = True
+        threading.Thread(target=self._trim_in_background, name="rendition-trim", daemon=True).start()
+
+    def _trim_in_background(self) -> None:
+        while True:
+            try:
+                self.trim()
+            except Exception:
+                log.exception("cannot trim the cached renditions")
+            with self._lock:
+                if not self._trim_again:
+                    self._trimming = False
+                    return
+                self._trim_again = False
+
+    def trim(self) -> None:
+        for kind in RENDITIONS:
+            with self._lock:
+                directory, cap = self.directory, self._caps[kind]
+            folder = directory / kind.dir
+            found = []
+            try:
+                with os.scandir(folder) as entries:
+                    for entry in entries:
+                        if not entry.is_file(follow_symlinks=False):
+                            continue
+                        if entry.name.endswith(_PARTIAL):
+                            self._evict(folder / entry.name, folder / entry.name.removesuffix(_PARTIAL))
+                            continue
+                        try:
+                            stat = entry.stat(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        found.append((stat.st_atime_ns, entry.name, stat.st_size))
+            except FileNotFoundError:
+                pass
+            except OSError as err:
+                log.warning("cannot list %s to trim it: %s", folder, err)
+            total = sum(size for _, _, size in found)
+            if total > cap:
+                found.sort()
+                for _, name, size in found:
+                    if total <= cap * TRIM_TO_FRACTION:
+                        break
+                    if self._evict(folder / name):
+                        total -= size
+            with self._lock:
+                if self.directory == directory:
+                    self._known_bytes[kind] = total
+
+    def _evict(self, path: Path, partial_of: Path | None = None) -> bool:
+        with self._claims_lock:
+            if (partial_of or path) in self._claims:
+                return False
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as err:
+                log.warning("cannot remove %s: %s", path, err)
+                return False
+        return True
 
 
 @contextmanager
@@ -444,8 +587,18 @@ def _acquired(lock, abandoned: Callable[[], bool] | None):
         lock.release()
 
 
+def _mark_served(target: Path) -> None:
+    try:
+        os.utime(target, ns=(time.time_ns(), target.stat().st_mtime_ns))
+    except OSError as err:
+        log.debug("cannot mark %s as used: %s", target, err)
+
+
+_PARTIAL = ".tmp"
+
+
 def _partial(target: Path) -> Path:
-    return target.with_name(target.name + ".tmp")
+    return target.with_name(target.name + _PARTIAL)
 
 
 def _is_fresh(target: Path, source: Path) -> bool:
@@ -481,7 +634,10 @@ class FolderWatcher:
 
     def poll(self) -> None:
         listed = {p.name: p.bytes for p in self.library.list()}
-        for entry in list_jpegs(self.library.directory):
+        entries = list_jpegs(self.library.directory)
+        present = {entry.name for entry in entries}
+        self._last_size = {name: size for name, size in self._last_size.items() if name in present}
+        for entry in entries:
             path = Path(entry.path)
             try:
                 # The size from the listing is free on Windows but can lag behind a file still open for writing there.
@@ -515,7 +671,7 @@ class Prerenderer:
 
     def __init__(self, library: PhotoLibrary):
         self.library = library
-        self._events = library.subscribe()
+        self._events = library.subscribe_unbounded()
         self._thread = threading.Thread(target=self._run, name="prerender", daemon=True)
 
     def start(self) -> None:
@@ -540,10 +696,12 @@ class Prerenderer:
                 pending = []
             elif isinstance(event, Added):
                 pending += [(kind, event.photo.name) for kind in reversed(RENDITIONS)]
+                del pending[:-PRERENDER_KEPT_PHOTOS * len(RENDITIONS)]
 
     def _render(self, kind: Rendition, name: str) -> None:
         try:
-            self.library.rendition(name, kind)
+            with self.library.rendition(name, kind):
+                pass
         except KeyError:
             pass
         except Exception as err:

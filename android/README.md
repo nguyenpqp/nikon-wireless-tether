@@ -77,7 +77,7 @@ Dòng **Dữ liệu di động** là mạng 4G/5G, máy ảnh không tới đư�
 
 ## Giữ app chạy suốt buổi chụp
 
-App chạy dưới dạng foreground service kèm thông báo cố định và giữ CPU, Wi-Fi thức khi tắt màn hình. Một số hãng (Xiaomi, Samsung, Oppo, Vivo...) vẫn có thể tắt app chạy nền để tiết kiệm pin. Trước buổi chụp:
+App chạy dưới dạng foreground service kèm thông báo cố định và giữ CPU thức khi tắt màn hình (Android 13 trở xuống giữ cả Wi-Fi ở chế độ hiệu năng cao). Một số hãng (Xiaomi, Samsung, Oppo, Vivo...) vẫn có thể tắt app chạy nền để tiết kiệm pin. Trước buổi chụp:
 
 - Settings > Apps > Nikon Tether > Battery: chọn **Unrestricted** (hoặc "Không hạn chế", "Không tối ưu hóa").
 - Samsung: Settings > Battery > Background usage limits, thêm Nikon Tether vào **Never sleeping apps**.

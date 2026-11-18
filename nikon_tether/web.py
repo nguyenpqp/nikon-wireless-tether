@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import folder_dialog, trash
-from .library import PREVIEW, RENDITIONS, THUMB, Abandoned, Added, FellBehind, FolderChanged, PhotoLibrary, Refused, Rendition, folder_name
+from .library import PREVIEW, RENDITIONS, THUMB, Abandoned, Added, FellBehind, FolderChanged, PhotoLibrary, Refused, Rendition, folder_name, same_dir
 from .settings import INVALID, Busy, InvalidSettings
 
 if TYPE_CHECKING:
@@ -61,6 +61,7 @@ class Scope:
     library: PhotoLibrary
     path: str
     album: Album | None = None
+    client: str = ""
 
 
 @dataclass(frozen=True)
@@ -98,8 +99,10 @@ GONE_PAGE = (
     '<h1 style="font-size:20px">Link này không dùng được nữa</h1>'
     "<p>Album đã đổi link hoặc không còn được chia sẻ. Hãy xin người gửi một link mới.</p>"
 ).encode()
-# A grid of a few thousand photos asks for a thumbnail per tile while it scrolls.
-RATE_PER_SECOND, RATE_BURST = 60.0, 600
+# A flick through a grid of 3000 photos asks for about 200 thumbnails a second for 15 s.
+RATE_PER_SECOND, RATE_BURST = 200.0, 2000
+# Each open stream holds a server thread; a family's phones behind one address need only a few.
+STREAMS_PER_CLIENT = 16
 
 
 def host_allowed(header: str | None) -> bool:
@@ -370,10 +373,15 @@ class _Handler(BaseHTTPRequestHandler):
             "album": scope.album is not None,
         }
 
+    def _album_moved(self) -> bool:
+        album = self.scope.album
+        return album is not None and not same_dir(self.scope.library.directory, album.folder)
+
     def _within_album(self, path: Path) -> bool:
         if self.scope.album is None:
             return True
-        root = os.path.normcase(os.path.realpath(self.scope.library.directory))
+        # The album's own folder, not the library's: the camera's library may have just moved to another folder.
+        root = os.path.normcase(os.path.realpath(self.scope.album.folder))
         allowed = {root, *(os.path.join(root, kind.dir) for kind in RENDITIONS)}
         return os.path.dirname(os.path.normcase(os.path.realpath(path))) in allowed
 
@@ -408,6 +416,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(400, b"before and limit must be integers", "text/plain")
             return
         epoch, total, photos = self.scope.library.page(before, limit)
+        if self._album_moved():
+            self._send(503, b"the album is moving to its own library, try again", "text/plain")
+            return
         self._send_json(200, {"epoch": epoch, "total": total, "photos": [p.to_dict() for p in photos]})
 
     def _send_details(self, name: str):
@@ -426,8 +437,9 @@ class _Handler(BaseHTTPRequestHandler):
         with ExitStack() as serving:
             try:
                 path = library.path(name)
-                # Checked before rendering too, or a rendition would copy what a symlink points at into the album's folder.
-                if not self._within_album(path):
+                # Checked before rendering too, or a rendition would copy what a symlink points at into the album's folder,
+                # or write through a symlinked rendition folder over a file outside it.
+                if not self._within_album(path) or (kind is not None and not self._within_album(path.parent / kind.dir / name)):
                     raise KeyError(name)
                 if kind is not None:
                     path = serving.enter_context(library.rendition(name, kind, self._client_gone))
@@ -461,6 +473,9 @@ class _Handler(BaseHTTPRequestHandler):
     def _stream_events(self, tail: str):
         scope, station = self.scope, self.server.station
         library, album, admin = scope.library, scope.album, scope.role is Role.ADMIN
+        if not self.server.open_stream(scope):
+            self._send(429, b"too many open event streams", "text/plain")
+            return
         q = library.subscribe()
         self.server.add_stream(q)
         self.close_connection = True
@@ -472,6 +487,9 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
             self.wfile.write(b"retry: 2000\n\n")
+            # A stream that subscribed after the camera moved off the album's folder would never hear FolderChanged.
+            if self._album_moved():
+                return
             camera = None
             # An album visitor is not on the camera's network, and the album may not be the camera's folder.
             if station is not None and scope.role is not Role.VISITOR:
@@ -515,6 +533,7 @@ class _Handler(BaseHTTPRequestHandler):
         finally:
             library.unsubscribe(q)
             self.server.remove_stream(q)
+            self.server.close_stream(scope)
 
     def _write_event(self, event: str, data: dict):
         self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
@@ -598,6 +617,12 @@ class ViewerServer(ThreadingHTTPServer):
         role = Role.ADMIN if is_loopback(handler.client_address[0]) else Role.VIEWER
         return Scope(role, self.library, unquote(urlsplit(handler.path).path))
 
+    def open_stream(self, scope: Scope) -> bool:
+        return True
+
+    def close_stream(self, scope: Scope) -> None:
+        pass
+
     def start(self) -> None:
         self._thread.start()
 
@@ -661,6 +686,8 @@ class AlbumServer(ViewerServer):
         super().__init__(None, host, port)
         self.albums = albums
         self.rate = RateLimit(RATE_PER_SECOND, RATE_BURST)
+        self._streams: dict[str, int] = {}
+        self._streams_lock = threading.Lock()
 
     def scope(self, handler: _Handler) -> Scope | Reply:
         peer = handler.client_address[0]
@@ -675,7 +702,21 @@ class AlbumServer(ViewerServer):
             return Reply(403, GONE_PAGE, "text/html; charset=utf-8")
         if match[2] is None:
             return Reply(308, b"", location=f"/a/{match[1]}/")
-        return Scope(Role.VISITOR, library, unquote(match[2]), album)
+        return Scope(Role.VISITOR, library, unquote(match[2]), album, client)
+
+    def open_stream(self, scope: Scope) -> bool:
+        with self._streams_lock:
+            held = self._streams.get(scope.client, 0)
+            if held >= STREAMS_PER_CLIENT:
+                return False
+            self._streams[scope.client] = held + 1
+            return True
+
+    def close_stream(self, scope: Scope) -> None:
+        with self._streams_lock:
+            held = self._streams.pop(scope.client) - 1
+            if held:
+                self._streams[scope.client] = held
 
 
 class RateLimit:

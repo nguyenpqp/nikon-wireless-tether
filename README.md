@@ -125,9 +125,9 @@ Link ở xa cần Tailscale trên máy này, một lần:
 
 Thiếu bước nào thì thẻ chia sẻ nói đúng bước đó, có nút **Kiểm tra lại**, và chương trình không đổi gì trong Tailscale. Chương trình chỉ chạy `tailscale funnel --bg --yes --https=443 8090` khi cổng 443 của Funnel chưa chia sẻ thứ gì khác, và khi tắt chỉ gỡ đúng mục đó (`tailscale funnel --https=443 --yes off`). Nếu Funnel đang dùng cho việc khác, thẻ báo và không ghi đè. Link trong nhà vẫn chạy khi thiếu Tailscale.
 
-Cổng cho link album đổi bằng `--share-port` (giá trị đó được lưu lại cho các lần sau).
+Cổng cho link album đổi bằng `--share-port` (giá trị đó được lưu lại cho các lần sau). Nếu cổng đó trùng cổng khác hoặc đang bị chương trình khác dùng, chương trình vẫn chạy bình thường, chỉ thẻ chia sẻ báo cổng bận. Funnel do chương trình bật sẽ tự chuyển sang cổng mới khi khởi động lại. Nếu bấm **Tắt chia sẻ** lúc Tailscale đang tắt, Funnel được gỡ ở lần chạy sau.
 
-An toàn: link là chìa khóa duy nhất (mã ngẫu nhiên 144 bit), nên chỉ gửi cho người cần xem. Cổng 8090 không bao giờ là trang quản trị, kể cả với kết nối từ chính máy này (Funnel đi vào từ `127.0.0.1`): mọi yêu cầu ở đó chỉ xem được album có trong link, các route khác trả `404`, mã sai hoặc cũ trả trang `403`. File trong album là symlink trỏ ra ngoài thư mục album không được gửi. Mỗi người xem được tối đa khoảng 60 yêu cầu mỗi giây, nên một link bị lộ không làm treo máy.
+An toàn: link là chìa khóa duy nhất (mã ngẫu nhiên 144 bit), nên chỉ gửi cho người cần xem. Cổng 8090 không bao giờ là trang quản trị, kể cả với kết nối từ chính máy này (Funnel đi vào từ `127.0.0.1`): mọi yêu cầu ở đó chỉ xem được album có trong link, các route khác trả `404`, mã sai hoặc cũ trả trang `403`. File trong album là symlink trỏ ra ngoài thư mục album không được gửi. Mỗi người xem được tối đa khoảng 200 yêu cầu mỗi giây (đủ để lướt nhanh qua album vài nghìn ảnh) và 16 luồng cập nhật mở cùng lúc, nên một link bị lộ không làm treo máy.
 
 Album nằm trên thư mục máy ảnh đang gửi vào thì ảnh mới hiện cho người xem cùng lúc với trang trong mạng LAN, và ảnh xóa trên trang quản trị cũng biến mất ở họ. Album trên thư mục khác thấy ảnh chép vào bằng tay sau khoảng một đến hai giây (chương trình kiểm tra thư mục mỗi giây). Album trên ổ đã rút trả trang `403` cho tới khi ổ được cắm lại.
 
@@ -294,7 +294,7 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
  "albums": [{"id": "a1b2c3d4", "name": "Đám cưới", "path": "/Users/me/Pictures/Cuoi", "secret": "Kq3vX9tLm2PzR7wY5nB8cD1e", "count": 1500}]}
 ```
 
-`remote` là `null` khi chia sẻ tắt. `remote.state` là `on`, `off` (Tailscale sẵn sàng, Funnel chưa trỏ vào cổng album), `missing`, `stopped`, `needs_login`, `no_https`, `no_funnel`, `port_blocked`, `busy` (443 đang chia sẻ thứ khác) hoặc `failed` (với `detail` là dòng lỗi của tailscale). `count` là `null` khi thư mục album không còn. `error` là `port_in_use` khi cổng album đang bị chương trình khác dùng. Link của album là `remote.url + "/a/" + secret + "/"` và `http://<địa chỉ>:<port>/a/<secret>/`. Luồng `/events` từ loopback nhận sự kiện `share` (data `{}`) mỗi khi thẻ này có thể đã đổi; trang hỏi lại route trên.
+`remote` là `null` khi chia sẻ tắt. `remote.state` là `on`, `off` (Tailscale sẵn sàng, Funnel chưa trỏ vào cổng album), `missing`, `stopped`, `needs_login`, `no_https`, `no_funnel`, `port_blocked`, `busy` (443 đang chia sẻ thứ khác), `stale` (Funnel còn trỏ vào cổng album cũ của chương trình; bật lại sẽ chuyển nó) hoặc `failed` (với `detail` là dòng lỗi của tailscale). `count` là `null` khi thư mục album không còn. `error` là `port_in_use` khi cổng album đang bị chương trình khác dùng. Link của album là `remote.url + "/a/" + secret + "/"` và `http://<địa chỉ>:<port>/a/<secret>/`. Luồng `/events` từ loopback nhận sự kiện `share` (data `{}`) mỗi khi thẻ này có thể đã đổi; trang hỏi lại route trên.
 
 Các route ghi của thẻ, cùng điều kiện như mọi route ghi, body là object JSON, trả `200` với cùng body như trên:
 

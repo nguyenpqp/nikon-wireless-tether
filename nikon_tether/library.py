@@ -662,8 +662,16 @@ class FolderWatcher:
             self._thread.join(timeout=5)
 
     def _run(self) -> None:
+        missing = False
         while not self._stop.wait(self.interval):
-            self.poll()
+            try:
+                self.poll()
+                missing = False
+            except OSError as err:
+                # An unplugged drive comes back, and the photos copied onto it then must still show up.
+                if not missing:
+                    log.warning("cannot read %s: %s", self.library.directory, err)
+                missing = True
 
 
 class Prerenderer:

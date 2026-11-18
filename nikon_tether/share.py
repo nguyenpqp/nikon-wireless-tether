@@ -117,7 +117,7 @@ class Albums:
             return self.camera
         own = self._own_library(album)
         if own is not None:
-            return own
+            return own if album.folder.is_dir() else None
         # A scan of a slow drive must not hold up visitors of the other albums, who need self._lock for every request.
         with self._build_lock:
             if (own := self._own_library(album)) is not None or album.id not in self._albums or not album.folder.is_dir():
@@ -206,7 +206,7 @@ class Albums:
         self.on_change()
 
 
-RemoteState = Literal["missing", "failed", "needs_login", "stopped", "no_https", "no_funnel", "port_blocked", "busy", "off", "on"]
+RemoteState = Literal["missing", "failed", "needs_login", "stopped", "no_https", "no_funnel", "port_blocked", "busy", "stale", "off", "on"]
 
 
 @dataclass(frozen=True)
@@ -231,7 +231,8 @@ class Tailscale:
         self.find = find
         self.timeout = timeout
 
-    def check(self, port: int) -> Remote:
+    def check(self, port: int, old_port: int | None = None) -> Remote:
+        """old_port is where this program last pointed Funnel, which a Funnel still pointing there is left over from."""
         command = self.find()
         if command is None:
             return Remote("missing")
@@ -260,23 +261,28 @@ class Tailscale:
             serve = self._json(command, "funnel", "status", "--json")
         except _Failed as failed:
             return Remote("failed", detail=str(failed))
-        return Remote(_serving(serve, host, port), url=f"https://{host}")
+        return Remote(_serving(serve, host, port, old_port), url=f"https://{host}")
 
-    def enable(self, port: int) -> Remote:
-        return self._switch(port, "off", "funnel", "--bg", "--yes", f"--https={FUNNEL_PORT}", str(port))
-
-    def disable(self, port: int) -> Remote:
-        return self._switch(port, "on", "funnel", f"--https={FUNNEL_PORT}", "--yes", "off")
-
-    def _switch(self, port: int, from_state: RemoteState, *args: str) -> Remote:
-        remote = self.check(port)
-        if remote.state != from_state:
+    def enable(self, port: int, old_port: int | None = None) -> Remote:
+        remote = self.check(port, old_port)
+        if remote.state == "stale":
+            remote = self._switch(port, old_port, _OFF)
+        if remote.state != "off":
             return remote
+        return self._switch(port, old_port, ("funnel", "--bg", "--yes", f"--https={FUNNEL_PORT}", str(port)))
+
+    def disable(self, port: int, old_port: int | None = None) -> Remote:
+        remote = self.check(port, old_port)
+        if remote.state not in ("on", "stale"):
+            return remote
+        return self._switch(port, old_port, _OFF)
+
+    def _switch(self, port: int, old_port: int | None, args: tuple[str, ...]) -> Remote:
         try:
             self._run(self.find(), *args)
         except _Failed as failed:
-            return Remote("failed", url=remote.url, detail=str(failed))
-        return self.check(port)
+            return Remote("failed", detail=str(failed))
+        return self.check(port, old_port)
 
     def _json(self, command: list[str], *args: str) -> dict:
         out = self._run(command, *args)
@@ -304,6 +310,9 @@ class Tailscale:
         return result.stdout
 
 
+_OFF = ("funnel", f"--https={FUNNEL_PORT}", "--yes", "off")
+
+
 class _Failed(Exception):
     pass
 
@@ -321,13 +330,19 @@ def _funnel_port_allowed(caps: dict) -> bool:
     return True
 
 
-def _serving(serve: dict, host: str, port: int) -> RemoteState:
+def _serving(serve: dict, host: str, port: int, old_port: int | None) -> RemoteState:
     hostport = f"{host}:{FUNNEL_PORT}"
     handlers = ((serve.get("Web") or {}).get(hostport) or {}).get("Handlers") or {}
     tcp = (serve.get("TCP") or {}).get(str(FUNNEL_PORT)) or {}
-    ours = handlers.get("/", {}).get("Proxy") == f"http://127.0.0.1:{port}" and len(handlers) == 1
-    if ours and (serve.get("AllowFunnel") or {}).get(hostport):
+    # A `tailscale funnel` left running in a terminal keeps its config apart from the --bg one.
+    foreground = [c for c in (serve.get("Foreground") or {}).values() if isinstance(c, dict)]
+    if any(((c.get("Web") or {}).get(hostport) or (c.get("TCP") or {}).get(str(FUNNEL_PORT))) for c in foreground):
+        return "busy"
+    proxy = handlers.get("/", {}).get("Proxy") if len(handlers) == 1 else None
+    if proxy == f"http://127.0.0.1:{port}" and (serve.get("AllowFunnel") or {}).get(hostport):
         return "on"
+    if old_port is not None and old_port != port and proxy == f"http://127.0.0.1:{old_port}":
+        return "stale"
     return "busy" if handlers or tcp else "off"
 
 
@@ -344,12 +359,19 @@ class Share:
         self.server: AlbumServer | None = None
         self.error: str | None = None
         self._lock = threading.Lock()
+        # Funnel changes run outside self._lock, since tailscale can take seconds, but never two at once.
+        self._funnel_lock = threading.Lock()
 
     def start(self) -> None:
         self.albums.start()
         if self.on:
             with self._lock:
                 self._listen_locked()
+        funnel = self.config.get("share_funnel")
+        # Funnel keeps pointing at this program across launches, so a launch changes it only when it was left behind:
+        # turning off failed while Tailscale was down, or --share-port moved the listener.
+        if funnel is not None and (not self.on or funnel != self.port):
+            threading.Thread(target=self._reconcile, name="funnel", daemon=True).start()
 
     def stop(self) -> None:
         """Funnel stays on, so the links work again as soon as the program runs."""
@@ -373,7 +395,7 @@ class Share:
             "error": self.error,
             "port": self.port,
             "addresses": self.addresses(),
-            "remote": asdict(remote or self.tailscale.check(self.port)) if self.on else None,
+            "remote": asdict(remote or self.tailscale.check(self.port, self._funnel())) if self.on else None,
             "platform": sys.platform,
             "albums": albums,
         }
@@ -408,20 +430,44 @@ class Share:
             self._listen_locked()
             if self.server is None:
                 return None
-            self.config.update(share_on=True, share_port=self.port)
+            try:
+                self.config.update(share_on=True, share_port=self.port)
+            except OSError:
+                # The card still says off, so nothing may answer on the album port.
+                if not self.on:
+                    self.server.stop()
+                    self.server = None
+                raise
             self.on = True
         # The LAN links work without Tailscale; the page explains what Funnel still needs.
-        return self.tailscale.enable(self.port)
+        with self._funnel_lock:
+            return self._remember(self.tailscale.enable(self.port, self._funnel()))
 
     def _turn_off(self) -> None:
         with self._lock:
-            self.config.update(share_on=False)
             self.on = False
             if self.server is not None:
                 self.server.stop()
                 self.server = None
             self.error = None
-        self.tailscale.disable(self.port)
+            self.config.update(share_on=False)
+        with self._funnel_lock:
+            self._remember(self.tailscale.disable(self.port, self._funnel()))
+
+    def _reconcile(self) -> None:
+        with self._funnel_lock:
+            switch = self.tailscale.enable if self.on else self.tailscale.disable
+            self._remember(switch(self.port, self._funnel()))
+
+    def _funnel(self) -> int | None:
+        port = self.config.get("share_funnel")
+        return port if isinstance(port, int) else None
+
+    def _remember(self, remote: Remote) -> Remote:
+        funnel = {"on": self.port, "off": None}.get(remote.state, self._funnel())
+        if funnel != self._funnel():
+            self.config.update(share_funnel=funnel)
+        return remote
 
     def _listen_locked(self) -> None:
         if self.server is not None:

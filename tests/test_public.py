@@ -255,12 +255,17 @@ class AlbumBoundaryTests(AlbumCase):
                 self.assertEqual(self.get(self.link(self.a, rest))[0], 404)
         self.assertFalse((self.a_dir / ".thumbs" / "LINK.JPG").exists(), "nothing outside was rendered into the album")
 
-    def test_a_symlinked_rendition_folder_is_not_served(self):
+    def test_a_symlinked_rendition_folder_is_neither_served_nor_written_through(self):
+        """Rendering into a .thumbs that links elsewhere would overwrite an older photo of the same name there."""
         outside = self.root / "outside"
-        write_photos(outside, ["A_0001.JPG"], seed=99)
+        write_photos(outside, ["A_0001.JPG", "A_0002.JPG"], seed=99)
         (self.a_dir / ".thumbs").symlink_to(outside, target_is_directory=True)
         os.utime(outside / "A_0001.JPG")
+        os.utime(outside / "A_0002.JPG", (0, 0))
+        before = (outside / "A_0002.JPG").read_bytes()
         self.assertEqual(self.get(self.link(self.a, "thumbs/A_0001.JPG"))[0], 404)
+        self.assertEqual(self.get(self.link(self.a, "thumbs/A_0002.JPG"))[0], 404)
+        self.assertEqual((outside / "A_0002.JPG").read_bytes(), before, "the photo outside the album is untouched")
         self.assertEqual(self.get(self.link(self.a, "photos/A_0001.JPG"))[0], 200)
 
     def test_a_symlink_inside_the_album_still_works(self):
@@ -341,6 +346,29 @@ class RateLimitTests(AlbumCase):
             statuses = [self.get(path, headers={"X-Forwarded-For": f"203.0.113.{i}"})[0] for i in range(3)]
         self.assertEqual(statuses, [200, 200, 429])
 
+    def test_a_fast_scroll_through_a_big_album_fits_the_limit(self):
+        """A visitor flicking through 3000 photos asks for every thumbnail in about 15 s, and a tile refused once stays broken."""
+        now = [0.0]
+        limit = RateLimit(web.RATE_PER_SECOND, web.RATE_BURST, clock=lambda: now[0])
+        allowed = 0
+        for i in range(3000):
+            now[0] = i * 15 / 3000
+            allowed += limit.allow("family")
+        self.assertEqual(allowed, 3000)
+
+    def test_one_visitor_cannot_hold_every_server_thread(self):
+        """Each open event stream holds a thread, so a leaked link must not open them without end."""
+        path = self.link(self.a, "events")
+        held = [self.stream(path) for _ in range(web.STREAMS_PER_CLIENT)]
+        extra = Stream(self.server.port, path)
+        self.addCleanup(extra.close)
+        self.assertEqual(extra.status, 429)
+        self.assertEqual(self.get(self.link(self.a, "api/folder"))[0], 200, "the rest of the album still answers")
+        self.albums.change_link(self.a.id)
+        self.assertTrue(all(stream.closed.wait(5) for stream in held))
+        renewed = next(a for a in self.albums.list() if a.id == self.a.id)
+        self.assertEqual(self.stream(self.link(renewed, "events")).status, 200, "ended streams give their places back")
+
 
 class LiveAlbumTests(AlbumCase):
     def setUp(self):
@@ -387,6 +415,29 @@ class LiveAlbumTests(AlbumCase):
         name, data = album.next()
         self.assertEqual((name, data["indexes"]), ("photos-deleted", [0]))
 
+    def test_a_request_caught_by_a_camera_move_never_reaches_the_new_folder(self):
+        """The camera's next folder is private; a request that picked the camera's library just before the move must not read it."""
+        private = self.root / "private"
+        write_photos(private, ["CAM_0001.JPG", "PRIVATE.JPG"], seed=50)
+        pick = self.albums.library
+
+        def picked_then_moved(album):
+            library = pick(album)
+            if library is self.camera:
+                self.camera.switch(private)
+            return library
+
+        for rest, refused in (("api/photos", 503), ("photos/CAM_0001.JPG", 404), ("thumbs/CAM_0001.JPG", 404), ("api/photos/CAM_0001.JPG", 404)):
+            with self.subTest(rest), mock.patch.object(self.albums, "library", picked_then_moved):
+                status, _, body = self.get(self.link(self.on_camera, rest))
+                self.assertEqual(status, refused, body[:200])
+                self.assertNotIn(b"PRIVATE", body)
+            self.camera.switch(self.camera_dir)
+        with mock.patch.object(self.albums, "library", picked_then_moved):
+            stream = self.stream(self.link(self.on_camera, "events"))
+        self.assertTrue(stream.closed.wait(5), "the page reconnects instead of hearing the private folder")
+        self.assertFalse((private / ".thumbs").exists(), "nothing rendered from the private folder")
+
     def test_camera_moving_away_leaves_the_album_on_its_folder(self):
         album = self.stream(self.link(self.on_camera, "events"))
         shoot2 = self.root / "shoot2"
@@ -411,6 +462,15 @@ class LiveAlbumTests(AlbumCase):
         name, data = b.next()
         self.assertEqual((name, data["name"]), ("photo-added", "DSC_0300.JPG"))
         self.assertLess(time.perf_counter() - started, 2)
+
+    def test_an_album_on_an_unplugged_drive_comes_back_live(self):
+        library = self.albums.library(self.a)
+        self.a_dir.rename(self.root / "unplugged")
+        time.sleep(0.3)
+        self.assertEqual(self.get(self.link(self.a, "api/photos"))[0], 403, "not the stale listing")
+        (self.root / "unplugged").rename(self.a_dir)
+        write_photos(self.a_dir, ["A_0003.JPG"], seed=30)
+        self.assertTrue(wait_until(lambda: library.has("A_0003.JPG"), timeout=5), "the watcher outlived the missing folder")
 
     def test_a_file_copied_into_another_album_shows_up(self):
         stream = self.stream(self.link(self.a, "events"))
@@ -570,6 +630,52 @@ class FunnelTests(ShareCase):
                 self.assertEqual(self.album_get(f"/a/{album['secret']}/api/folder"), 200, "LAN links work without Tailscale")
                 self.act("off")
 
+    def test_a_foreground_funnel_on_443_is_left_alone(self):
+        """A `tailscale funnel` running in a terminal keeps its config under Foreground, apart from the --bg one."""
+        serve = {"Foreground": {"session": {"TCP": {"443": {"HTTPS": True}}, "Web": {f"{HOST}:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3000"}}}}}}}
+        self.set_node(READY, serve)
+        status, state = self.act("on")
+        self.assertEqual(state["remote"]["state"], "busy")
+        self.assertEqual({c[1] for c in self.tailscale_calls() if c[0] == "funnel"}, {"status"}, "only read, never changed")
+
+    def test_a_new_share_port_moves_its_own_funnel(self):
+        """--share-port is the card's advice when the port is taken; the Funnel this program made must follow it."""
+        album = self.add_album(self.a_dir)
+        self.act("on")
+        self.share.stop()
+        self.port = free_port()
+        again = self.make_share()
+        proxy = lambda: json.loads(self.tailscale_state.read_text())["serve"].get("Web", {}).get(f"{HOST}:443", {}).get("Handlers", {}).get("/", {}).get("Proxy")
+        self.assertTrue(wait_until(lambda: proxy() == f"http://127.0.0.1:{self.port}"), "the launch re-points Funnel")
+        self.assertEqual(again.state()["remote"]["state"], "on")
+        self.assertEqual(self.album_get(f"/a/{album['secret']}/api/folder"), 200)
+
+    def test_turning_off_while_tailscale_is_down_finishes_at_the_next_launch(self):
+        self.act("on")
+        running = json.loads(self.tailscale_state.read_text())
+        self.tailscale_state.write_text(json.dumps({**running, "status": {**READY, "BackendState": "Stopped"}}))
+        self.assertEqual(self.act("off")[0], 200)
+        self.assertTrue(json.loads(self.tailscale_state.read_text())["serve"], "Tailscale could not be reached")
+        self.share.stop()
+        self.tailscale_state.write_text(json.dumps({**json.loads(self.tailscale_state.read_text()), "status": READY}))
+        self.make_share()
+        self.assertTrue(wait_until(lambda: json.loads(self.tailscale_state.read_text())["serve"] == {}), "the program's Funnel is gone")
+        self.assertTrue(wait_until(lambda: json.loads(self.config_path.read_text())["share_funnel"] is None), "and is not retried again")
+
+    def test_a_failed_save_leaves_nothing_listening(self):
+        """The card says off when the settings file cannot be written, so the album port must not answer either."""
+        album = self.add_album(self.a_dir)
+        with mock.patch.object(ConfigFile, "update", side_effect=PermissionError("read-only")):
+            self.assertEqual(self.act("on"), (500, {"error": "unsaved"}))
+        self.assertFalse(self.state()["listening"])
+        with self.assertRaises(OSError):
+            self.album_get(f"/a/{album['secret']}/")
+        self.act("on")
+        with mock.patch.object(ConfigFile, "update", side_effect=PermissionError("read-only")):
+            self.assertEqual(self.act("off"), (500, {"error": "unsaved"}))
+        with self.assertRaises(OSError):
+            self.album_get(f"/a/{album['secret']}/")
+
     def test_a_cli_error_is_shown(self):
         self.act("on")
         state = json.loads(self.tailscale_state.read_text())
@@ -588,17 +694,24 @@ class FunnelTests(ShareCase):
         self.assertEqual(self.tailscale_calls()[calls:], [], "Funnel keeps its own setting; a launch changes nothing")
 
 
-class LaunchTests(unittest.TestCase):
-    def test_share_port_must_not_take_another_port(self):
+class LaunchTests(ShareCase):
+    def test_share_port_must_be_a_port(self):
         import tether
-        from nikon_tether.settings import parse_settings
 
-        settings = parse_settings({"http_port": 8080, "ftp": {"user": USER, "password": PASSWORD, "port": 2121, "passive_ports": [60000, 60100]}}, True)
         config = mock.Mock(get=lambda key: None)
-        for port in (8080, 2121, 60050, 0, 70000):
+        for port in (0, 70000):
             with self.subTest(port), self.assertRaises(SystemExit):
-                tether.resolve_share_port(tether.build_parser().parse_args(["--share-port", str(port)]), config, settings)
-        self.assertEqual(tether.resolve_share_port(tether.build_parser().parse_args([]), config, settings), 8090)
+                tether.resolve_share_port(tether.build_parser().parse_args(["--share-port", str(port)]), config)
+        self.assertEqual(tether.resolve_share_port(tether.build_parser().parse_args([]), config), 8090)
+
+    def test_a_clash_with_the_viewer_port_shows_on_the_card_instead_of_stopping_the_launch(self):
+        """Someone who never shares may well use 8090 for the viewer or the FTP passive range."""
+        self.act("on")
+        self.share.stop()
+        self.port = self.lan.port
+        again = self.make_share()
+        self.assertEqual((again.state()["listening"], again.state()["error"]), (False, "port_in_use"))
+        self.assertEqual(request(self.lan.port, "/api/folder")[0], 200, "the viewer keeps its port")
 
 
 if __name__ == "__main__":

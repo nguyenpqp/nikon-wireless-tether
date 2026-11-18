@@ -1,6 +1,7 @@
 """Stands in for the tailscale CLI in tests: python fake_tailscale.py <state.json> <tailscale args>."""
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -11,7 +12,10 @@ state.setdefault("calls", []).append(args)
 
 
 def save():
-    state_path.write_text(json.dumps(state))
+    # The program's own background thread may run this beside a request, so a reader never sees half a file.
+    partial = state_path.with_name(state_path.name + f".{os.getpid()}")
+    partial.write_text(json.dumps(state))
+    os.replace(partial, state_path)
 
 
 def host() -> str:

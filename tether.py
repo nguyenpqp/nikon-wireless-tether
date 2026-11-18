@@ -91,15 +91,15 @@ def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
         sys.exit("\n".join(lines))
 
 
-def resolve_share_port(args: argparse.Namespace, config: ConfigFile, settings: Settings) -> int:
-    """Album links name no port, but Funnel keeps pointing at this one across launches, so it stays put unless asked."""
+def resolve_share_port(args: argparse.Namespace, config: ConfigFile) -> int:
+    """Album links name no port, but Funnel keeps pointing at this one across launches, so it stays put unless asked.
+
+    A clash with another port shows on the sharing card when sharing is on, so it never stops a launch that does not share.
+    """
     saved = config.get("share_port")
     port = args.share_port if args.share_port is not None else saved if saved is not None else DEFAULTS["share_port"]
-    taken = {settings.http_port}
-    if settings.ftp is not None:
-        taken |= {settings.ftp.port, *settings.ftp.passive_range}
-    if not (isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535) or port in taken:
-        sys.exit(f"Cổng chia sẻ album (--share-port, share_port) phải là một số từ 1 đến 65535, khác các cổng FTP và trình xem: {port!r}")
+    if not (isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535):
+        sys.exit(f"Cổng chia sẻ album (--share-port, share_port) phải là một số từ 1 đến 65535: {port!r}")
     return port
 
 
@@ -216,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     config = ConfigFile(CONFIG_PATH)
     # A settings error stops the launch before the folder dialog takes the user's time.
     settings = resolve_settings(args, config)
-    share_port = resolve_share_port(args, config, settings)
+    share_port = resolve_share_port(args, config)
     photo_dir = resolve_photo_dir(args, config)
     library = PhotoLibrary(photo_dir)
     library.scan()
@@ -230,7 +230,6 @@ def main(argv: list[str] | None = None) -> int:
 
     albums = Albums(config, library, on_change=lambda: library.notify(ShareChanged()))
     share = Share(config, albums, share_port, local_ipv4_addresses, Tailscale())
-    services.append(share)
 
     # An external FTP server keeps writing to the folder it was set up with, so switching would split the shoot.
     remember = None if args.no_ftp else (lambda directory: config.update(last_dir=str(directory)))
@@ -243,6 +242,9 @@ def main(argv: list[str] | None = None) -> int:
     for service in services:
         service.start()
     services.append(station)
+    # After the station, so a share port that clashes with its ports shows on the sharing card instead of stopping the launch.
+    share.start()
+    services.append(share)
 
     print_instructions(photo_dir, settings, local_ipv4_addresses(), share_port)
     print(f"Đã có {len(library.list())} ảnh trong thư mục.")

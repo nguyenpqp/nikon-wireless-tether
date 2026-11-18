@@ -2703,6 +2703,7 @@ const INSTALL_TAILSCALE = {
 const REMOTE_TEXT = {
   on: (r) => ["Link ở xa đang hoạt động qua Tailscale Funnel tại ", [r.url, r.url], "."],
   off: () => ["Tailscale đã sẵn sàng nhưng Funnel chưa trỏ vào chương trình này. Bấm Kiểm tra lại để bật."],
+  stale: () => ["Funnel còn trỏ vào cổng chia sẻ cũ của chương trình. Bấm Kiểm tra lại để chuyển sang cổng mới."],
   missing: (r, platform) => ["Link ở xa cần Tailscale, máy này chưa có. ", ...(INSTALL_TAILSCALE[platform] ?? ["Cài Tailscale từ ", ["tailscale.com/download", "https://tailscale.com/download"], " và đăng nhập."]), " Rồi bấm Kiểm tra lại."],
   stopped: () => ["Tailscale đang tắt. Mở ứng dụng Tailscale, bật kết nối, rồi bấm Kiểm tra lại."],
   needs_login: () => ["Tailscale chưa đăng nhập. Mở ứng dụng Tailscale, đăng nhập, rồi bấm Kiểm tra lại."],

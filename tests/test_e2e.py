@@ -791,6 +791,20 @@ class ServingLimitTests(AppCase):
         self.assertEqual([p.name for p in skipped if p.exists()], [])
 
 
+class OpenFileLimitTests(unittest.TestCase):
+    def test_launch_makes_room_for_every_viewer_connection_and_the_file_it_sends(self):
+        """macOS gives a program started from Terminal 256 open files, and past that the viewer stops accepting anyone."""
+        try:
+            import resource
+        except ImportError:
+            self.skipTest("only POSIX limits open files this way")
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
+        resource.setrlimit(resource.RLIMIT_NOFILE, (256, hard))
+        tether.raise_open_file_limit()
+        self.assertGreater(resource.getrlimit(resource.RLIMIT_NOFILE)[0], 2 * web.MAX_CONNECTIONS)
+
+
 class ViewerSecurityTests(AppCase):
     def test_path_traversal_is_404(self):
         """Only names the library knows may be served, even if the file exists outside the folder."""

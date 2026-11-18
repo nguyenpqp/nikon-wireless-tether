@@ -35,7 +35,7 @@ STATIC = Path(__file__).parent / "static"
 INDEX = STATIC / "index.html"
 QR_SCRIPT = STATIC / "qrcode.js"
 HEARTBEAT_SECONDS = 15
-MAX_CONNECTIONS = 64
+MAX_CONNECTIONS = 256
 # Half the connections, so open event streams can never take the slots that images need.
 MAX_STREAMS = MAX_CONNECTIONS // 2
 IDLE_SECONDS = 60

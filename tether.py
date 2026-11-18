@@ -10,10 +10,12 @@ from pathlib import Path
 
 from nikon_tether.config import ConfigFile
 from nikon_tether.folder_dialog import choose_folder
+from nikon_tether.ftp import FTP_CONNECTIONS
 from nikon_tether.library import PREVIEW, FolderWatcher, PhotoLibrary, Prerenderer
 from nikon_tether.netaddr import local_ipv4_addresses
 from nikon_tether.settings import CONFLICT, InvalidSettings, Settings, parse_settings
 from nikon_tether.station import Station
+from nikon_tether.web import MAX_CONNECTIONS
 
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
 CONFIG_PATH = Path.home() / ".nikon-tether.json"
@@ -168,12 +170,32 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def raise_open_file_limit() -> None:
+    """macOS starts a program from Terminal with room for 256 open files, fewer than the viewer's connections need."""
+    try:
+        import resource
+    except ImportError:
+        # Windows does not count sockets as open files.
+        return
+    # Every connection may be sending a file, or receiving one over FTP.
+    needed = 2 * (MAX_CONNECTIONS + FTP_CONNECTIONS) + 64
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    if soft == resource.RLIM_INFINITY or soft >= needed:
+        return
+    target = needed if hard == resource.RLIM_INFINITY else min(needed, hard)
+    try:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
+    except (ValueError, OSError) as err:
+        logging.warning("cannot raise the open file limit from %d: %s", soft, err)
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(errors="replace", line_buffering=True)
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
+    raise_open_file_limit()
     config = ConfigFile(CONFIG_PATH)
     # A settings error stops the launch before the folder dialog takes the user's time.
     settings = resolve_settings(args, config)

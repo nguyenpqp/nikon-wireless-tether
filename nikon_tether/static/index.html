@@ -1192,7 +1192,7 @@ function showImage(p) {
   const flipping = now - shownAt < STEP_PAUSE_MS;
   shownAt = now;
   dropShowing();
-  const shown = (showing = { p, sharpness: 0, loaders: [], pending: 0, preview: null, full: false, saveHint: false, dwell: 0, pause: 0 });
+  const shown = (showing = { p, sharpness: 0, loaders: [], pending: 0, full: false, saveHint: false, dwell: 0, pause: 0 });
   img.hidden = false;
   img.alt = p.name;
   img.src = thumbUrl(p);
@@ -1211,7 +1211,6 @@ function showImage(p) {
     });
     sharpen(shown, previewUrl(p), 1, (ok, loader) => {
       if (!ok) return;
-      shown.preview = [loader.naturalWidth, loader.naturalHeight];
       wantFull();
       for (const j of [p.index - 1, p.index + 1]) {
         const q = state.photos[j];
@@ -1270,10 +1269,7 @@ function loadFull(shown) {
 
 function wantFull() {
   const s = showing;
-  if (!s || s.full) return;
-  const dpr = window.devicePixelRatio || 1;
-  const larger = s.preview && s.p.details?.width && (view.w * view.scale * dpr > s.preview[0] + 1 || view.h * view.scale * dpr > s.preview[1] + 1);
-  if (isZoomed() || larger) loadFull(s);
+  if (s && !s.full && isZoomed()) loadFull(s);
 }
 
 img.addEventListener("load", () => {

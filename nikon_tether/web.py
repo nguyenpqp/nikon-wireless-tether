@@ -87,31 +87,28 @@ class _Handler(BaseHTTPRequestHandler):
             return
         url = urlsplit(self.path)
         path = unquote(url.path)
-        try:
-            if path == "/":
-                self._send_file(INDEX, "text/html; charset=utf-8", "no-cache")
-            elif path == "/qrcode.js":
-                self._send_file(QR_SCRIPT, "text/javascript; charset=utf-8", "no-cache")
-            elif path == "/api/folder":
-                self._send_json(200, self._folder_info())
-            elif path in ("/api/admin/settings", "/api/admin/status"):
-                self._send_admin(path)
-            elif path == "/api/photos":
-                self._send_page(parse_qs(url.query, keep_blank_values=True))
-            elif path.startswith("/api/photos/"):
-                self._send_details(path.removeprefix("/api/photos/"))
-            elif path == "/events":
-                self._stream_events()
-            elif path.startswith("/photos/"):
-                self._send_photo(path.removeprefix("/photos/"), None)
-            elif path.startswith("/thumbs/"):
-                self._send_photo(path.removeprefix("/thumbs/"), THUMB)
-            elif path.startswith("/previews/"):
-                self._send_photo(path.removeprefix("/previews/"), PREVIEW)
-            else:
-                self._send(404, b"not found", "text/plain")
-        except ConnectionError:
-            self.close_connection = True
+        if path == "/":
+            self._send_file(INDEX, "text/html; charset=utf-8", "no-cache")
+        elif path == "/qrcode.js":
+            self._send_file(QR_SCRIPT, "text/javascript; charset=utf-8", "no-cache")
+        elif path == "/api/folder":
+            self._send_json(200, self._folder_info())
+        elif path in ("/api/admin/settings", "/api/admin/status"):
+            self._send_admin(path)
+        elif path == "/api/photos":
+            self._send_page(parse_qs(url.query, keep_blank_values=True))
+        elif path.startswith("/api/photos/"):
+            self._send_details(path.removeprefix("/api/photos/"))
+        elif path == "/events":
+            self._stream_events()
+        elif path.startswith("/photos/"):
+            self._send_photo(path.removeprefix("/photos/"), None)
+        elif path.startswith("/thumbs/"):
+            self._send_photo(path.removeprefix("/thumbs/"), THUMB)
+        elif path.startswith("/previews/"):
+            self._send_photo(path.removeprefix("/previews/"), PREVIEW)
+        else:
+            self._send(404, b"not found", "text/plain")
 
     def do_POST(self):
         # Closing a socket with unread request bytes makes Windows send a reset, which can
@@ -342,6 +339,11 @@ class ViewerServer(ThreadingHTTPServer):
 
     def start(self) -> None:
         self._thread.start()
+
+    def handle_error(self, request, client_address):
+        # Browsers drop connections whenever the viewer moves on from a photo, which is no error of ours.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
     def finish_request(self, request, client_address):
         with self._connections_lock:

@@ -431,6 +431,46 @@ class ViewerSecurityTests(AppCase):
         self.assertEqual(self.http_get("/photos/DSC_0001.JPG")[0], 200)
 
 
+class ClientDisconnectTests(AppCase):
+    def serve_one_connection(self, use) -> str:
+        """Runs use(socket) on a fresh connection and returns what the server printed by the time it let that connection go."""
+        released = threading.Event()
+        shutdown_request = self.web.shutdown_request
+
+        def release(request):
+            shutdown_request(request)
+            released.set()
+
+        with mock.patch.object(self.web, "shutdown_request", release), mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            sock = socket.create_connection(("127.0.0.1", self.web.port), timeout=10)
+            try:
+                use(sock)
+            finally:
+                sock.close()
+            self.assertTrue(released.wait(5))
+        return err.getvalue()
+
+    def test_browser_dropping_a_connection_prints_nothing(self):
+        """Browsers reset connections whenever the viewer skips a photo; a traceback for each would bury the terminal's real messages."""
+
+        def reset_after_a_reply(sock):
+            sock.sendall(b"GET /api/folder HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            response = http.client.HTTPResponse(sock)
+            response.begin()
+            response.read()
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+
+        self.assertEqual(self.serve_one_connection(reset_after_a_reply), "")
+
+    def test_a_real_error_in_a_request_is_still_printed(self):
+        def ask_for_a_page(sock):
+            sock.sendall(b"GET /api/photos HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            sock.recv(1)
+
+        with mock.patch.object(self.library, "page", side_effect=RuntimeError("listing broke")):
+            self.assertIn("RuntimeError: listing broke", self.serve_one_connection(ask_for_a_page))
+
+
 class HostHeaderTests(AppCase):
     def get(self, host: str | None) -> int:
         conn = http.client.HTTPConnection("127.0.0.1", self.web.port, timeout=10)

@@ -1048,6 +1048,8 @@ function tileList(el, pick) {
       }
     },
     tile: (i) => tiles.get(i),
+    indexOf: (b) => [...tiles].find(([, t]) => t === b)?.[0] ?? null,
+    lanes: () => (geo = measure())?.lanes ?? 1,
     rebuild: (i) => {
       const b = tiles.get(i);
       if (!b) return;
@@ -1630,7 +1632,10 @@ document.addEventListener("keydown", (e) => {
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (plain && e.key === "g" && !cramped()) return choose(state.mode === "grid" ? "single" : "grid");
   if (viewName() === "grid") {
-    if (sel.on && e.key === "Escape") setSelecting(false);
+    if (GRID_MOVES[e.key] && plain && state.total) {
+      e.preventDefault();
+      moveGridFocus(GRID_MOVES[e.key]);
+    } else if (sel.on && e.key === "Escape") setSelecting(false);
     else if (sel.on && DELETE_KEYS.has(e.key)) $("select-delete").click();
     return;
   }
@@ -1653,6 +1658,16 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "1") zoomAtCenter(oneToOne());
   else if (e.key === "i" && state.current !== null) setDetails($("details").hidden);
 });
+
+// The grid shows newest first, left to right, so moving right or down goes to older photos (lower indexes).
+const GRID_MOVES = { ArrowRight: () => -1, ArrowLeft: () => 1, ArrowDown: () => -gridList.lanes(), ArrowUp: () => gridList.lanes() };
+
+function moveGridFocus(delta) {
+  const from = gridList.indexOf(document.activeElement) ?? state.current;
+  const i = from === null ? state.total - 1 : Math.min(state.total - 1, Math.max(0, from + delta()));
+  gridList.reveal(i, false);
+  gridList.tile(i)?.focus({ preventScroll: true });
+}
 
 function setOnline(on) {
   $("status").dataset.state = on ? "on" : "off";

@@ -129,7 +129,7 @@ _AdapterAddresses._fields_ = [
 def _read_windows() -> list[Interface]:
     iphlpapi = ctypes.WinDLL("iphlpapi")  # type: ignore[attr-defined]
     size = ctypes.c_ulong(16 * 1024)
-    while True:
+    for _ in range(3):
         buffer = ctypes.create_string_buffer(size.value)
         status = iphlpapi.GetAdaptersAddresses(_AF_INET, _GAA_FLAGS, None, buffer, ctypes.byref(size))
         if status != _ERROR_BUFFER_OVERFLOW:
@@ -209,6 +209,9 @@ def local_ipv4_addresses() -> list[str]:
                     found.append(interface.address)
     except Exception:
         log.warning("Không đọc được danh sách card mạng, dùng cách dò địa chỉ", exc_info=True)
+        return _probed_addresses()
+    if not found:
+        # An unsupported sockaddr layout (BSD) decodes to nothing without raising.
         return _probed_addresses()
     first = _default_route_address()
     if first in found:

@@ -351,7 +351,7 @@ body.client .thumb.got::after {
 .menu { color: var(--text); font-weight: 600; }
 .seg { display: flex; gap: 4px; margin-bottom: 16px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--stage); }
 .seg button { flex: 1; padding: 6px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
-.seg button[aria-selected="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
+.seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
 #setup-ftp[data-setup="router"] [data-mode="ap"], #setup-ftp[data-setup="ap"] [data-mode="router"] { display: none; }
 #setup-ftp .setup-note { margin: 14px 0 0; font-size: 12px; }
 .values { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 10px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--stage); }
@@ -480,11 +480,11 @@ body.client .thumb.got::after {
         <div class="setup-col">
           <div class="setup-card" id="setup-ftp">
             <h3>Nikon Z5II gửi ảnh qua FTP</h3>
-            <div class="seg" role="tablist" aria-label="Cách nối máy ảnh với máy tính">
-              <button id="mode-router" type="button" role="tab" aria-selected="true" aria-controls="setup-steps">Cùng router Wi-Fi</button>
-              <button id="mode-ap" type="button" role="tab" aria-selected="false" aria-controls="setup-steps">Máy ảnh phát Wi-Fi (Access point)</button>
+            <div class="seg" role="group" aria-label="Cách nối máy ảnh với máy tính">
+              <button id="mode-router" type="button" aria-pressed="true">Cùng router Wi-Fi</button>
+              <button id="mode-ap" type="button" aria-pressed="false">Máy ảnh phát Wi-Fi (Access point)</button>
             </div>
-            <ol class="steps" id="setup-steps" role="tabpanel">
+            <ol class="steps">
               <li data-mode="router">Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile</span>. Chọn Wi-Fi chung với máy tính này.</li>
               <li data-mode="ap">Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile › Connection wizard</span>. Đặt tên profile, chọn <span class="menu">Direct connection to computer</span>. Máy ảnh hiện SSID và encryption key.</li>
               <li data-mode="ap">Trên máy tính này: mở danh sách Wi-Fi (macOS: biểu tượng Wi-Fi trên thanh menu; Windows: biểu tượng mạng trên taskbar), chọn SSID của máy ảnh và nhập encryption key. Máy tính sẽ mất Internet trong lúc nối, trừ khi còn có kết nối mạng dây.</li>
@@ -1338,7 +1338,7 @@ function startAdmin() {
 
 function setSetupMode(mode) {
   $("setup-ftp").dataset.setup = mode;
-  for (const m of ["router", "ap"]) $(`mode-${m}`).setAttribute("aria-selected", String(m === mode));
+  for (const m of ["router", "ap"]) $(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
 }
 
 for (const m of ["router", "ap"]) {
@@ -1580,7 +1580,7 @@ $("settings-form").onsubmit = async (e) => {
   renderSetup();
   fillSettingsForm();
   if (data.saved === false) setNote(UNSAVED_TEXT, "error");
-  else setNote(ftpChanged ? "Đã áp dụng. Sửa profile FTP trong máy ảnh cho khớp các giá trị mới ở bước 2." : "Đã lưu.", "done");
+  else setNote(ftpChanged ? "Đã áp dụng. Sửa profile FTP trong máy ảnh cho khớp các giá trị mới ở bảng Address, Port, User, Password." : "Đã lưu.", "done");
 };
 
 async function pollStatus() {

@@ -113,7 +113,7 @@ Máy ảnh tự phát Wi-Fi, máy tính nối vào đó và vẫn là nơi chạ
 5. Máy ảnh hỏi tiếp thông tin FTP server:
    - Server type: FTP
    - Address: IP mới của máy tính trong Wi-Fi của máy ảnh. Thẻ **Cài máy ảnh** tự cập nhật danh sách IP vài giây sau khi máy tính nối xong, nên không cần tải lại trang. Terminal chỉ in các IP có lúc khởi động, hãy xem IP trên thẻ.
-   - Port: 2121
+   - Port: 2121 (hoặc giá trị bạn đặt)
    - Anonymous login: tắt
    - User / Password: `nikon` / mật khẩu in ra khi khởi động (hoặc giá trị bạn đặt)
    - PASV mode: ON
@@ -145,7 +145,7 @@ macOS: khi hộp thoại "Allow incoming network connections" hiện cho Python,
 - **Có nhiều IP được in ra:** các IP của card ảo (VPN, WSL, Hyper-V) cũng hiện. Chọn IP cùng dải mạng với máy ảnh.
 - **Trình xem báo "Mất kết nối":** trình duyệt tự kết nối lại mỗi 2 giây và tự đồng bộ ảnh bị lỡ. Nếu mãi không được, kiểm tra `tether.py` còn chạy và cổng 8080 được mở.
 - **Cổng đang bận:** đổi cổng trong thẻ **Cài máy ảnh** (hoặc `--ftp-port`, `--http-port` cho một lần chạy), và cập nhật lại profile trong máy ảnh nếu đổi cổng FTP.
-- **Thẻ Cài máy ảnh báo đăng nhập sai:** ô User hoặc Password trong profile FTP của máy ảnh không khớp với giá trị ở bước 2.
+- **Thẻ Cài máy ảnh báo đăng nhập sai:** ô User hoặc Password trong profile FTP của máy ảnh không khớp với giá trị trong thẻ **Cài máy ảnh**.
 - **Ảnh không lên dù đã gửi RAW:** Auto upload phải ở chế độ JPEG only. File NEF/HEIF không được hiển thị.
 
 ## Lưu ý quan trọng: FTP server của bên thứ ba

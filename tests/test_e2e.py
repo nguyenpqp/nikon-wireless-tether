@@ -1378,6 +1378,18 @@ class DeleteTests(AppCase):
         self.assertEqual(self.listed(), [(0, "DSC_0000.JPG"), (1, "DSC_0003.JPG"), (2, "DSC_0001.JPG")])
         self.assertEqual(self.http_get("/photos/DSC_0001.JPG")[2], shot)
 
+    def test_photos_already_in_the_trash_leave_the_listing_when_a_later_one_breaks(self):
+        """Left listed, they would show as broken tiles on every page until a restart."""
+        def break_on_second(path):
+            if path.name == "DSC_0002.JPG":
+                raise RuntimeError("unexpected")
+            shutil.move(path, self.trash_dir / path.name)
+
+        self.trash_move.side_effect = break_on_second
+        with self.assertRaises(RuntimeError):
+            self.library.delete(self.epoch(), [1, 2], permanent=False)
+        self.assertEqual(self.listed(), [(0, "DSC_0000.JPG"), (1, "DSC_0002.JPG"), (2, "DSC_0003.JPG")])
+
     def test_photo_already_removed_by_hand_leaves_the_listing(self):
         (self.photos_dir / "DSC_0000.JPG").unlink()
         self.assertEqual(self.delete([0]), (200, {"deleted": ["DSC_0000.JPG"], "failed": []}))

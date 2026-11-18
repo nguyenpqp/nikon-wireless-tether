@@ -1764,11 +1764,11 @@ async function sync() {
   try {
     const [folder, page] = await Promise.all([getJson("/api/folder"), getJson(`/api/photos?limit=${PAGE}`)]);
     const overtaken = state.epoch !== asked && page.epoch !== state.epoch;
+    // A delete or a folder change landed while this was in flight, so the folder may be stale too.
+    if (overtaken) return sync();
     renderFolder(folder);
-    if (!overtaken) {
-      useEpoch(page.epoch);
-      grow(page.total, page.photos);
-    }
+    useEpoch(page.epoch);
+    grow(page.total, page.photos);
     renderChrome();
     if (folder.local && !admin.on) startAdmin();
   } catch {

@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterable
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Literal
@@ -275,7 +275,7 @@ class PhotoLibrary:
         return photo
 
     def delete(self, epoch: str, indexes: Iterable[int], permanent: bool) -> Deletion:
-        """permanent is what the admin was told: True only when the folder has no Trash. Raises IndexError for an index not in the listing."""
+        """permanent is what the admin was told: True only when the folder has no Trash."""
         with self._deleting:
             with self._lock:
                 if epoch != self.epoch:
@@ -295,51 +295,49 @@ class PhotoLibrary:
                         failed.append((photo, reason))
                     else:
                         deleted.append(photo)
+            finally:
+                # Photos already moved must leave the listing even if a later one raised.
                 if deleted:
                     self._unlist(epoch, deleted)
-            finally:
                 with self._lock:
                     self._leaving.clear()
         log.info("deleted %d photos, %d failed", len(deleted), len(failed))
         return Deletion(deleted, failed)
 
     def _remove_file(self, path: Path, photo: Photo, permanent: bool) -> Literal["receiving", "failed"] | None:
-        with self._lock:
-            self._leaving.add(photo.name)
-        reason = None
-        try:
-            stat = path.stat()
+        targets = [path.parent / kind.dir / path.name for kind in RENDITIONS]
+        with ExitStack() as held:
+            # A render reads the source, which Windows will not move while it is open, and would write its rendition back after it was removed.
+            for target in targets:
+                held.enter_context(self._render_lock(target))
+            try:
+                stat = path.stat()
+            except FileNotFoundError:
+                stat = None
             # A photo edited in place has a new size too, but nothing writes to it any more.
-            if stat.st_size != photo.bytes and time.time() - stat.st_mtime < STILL_ARRIVING_SECONDS:
-                reason = "receiving"
-            elif permanent:
-                path.unlink()
-            else:
-                trash.move(path)
-        except FileNotFoundError:
-            pass
-        except OSError as err:
-            log.warning("cannot delete %s: %s", photo.name, err)
-            reason = "failed"
-        if reason:
+            if stat and stat.st_size != photo.bytes and time.time() - stat.st_mtime < STILL_ARRIVING_SECONDS:
+                return "receiving"
             with self._lock:
-                self._leaving.discard(photo.name)
-        else:
-            self._drop_renditions(path)
-        return reason
-
-    def _drop_renditions(self, source: Path) -> None:
-        for kind in RENDITIONS:
-            target = source.parent / kind.dir / source.name
-            # A render already under way would write the file back after it was removed.
-            with self._render_lock(target):
+                self._leaving.add(photo.name)
+            try:
+                if permanent:
+                    path.unlink()
+                else:
+                    trash.move(path)
+            except FileNotFoundError:
+                pass
+            except OSError as err:
+                log.warning("cannot delete %s: %s", photo.name, err)
+                with self._lock:
+                    self._leaving.discard(photo.name)
+                return "failed"
+            for target in targets:
                 for leftover in (target, _partial(target)):
                     try:
                         leftover.unlink(missing_ok=True)
                     except OSError as err:
                         log.warning("cannot remove %s: %s", leftover, err)
-            with self._lock:
-                self._render_locks.pop(target, None)
+        return None
 
     def _render_lock(self, target: Path) -> threading.Lock:
         with self._lock:
@@ -353,7 +351,8 @@ class PhotoLibrary:
             self._photos = [replace(p, index=i) for i, p in enumerate(p for p in self._photos if id(p) not in gone)]
             self._by_name = {p.name: p for p in self._photos}
             for p in deleted:
-                self._details.pop(p.name, None)
+                if p.name not in self._by_name:
+                    self._details.pop(p.name, None)
             self.epoch = uuid.uuid4().hex[:12]
             event = Deleted(epoch, self.epoch, tuple(p.index for p in deleted), len(self._photos))
             for q in self._subscribers:

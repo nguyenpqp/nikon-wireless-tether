@@ -78,6 +78,20 @@ class FreedesktopTrashTests(unittest.TestCase):
             trash._freedesktop_move(self.photos / "gone.JPG")
         self.assertEqual(list((self.home_trash / "info").iterdir()), [])
 
+    def test_a_full_disk_while_writing_the_info_leaves_no_info_behind(self):
+        """A file manager would list a Trash entry with no file behind it."""
+        photo = self.photos / "DSC_0001.JPG"
+        photo.write_bytes(b"jpeg")
+
+        def full(fd, *args, **kwargs):
+            os.close(fd)
+            raise OSError(28, "No space left on device")
+
+        with mock.patch.object(trash.os, "fdopen", full), self.assertRaises(OSError):
+            trash._freedesktop_move(photo)
+        self.assertEqual(list((self.home_trash / "info").iterdir()), [])
+        self.assertTrue(photo.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

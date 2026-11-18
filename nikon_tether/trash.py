@@ -60,9 +60,9 @@ def _freedesktop_move(path: Path) -> None:
             fd = os.open(trash / "info" / f"{name}.trashinfo", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
             continue
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(info)
         try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(info)
             os.rename(path, trash / "files" / name)
         except OSError:
             (trash / "info" / f"{name}.trashinfo").unlink(missing_ok=True)

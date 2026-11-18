@@ -220,6 +220,8 @@ class PhotoLibrary:
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._deleting = threading.Lock()
+        # Names whose file a running delete moves away, so a new shot that takes the name joins the listing instead of replacing the leaving entry.
+        self._leaving: set[str] = set()
         self._render_locks: dict[Path, threading.Lock] = {}
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
 
@@ -255,7 +257,7 @@ class PhotoLibrary:
                 target = unused_path(self.directory / path.name)
                 shutil.move(path, target)
                 path = target
-            existing = self._by_name.get(path.name)
+            existing = None if path.name in self._leaving else self._by_name.get(path.name)
             if existing is not None and existing.bytes == size:
                 return existing
             # Another FTP server can resume an upload cut off before this launch, and viewers must keep their place on the photo.
@@ -286,28 +288,45 @@ class PhotoLibrary:
             if trash.available(directory) == permanent:
                 raise Refused("trash")
             deleted, failed = [], []
-            for photo in chosen:
-                path = directory / photo.name
-                try:
-                    if path.stat().st_size != photo.bytes:
-                        failed.append((photo, "receiving"))
-                        continue
-                    if permanent:
-                        path.unlink()
+            try:
+                for photo in chosen:
+                    reason = self._remove_file(directory / photo.name, photo, permanent)
+                    if reason:
+                        failed.append((photo, reason))
                     else:
-                        trash.move(path)
-                except FileNotFoundError:
-                    pass
-                except OSError as err:
-                    log.warning("cannot delete %s: %s", photo.name, err)
-                    failed.append((photo, "failed"))
-                    continue
-                self._drop_renditions(path)
-                deleted.append(photo)
-            if deleted:
-                self._unlist(epoch, deleted)
+                        deleted.append(photo)
+                if deleted:
+                    self._unlist(epoch, deleted)
+            finally:
+                with self._lock:
+                    self._leaving.clear()
         log.info("deleted %d photos, %d failed", len(deleted), len(failed))
         return Deletion(deleted, failed)
+
+    def _remove_file(self, path: Path, photo: Photo, permanent: bool) -> Literal["receiving", "failed"] | None:
+        with self._lock:
+            self._leaving.add(photo.name)
+        reason = None
+        try:
+            stat = path.stat()
+            # A photo edited in place has a new size too, but nothing writes to it any more.
+            if stat.st_size != photo.bytes and time.time() - stat.st_mtime < STILL_ARRIVING_SECONDS:
+                reason = "receiving"
+            elif permanent:
+                path.unlink()
+            else:
+                trash.move(path)
+        except FileNotFoundError:
+            pass
+        except OSError as err:
+            log.warning("cannot delete %s: %s", photo.name, err)
+            reason = "failed"
+        if reason:
+            with self._lock:
+                self._leaving.discard(photo.name)
+        else:
+            self._drop_renditions(path)
+        return reason
 
     def _drop_renditions(self, source: Path) -> None:
         for kind in RENDITIONS:
@@ -330,11 +349,11 @@ class PhotoLibrary:
         with self._lock:
             if self.epoch != epoch:
                 return
-            gone = {p.name for p in deleted}
-            self._photos = [replace(p, index=i) for i, p in enumerate(p for p in self._photos if p.name not in gone)]
+            gone = {id(p) for p in deleted}
+            self._photos = [replace(p, index=i) for i, p in enumerate(p for p in self._photos if id(p) not in gone)]
             self._by_name = {p.name: p for p in self._photos}
-            for name in gone:
-                self._details.pop(name, None)
+            for p in deleted:
+                self._details.pop(p.name, None)
             self.epoch = uuid.uuid4().hex[:12]
             event = Deleted(epoch, self.epoch, tuple(p.index for p in deleted), len(self._photos))
             for q in self._subscribers:

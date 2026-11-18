@@ -1344,6 +1344,14 @@ class DeleteTests(AppCase):
         self.assertEqual(self.delete([0, 1]), (200, {"deleted": ["DSC_0000.JPG"], "failed": [{"name": "DSC_0001.JPG", "reason": "receiving"}]}))
         self.assertEqual(self.listed()[0], (0, "DSC_0001.JPG"))
 
+    def test_photo_edited_in_place_long_ago_can_still_be_deleted(self):
+        """Its size no longer matches the listing, but nothing is writing to it, so refusing it as still arriving would refuse it forever."""
+        path = self.photos_dir / "DSC_0001.JPG"
+        with path.open("ab") as f:
+            f.write(b"edited")
+        os.utime(path, (time.time() - 3600,) * 2)
+        self.assertEqual(self.delete([1]), (200, {"deleted": ["DSC_0001.JPG"], "failed": []}))
+
     def test_photo_the_trash_refuses_is_reported_and_the_others_still_go(self):
         def refuse_one(path):
             if path.name == "DSC_0002.JPG":
@@ -1354,6 +1362,21 @@ class DeleteTests(AppCase):
         self.assertEqual(self.delete([1, 2]), (200, {"deleted": ["DSC_0001.JPG"], "failed": [{"name": "DSC_0002.JPG", "reason": "failed"}]}))
         self.assertEqual(self.listed(), [(0, "DSC_0000.JPG"), (1, "DSC_0002.JPG"), (2, "DSC_0003.JPG")])
         self.assertIn("DSC_0002.JPG", self.on_disk())
+
+    def test_new_shot_that_takes_a_deleted_photos_name_mid_delete_stays_listed(self):
+        """Once the file has moved to the Trash its name is free, and the camera's next shot may take it before the delete finishes."""
+        shot = make_jpeg(seed=70)
+
+        def move_then_shoot(path):
+            shutil.move(path, self.trash_dir / path.name)
+            if path.name == "DSC_0001.JPG":
+                path.write_bytes(shot)
+                self.library.add(path)
+
+        self.trash_move.side_effect = move_then_shoot
+        self.assertEqual(self.delete([1, 2])[0], 200)
+        self.assertEqual(self.listed(), [(0, "DSC_0000.JPG"), (1, "DSC_0003.JPG"), (2, "DSC_0001.JPG")])
+        self.assertEqual(self.http_get("/photos/DSC_0001.JPG")[2], shot)
 
     def test_photo_already_removed_by_hand_leaves_the_listing(self):
         (self.photos_dir / "DSC_0000.JPG").unlink()

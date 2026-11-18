@@ -53,6 +53,26 @@ class FreedesktopTrashTests(unittest.TestCase):
         self.assertEqual({p.name: p.read_bytes() for p in files.iterdir()}, {"DSC_0001.JPG": b"first", "DSC_0001.2.JPG": b"second"})
         self.assertEqual(sorted(p.name for p in (self.home_trash / "info").iterdir()), ["DSC_0001.2.JPG.trashinfo", "DSC_0001.JPG.trashinfo"])
 
+    def test_a_file_left_in_the_trash_without_its_info_is_not_replaced(self):
+        files = self.home_trash / "files"
+        files.mkdir(parents=True)
+        (files / "DSC_0001.JPG").write_bytes(b"earlier")
+        photo = self.photos / "DSC_0001.JPG"
+        photo.write_bytes(b"today")
+        trash._freedesktop_move(photo)
+        self.assertEqual({p.name: p.read_bytes() for p in files.iterdir()}, {"DSC_0001.JPG": b"earlier", "DSC_0001.2.JPG": b"today"})
+
+    def test_a_symlinked_photo_sends_the_link_to_the_trash_and_keeps_the_original(self):
+        original = self.root / "originals" / "KEEP.JPG"
+        original.parent.mkdir()
+        original.write_bytes(b"original")
+        link = self.photos / "KEEP.JPG"
+        link.symlink_to(original)
+        trash._freedesktop_move(link)
+        self.assertEqual(original.read_bytes(), b"original")
+        self.assertTrue((self.home_trash / "files" / "KEEP.JPG").is_symlink())
+        self.assertIn(f"Path={link}", (self.home_trash / "info" / "KEEP.JPG.trashinfo").read_text())
+
     def test_a_photo_that_cannot_move_leaves_no_info_behind(self):
         with self.assertRaises(FileNotFoundError):
             trash._freedesktop_move(self.photos / "gone.JPG")

@@ -414,7 +414,7 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 .form-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 #settings-save { padding: 8px 16px; border: 0; border-radius: 999px; cursor: pointer; }
 #settings-save, #select-delete, #confirm-ok { border-color: transparent; background: var(--accent); color: #1a0b05; font-weight: 700; }
-#settings-save:disabled, #confirm-ok:disabled { opacity: 0.5; cursor: wait; }
+#settings-save:disabled, #confirm-ok:disabled, #confirm-cancel:disabled { opacity: 0.5; cursor: wait; }
 #settings-note { color: var(--dim); font-size: 13px; }
 #settings-note.error { color: var(--warn); }
 #settings-note.done { color: var(--ok); }
@@ -933,7 +933,8 @@ function tileList(el, pick) {
     // Removing the focused tile lays the list out at once, so before the spacers grow it would clamp the scroll.
     for (const b of gone) drop(b);
     if (fast) return;
-    const visFrom = clamp(shownFrom, first, end) * lanes;
+    // The scroll position can still be past the end of a list that just shrank, where the last line is not full.
+    const visFrom = Math.min(to, clamp(shownFrom, first, end) * lanes);
     const visTo = Math.min(to, clamp(shownTo, first, end) * lanes);
     const order = [];
     for (let v = visFrom; v < visTo; v++) order.push(v);
@@ -1717,6 +1718,8 @@ function removePhotos({ indexes, next_epoch, total }) {
     return !gone.has(i) ? older : older > 0 ? older - 1 : total > 0 ? 0 : null;
   };
   const anchors = lists.map((list) => list.anchor());
+  const focused = document.activeElement?.closest(".thumb");
+  if (gone.has(state.total - 1)) state.unseenNew = false;
   const photos = [];
   state.photos.forEach((p, i) => {
     const j = moved(i);
@@ -1734,10 +1737,13 @@ function removePhotos({ indexes, next_epoch, total }) {
   sel.picked = new Set([...sel.picked].map(moved).filter((j) => j !== null));
   sel.last = sel.last === null ? null : near(sel.last);
   lists.forEach((list, k) => {
+    // An empty list never renders, so remapped spacers would keep the old height.
+    if (total === 0) return list.reset();
     list.remap(moved);
     const a = anchors[k];
-    list.restore(a && !a.top && total > 0 ? { ...a, index: near(a.index) } : null);
+    list.restore(a && !a.top ? { ...a, index: near(a.index) } : null);
   });
+  if (focused && !focused.isConnected) keepFocus();
   if (shown !== null && gone.has(shown)) {
     clearPhoto();
     if (total > 0) select(near(shown));
@@ -1758,10 +1764,11 @@ async function sync() {
   try {
     const [folder, page] = await Promise.all([getJson("/api/folder"), getJson(`/api/photos?limit=${PAGE}`)]);
     const overtaken = state.epoch !== asked && page.epoch !== state.epoch;
-    if (overtaken) return;
     renderFolder(folder);
-    useEpoch(page.epoch);
-    grow(page.total, page.photos);
+    if (!overtaken) {
+      useEpoch(page.epoch);
+      grow(page.total, page.photos);
+    }
     renderChrome();
     if (folder.local && !admin.on) startAdmin();
   } catch {
@@ -1802,6 +1809,12 @@ function setSelecting(on) {
   $("selbar").hidden = !on;
   $("select-open").setAttribute("aria-pressed", String(on));
   renderSel();
+}
+
+// A deleted tile that had the focus leaves it on the page body, where the next Tab starts over from the top.
+function keepFocus() {
+  if (!admin.on || (document.activeElement && document.activeElement !== document.body)) return;
+  $(viewName() === "grid" ? "select-open" : "delete").focus({ preventScroll: true });
 }
 
 function renderSel() {
@@ -1846,6 +1859,7 @@ function renderConfirm() {
   ok.textContent = phase === "deleting" ? "Đang xóa…" : permanent ? "Xóa vĩnh viễn" : "Chuyển vào Thùng rác";
   ok.classList.toggle("permanent", permanent);
   $("confirm-cancel").textContent = report ? "Đóng" : "Hủy";
+  $("confirm-cancel").disabled = phase === "deleting";
 }
 
 async function askDelete(indexes) {
@@ -1867,6 +1881,8 @@ function reportDelete(title, text) {
   asking.phase = "report";
   asking.report = { title, text };
   renderConfirm();
+  // Pressing Esc again and again closes a dialog even while its cancel event is refused.
+  if (!confirmBox.open) confirmBox.showModal();
   $("confirm-cancel").focus();
 }
 
@@ -1883,6 +1899,7 @@ $("confirm-ok").onclick = async () => {
     if (!r.ok) return reportDelete("Chưa xóa ảnh nào", await r.text());
     const { deleted, failed } = await r.json();
     if (failed.length === 0) {
+      asking = null;
       confirmBox.close();
       if (sel.on) setSelecting(false);
       return;
@@ -1897,7 +1914,10 @@ $("confirm-ok").onclick = async () => {
 $("confirm-cancel").onclick = () => confirmBox.close();
 // Closing in the middle of a delete would lose its report.
 confirmBox.addEventListener("cancel", (e) => asking?.phase === "deleting" && e.preventDefault());
-confirmBox.addEventListener("close", () => (asking = null));
+confirmBox.addEventListener("close", () => {
+  if (asking?.phase !== "deleting") asking = null;
+  keepFocus();
+});
 
 // The PC running tether is the admin: it sets up the camera and changes settings. Every other device only views.
 const admin = { on: false, settings: null, addresses: [], camera: null, autoOpened: false, poll: 0, ticks: 0, qr: null };

@@ -46,12 +46,16 @@ def _freedesktop_available(directory: Path) -> bool:
 
 
 def _freedesktop_move(path: Path) -> None:
-    path = path.resolve()
+    # A symlink goes to the Trash itself, not the file it points at.
+    path = path.parent.resolve() / path.name
     trash, top = _trash_dir(path.parent)
     original = path if top is None else path.relative_to(top)
     info = f"[Trash Info]\nPath={quote(os.fsencode(original))}\nDeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n"
     for n in range(1, 10000):
         name = path.name if n == 1 else f"{path.stem}.{n}{path.suffix}"
+        # rename() replaces an existing file, and another program may have left one in files/ without its .trashinfo.
+        if (trash / "files" / name).exists():
+            continue
         try:
             fd = os.open(trash / "info" / f"{name}.trashinfo", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:

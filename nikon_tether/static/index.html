@@ -461,8 +461,8 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 .err:empty { display: none; }
 .form-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 #settings-save { padding: 8px 16px; border: 0; border-radius: 999px; cursor: pointer; }
-#settings-save, #select-delete, #confirm-ok, .live[data-state="unseen"], #download[data-state="armed"] { border-color: transparent; background: var(--grad); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
-#settings-save, #select-delete, #confirm-ok { font-weight: 700; }
+#settings-save, #select-delete, #confirm-ok, #share-toggle:not(.on), .live[data-state="unseen"], #download[data-state="armed"] { border-color: transparent; background: var(--grad); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+#settings-save, #select-delete, #confirm-ok, #share-toggle:not(.on) { font-weight: 700; }
 #settings-save, #confirm-ok { box-shadow: 0 8px 24px -8px rgba(79, 163, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
 #settings-save:disabled, #confirm-ok:disabled, #confirm-cancel:disabled { opacity: 0.5; cursor: wait; }
 #settings-note { color: var(--dim); font-size: 13px; }
@@ -471,9 +471,6 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 .pill { min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .pill:hover { background: rgba(255, 255, 255, 0.08); }
 .pill:disabled { opacity: 0.5; cursor: wait; }
-#share-toggle { min-height: 34px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--accent); color: #1a0b05; font: inherit; font-weight: 700; cursor: pointer; }
-#share-toggle.on { background: transparent; border: 1px solid var(--line); color: var(--text); font-weight: 600; }
-#share-toggle:disabled { opacity: 0.5; cursor: wait; }
 #share-remote { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
 #share-remote:empty { display: none; }
 #share-remote[data-state="on"] { border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
@@ -721,7 +718,7 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
             <h3>Bật chia sẻ</h3>
             <p id="share-text"></p>
             <div id="share-remote" aria-live="polite"></div>
-            <div class="form-end"><button id="share-toggle" type="button"></button><button id="share-check" class="pill" type="button" hidden>Kiểm tra lại</button></div>
+            <div class="form-end"><button id="share-toggle" class="pill" type="button"></button><button id="share-check" class="pill" type="button" hidden>Kiểm tra lại</button></div>
             <p class="setup-note">Link không đổi khi tắt mở chương trình hay khởi động lại máy. Người nhà chỉ xem được khi máy này bật và đang chạy Nikon Tether. Xem ở xa thì ảnh đi qua mạng nhà, nên tải nhanh hay chậm tùy tốc độ upload của mạng.</p>
           </div>
         </div>
@@ -2520,10 +2517,17 @@ async function renderQr() {
   try {
     await loadQr();
   } catch {}
-  list.replaceChildren(...urls.map((url, i) => qrTile(url, `qr-alt-${i}`, true)));
+  list.replaceChildren(...urls.map((url, i) => {
+    const tile = qrTile(url, `qr-alt-${i}`);
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = url;
+    tile.append(link);
+    return tile;
+  }));
 }
 
-function qrTile(url, altId, withLink) {
+function qrTile(url, altId) {
   const tile = document.createElement("div");
   tile.className = "qr";
   if (window.qrcode) {
@@ -2531,12 +2535,6 @@ function qrTile(url, altId, withLink) {
     code.addData(url);
     code.make();
     tile.innerHTML = code.createSvgTag({ cellSize: 4, margin: 16, scalable: true, alt: { text: url, id: altId } });
-  }
-  if (withLink) {
-    const link = document.createElement("a");
-    link.href = url;
-    link.textContent = url;
-    tile.append(link);
   }
   return tile;
 }
@@ -2690,7 +2688,7 @@ function renderCamera() {
   el.title = `Máy ảnh: ${long}`;
 }
 
-const shareView = { data: null, qr: new Set(), ids: 0 };
+const shareView = { data: null, qr: new Set(), ids: 0, acting: 0 };
 const ALBUM_ERROR = {
   duplicate: "Thư mục này đã là một album.",
   not_a_folder: "Không mở được thư mục đó.",
@@ -2749,16 +2747,16 @@ $("setup-share").onclick = openShare;
 
 async function refreshShare() {
   try {
-    const r = await fetch("/api/admin/share", { cache: "no-store" });
-    if (r.ok) renderShare(await r.json());
+    renderShare(await getJson("/api/admin/share"));
   } catch {}
 }
 
 async function shareAction(action, body, button) {
   $("album-note").textContent = "";
   if (button) button.disabled = true;
+  shareView.acting++;
   try {
-    const r = await fetch(`/api/admin/share/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+    const r = await fetch(`/api/admin/share/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = r.headers.get("Content-Type") === "application/json" ? await r.json() : null;
     if (r.ok) renderShare(data);
     else if (r.status === 409 && !data) $("album-note").textContent = "Hộp thoại chọn thư mục đang mở trên máy tính này.";
@@ -2766,6 +2764,7 @@ async function shareAction(action, body, button) {
   } catch {
     $("album-note").textContent = "Mất kết nối tới máy chủ.";
   } finally {
+    shareView.acting--;
     if (button) button.disabled = false;
   }
 }
@@ -2880,7 +2879,7 @@ function albumLink(label, url) {
   });
   buttons.append(copy, qr);
   box.append(caption, link, buttons);
-  if (shown) box.append(qrTile(url, `qr-album-${++shareView.ids}`, false));
+  if (shown) box.append(qrTile(url, `qr-album-${++shareView.ids}`));
   return box;
 }
 
@@ -2926,7 +2925,8 @@ function connect() {
     renderCameraStatus();
   });
   es.addEventListener("share", () => {
-    if (!$("share").hidden) refreshShare();
+    // The reply to this page's own action already carries the new state.
+    if (!$("share").hidden && !shareView.acting) refreshShare();
   });
   es.addEventListener("folder-changed", (e) => {
     useEpoch(JSON.parse(e.data).epoch);
@@ -2936,15 +2936,20 @@ function connect() {
 
 // The event stream is the fast path. This catches what a proxy, a mobile carrier or a sleeping tab kept from it.
 const RESYNC_MS = 10000;
+let resyncing = false;
 async function resync() {
-  if (document.hidden) return;
+  // Showing a tab fires both visibilitychange and focus.
+  if (document.hidden || resyncing) return;
+  resyncing = true;
   try {
     const r = await fetch("api/photos?limit=1", { cache: "no-store" });
     // A changed or removed album link answers 403, and a reload shows the page that says so.
     if (r.status === 403) return location.reload();
     const page = r.ok ? await r.json() : null;
     if (page && (page.epoch !== state.epoch || page.total !== state.total)) sync();
-  } catch {}
+  } catch {} finally {
+    resyncing = false;
+  }
 }
 setInterval(resync, RESYNC_MS);
 document.addEventListener("visibilitychange", resync);

@@ -25,7 +25,7 @@ from nikon_tether.library import PhotoLibrary  # noqa: E402
 from nikon_tether.netaddr import local_ipv4_addresses  # noqa: E402
 from nikon_tether.share import Albums, Share, Tailscale  # noqa: E402
 from nikon_tether.web import AlbumServer, CameraChanged, RateLimit, ShareChanged, ViewerServer  # noqa: E402
-from test_e2e import free_port, make_jpeg, post_from_viewer, wait_until  # noqa: E402
+from test_e2e import SSEClient, free_port, make_jpeg, post_from_viewer, wait_until  # noqa: E402
 
 FAKE_TAILSCALE = Path(__file__).with_name("fake_tailscale.py")
 USER, PASSWORD = "nikon", "secret-pw"
@@ -65,37 +65,10 @@ def request(port: int, path: str, method: str = "GET", headers: dict | None = No
         conn.close()
 
 
-class Stream:
-    def __init__(self, port: int, path: str):
-        self.events: queue.Queue = queue.Queue()
-        self.closed = threading.Event()
-        self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
-        self.conn.request("GET", path)
-        self.response = self.conn.getresponse()
-        self.status = self.response.status
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _read(self) -> None:
-        name, data = None, []
-        try:
-            while line := self.response.readline():
-                line = line.decode().rstrip("\r\n")
-                if line.startswith("event:"):
-                    name = line[6:].strip()
-                elif line.startswith("data:"):
-                    data.append(line[5:].strip())
-                elif line == "" and name:
-                    self.events.put((name, json.loads("".join(data))))
-                    name, data = None, []
-        except (OSError, ValueError):
-            pass
-        self.closed.set()
-
+class Stream(SSEClient):
     def next(self, timeout: float = 5) -> tuple[str, dict]:
-        return self.events.get(timeout=timeout)
-
-    def close(self) -> None:
-        self.conn.close()
+        name, data, _ = self.events.get(timeout=timeout)
+        return name, data
 
 
 class AlbumCase(unittest.TestCase):
@@ -472,7 +445,7 @@ class ShareCase(unittest.TestCase):
         config = ConfigFile(self.config_path)
         albums = Albums(config, self.camera, on_change=lambda: self.camera.notify(ShareChanged()), watch_seconds=0.1)
         tailscale = Tailscale(find=lambda: [sys.executable, str(FAKE_TAILSCALE), str(self.tailscale_state)] if self.installed else None)
-        share = Share(config, albums, self.port, lambda: ["192.0.2.10"], tailscale, host="127.0.0.1", on_change=albums.on_change)
+        share = Share(config, albums, self.port, lambda: ["192.0.2.10"], tailscale, host="127.0.0.1")
         share.start()
         self.addCleanup(share.stop)
         return share

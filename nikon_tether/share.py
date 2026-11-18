@@ -78,6 +78,7 @@ class Albums:
         self.on_change = on_change
         self.watch_seconds = watch_seconds
         self._lock = threading.Lock()
+        self._build_lock = threading.Lock()
         saved = config.get("albums")
         albums = [_parse_album(raw) for raw in saved] if isinstance(saved, list) else []
         if None in albums:
@@ -114,19 +115,27 @@ class Albums:
     def library(self, album: Album) -> PhotoLibrary | None:
         if same_dir(album.folder, self.camera.directory):
             return self.camera
-        with self._lock:
-            if album.id not in self._albums:
-                return None
-            own = self._own.get(album.id)
-            if own is None:
-                if not album.folder.is_dir():
+        own = self._own_library(album)
+        if own is not None:
+            return own
+        # A scan of a slow drive must not hold up visitors of the other albums, who need self._lock for every request.
+        with self._build_lock:
+            if (own := self._own_library(album)) is not None or album.id not in self._albums or not album.folder.is_dir():
+                return own
+            library = PhotoLibrary(album.folder)
+            library.scan()
+            with self._lock:
+                if album.id not in self._albums:
                     return None
-                library = PhotoLibrary(album.folder)
-                library.scan()
                 watcher = FolderWatcher(library, self.watch_seconds)
                 watcher.start()
-                own = self._own[album.id] = (library, watcher)
-        return own[0]
+                self._own[album.id] = (library, watcher)
+        return library
+
+    def _own_library(self, album: Album) -> PhotoLibrary | None:
+        with self._lock:
+            own = self._own.get(album.id)
+        return None if own is None else own[0]
 
     def add(self, folder: Path) -> Album:
         folder = Path(folder).expanduser().resolve()
@@ -227,9 +236,9 @@ class Tailscale:
         if command is None:
             return Remote("missing")
         try:
-            status = self._json(command, "status", "--json")
+            status = self._json(command, "status", "--json", "--peers=false")
         except _Failed as failed:
-            return Remote("failed", detail=failed.detail)
+            return Remote("failed", detail=str(failed))
         backend = status.get("BackendState")
         if backend in ("NeedsLogin", "NeedsMachineAuth"):
             return Remote("needs_login")
@@ -250,27 +259,23 @@ class Tailscale:
         try:
             serve = self._json(command, "funnel", "status", "--json")
         except _Failed as failed:
-            return Remote("failed", detail=failed.detail)
+            return Remote("failed", detail=str(failed))
         return Remote(_serving(serve, host, port), url=f"https://{host}")
 
     def enable(self, port: int) -> Remote:
-        remote = self.check(port)
-        if remote.state != "off":
-            return remote
-        try:
-            self._run(self.find(), "funnel", "--bg", "--yes", f"--https={FUNNEL_PORT}", str(port))
-        except _Failed as failed:
-            return Remote("failed", url=remote.url, detail=failed.detail)
-        return self.check(port)
+        return self._switch(port, "off", "funnel", "--bg", "--yes", f"--https={FUNNEL_PORT}", str(port))
 
     def disable(self, port: int) -> Remote:
+        return self._switch(port, "on", "funnel", f"--https={FUNNEL_PORT}", "--yes", "off")
+
+    def _switch(self, port: int, from_state: RemoteState, *args: str) -> Remote:
         remote = self.check(port)
-        if remote.state != "on":
+        if remote.state != from_state:
             return remote
         try:
-            self._run(self.find(), "funnel", f"--https={FUNNEL_PORT}", "--yes", "off")
+            self._run(self.find(), *args)
         except _Failed as failed:
-            return Remote("failed", url=remote.url, detail=failed.detail)
+            return Remote("failed", url=remote.url, detail=str(failed))
         return self.check(port)
 
     def _json(self, command: list[str], *args: str) -> dict:
@@ -300,9 +305,7 @@ class Tailscale:
 
 
 class _Failed(Exception):
-    def __init__(self, detail: str):
-        super().__init__(detail)
-        self.detail = detail
+    pass
 
 
 def _funnel_port_allowed(caps: dict) -> bool:
@@ -330,14 +333,13 @@ def _serving(serve: dict, host: str, port: int) -> RemoteState:
 
 class Share:
     def __init__(self, config: ConfigFile, albums: Albums, port: int, addresses: Callable[[], list[str]],
-                 tailscale: Tailscale, host: str = "0.0.0.0", on_change: Callable[[], None] = lambda: None):
+                 tailscale: Tailscale, host: str = "0.0.0.0"):
         self.config = config
         self.albums = albums
         self.port = port
         self.addresses = addresses
         self.tailscale = tailscale
         self.host = host
-        self.on_change = on_change
         self.on = config.get("share_on") is True
         self.server: AlbumServer | None = None
         self.error: str | None = None
@@ -357,7 +359,7 @@ class Share:
                 self.server = None
         self.albums.stop()
 
-    def state(self) -> dict:
+    def state(self, remote: Remote | None = None) -> dict:
         albums = []
         for album in self.albums.list():
             library = self.albums.library(album)
@@ -371,15 +373,16 @@ class Share:
             "error": self.error,
             "port": self.port,
             "addresses": self.addresses(),
-            "remote": asdict(self.tailscale.check(self.port)) if self.on else None,
+            "remote": asdict(remote or self.tailscale.check(self.port)) if self.on else None,
             "platform": sys.platform,
             "albums": albums,
         }
 
     def act(self, action: str, raw: dict) -> tuple[int, dict]:
+        remote = None
         try:
             if action == "on":
-                self._turn_on()
+                remote = self._turn_on()
             elif action == "off":
                 self._turn_off()
             elif action == "albums/add":
@@ -397,18 +400,18 @@ class Share:
         except OSError:
             log.exception("cannot save the albums to %s", self.config.path)
             return 500, {"error": "unsaved"}
-        self.on_change()
-        return 200, self.state()
+        self.albums.on_change()
+        return 200, self.state(remote)
 
-    def _turn_on(self) -> None:
+    def _turn_on(self) -> Remote | None:
         with self._lock:
             self._listen_locked()
             if self.server is None:
-                return
+                return None
             self.config.update(share_on=True, share_port=self.port)
             self.on = True
         # The LAN links work without Tailscale; the page explains what Funnel still needs.
-        self.tailscale.enable(self.port)
+        return self.tailscale.enable(self.port)
 
     def _turn_off(self) -> None:
         with self._lock:

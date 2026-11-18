@@ -22,7 +22,7 @@ if state.get("fail"):
     save()
     print(state["fail"], file=sys.stderr)
     sys.exit(1)
-if args == ["status", "--json"]:
+if args == ["status", "--json", "--peers=false"]:
     print(json.dumps(state["status"]))
 elif args == ["funnel", "status", "--json"]:
     print(json.dumps(state.get("serve", {})))

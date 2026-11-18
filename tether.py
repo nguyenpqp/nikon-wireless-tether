@@ -229,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         print_instructions(library.directory, new, local_ipv4_addresses(), share_port)
 
     albums = Albums(config, library, on_change=lambda: library.notify(ShareChanged()))
-    share = Share(config, albums, share_port, local_ipv4_addresses, Tailscale(), on_change=albums.on_change)
+    share = Share(config, albums, share_port, local_ipv4_addresses, Tailscale())
     services.append(share)
 
     # An external FTP server keeps writing to the folder it was set up with, so switching would split the shoot.

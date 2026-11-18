@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -191,14 +191,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _begin(self) -> bool:
         scope = self.server.scope(self)
         if isinstance(scope, Reply):
-            self.send_response(scope.status)
-            if scope.location is not None:
-                self.send_header("Location", scope.location)
-            self.send_header("Content-Type", scope.content_type)
-            self.send_header("Content-Length", str(len(scope.body)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(scope.body)
+            self._send(scope.status, scope.body, scope.content_type, location=scope.location)
             return False
         self.scope = scope
         return True
@@ -278,13 +271,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(400, b"body must be a JSON object", "text/plain")
             return
         if action == "albums/add":
-            if not self.server.dialog_lock.acquire(blocking=False):
-                self._send(409, b"a folder dialog is already open", "text/plain")
-                return
-            try:
+            with self._folder_dialog() as open_:
+                if not open_:
+                    return
                 chosen = folder_dialog.choose_folder(self.scope.library.directory)
-            finally:
-                self.server.dialog_lock.release()
             if chosen is None:
                 self._send_json(200, self.server.share.state())
                 return
@@ -318,10 +308,9 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._can_change_folder():
             self._send(403, b"this server cannot change the folder", "text/plain")
             return
-        if not self.server.dialog_lock.acquire(blocking=False):
-            self._send(409, b"a folder dialog is already open", "text/plain")
-            return
-        try:
+        with self._folder_dialog() as open_:
+            if not open_:
+                return
             library = self.scope.library
             chosen = folder_dialog.choose_folder(library.directory)
             if chosen is None:
@@ -336,6 +325,15 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             self.server.on_folder_changed(chosen)
             self._send_json(200, {"changed": True, **self._folder_info()})
+
+    @contextmanager
+    def _folder_dialog(self):
+        if not self.server.dialog_lock.acquire(blocking=False):
+            self._send(409, b"a folder dialog is already open", "text/plain")
+            yield False
+            return
+        try:
+            yield True
         finally:
             self.server.dialog_lock.release()
 
@@ -382,8 +380,10 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_json(self, status: int, data: dict):
         self._send(status, json.dumps(data).encode(), "application/json")
 
-    def _send(self, status: int, body: bytes, content_type: str, cache: str = "no-store"):
+    def _send(self, status: int, body: bytes, content_type: str, cache: str = "no-store", location: str | None = None):
         self.send_response(status)
+        if location is not None:
+            self.send_header("Location", location)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
@@ -425,12 +425,14 @@ class _Handler(BaseHTTPRequestHandler):
         library = self.scope.library
         with ExitStack() as serving:
             try:
+                path = library.path(name)
                 # Checked before rendering too, or a rendition would copy what a symlink points at into the album's folder.
-                if not self._within_album(library.path(name)):
-                    raise KeyError(name)
-                path = library.path(name) if kind is None else serving.enter_context(library.rendition(name, kind, self._client_gone))
                 if not self._within_album(path):
                     raise KeyError(name)
+                if kind is not None:
+                    path = serving.enter_context(library.rendition(name, kind, self._client_gone))
+                    if not self._within_album(path):
+                        raise KeyError(name)
             except Abandoned:
                 self.close_connection = True
                 return

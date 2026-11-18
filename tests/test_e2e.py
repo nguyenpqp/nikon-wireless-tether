@@ -87,11 +87,13 @@ def wait_until(predicate, timeout: float = 5.0) -> bool:
 
 
 class SSEClient:
-    def __init__(self, port: int):
+    def __init__(self, port: int, path: str = "/events"):
         self.events: queue.Queue = queue.Queue()
+        self.closed = threading.Event()
         self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-        self.conn.request("GET", "/events")
+        self.conn.request("GET", path)
         self.response = self.conn.getresponse()
+        self.status = self.response.status
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self) -> None:
@@ -109,6 +111,7 @@ class SSEClient:
                     name, data = None, []
         except (OSError, ValueError):
             pass
+        self.closed.set()
 
     def close(self) -> None:
         self.conn.close()

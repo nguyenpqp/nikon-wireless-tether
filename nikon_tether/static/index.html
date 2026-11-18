@@ -722,7 +722,7 @@ function grow(total, entries) {
 
 const TOP_SLACK = 8;
 const FULL_AFTER_MS = 1000;
-const SETTLE_MS = 150;
+const STEP_PAUSE_MS = 150;
 // One of the browser's six connections to the server is the event stream, and previews and pages need the others.
 const THUMB_MAX = 4;
 const thumbs = { limit: THUMB_MAX, active: new Set(), queue: [] };
@@ -973,17 +973,20 @@ const stripList = tileList($("strip"), (i) => select(i));
 const lists = [gridList, stripList];
 
 let wanted = null;
+// A newer pick, or a new listing, which clears wanted, drops this one.
+function pickOnceKnown(i, show) {
+  wanted = i;
+  need(i).then(() => {
+    if (wanted !== i) return;
+    if (state.photos[i]) show(i);
+    else wanted = state.current;
+  });
+}
+
 function select(i) {
   wanted = i;
   const p = state.photos[i];
-  if (!p) {
-    need(i).then(() => {
-      if (wanted !== i) return;
-      if (state.photos[i]) select(i);
-      else wanted = state.current;
-    });
-    return;
-  }
+  if (!p) return pickOnceKnown(i, select);
   const changed = state.current !== i;
   state.current = i;
   if (i === state.total - 1) state.unseenNew = false;
@@ -1010,7 +1013,7 @@ let shownAt = -Infinity;
 // Flicking through photos would otherwise leave full camera JPEGs downloading ahead of the current preview.
 function dropShowing() {
   clearTimeout(showing?.dwell);
-  clearTimeout(showing?.settle);
+  clearTimeout(showing?.pause);
   for (const loader of showing?.loaders ?? []) loader.removeAttribute("src");
   showing = null;
   img.classList.remove("full");
@@ -1018,10 +1021,11 @@ function dropShowing() {
 }
 
 function showImage(p) {
-  const flipping = performance.now() - shownAt < SETTLE_MS;
-  shownAt = performance.now();
+  const now = performance.now();
+  const flipping = now - shownAt < STEP_PAUSE_MS;
+  shownAt = now;
   dropShowing();
-  const shown = (showing = { p, sharpness: 0, loaders: [], pending: 0, preview: null, full: false, saveHint: false, dwell: 0, settle: 0 });
+  const shown = (showing = { p, sharpness: 0, loaders: [], pending: 0, preview: null, full: false, saveHint: false, dwell: 0, pause: 0 });
   img.hidden = false;
   img.alt = p.name;
   img.src = thumbUrl(p);
@@ -1032,12 +1036,12 @@ function showImage(p) {
   else setSize(0, 0);
   loadError = false;
   showNote();
-  loadDetails(p).then(() => {
-    if (showing !== shown || !p.details?.width) return;
-    if (p.details.width !== view.w || p.details.height !== view.h) setSize(p.details.width, p.details.height);
-    renderChrome();
-  });
-  const loadPreview = () =>
+  const load = () => {
+    loadDetails(p).then(() => {
+      if (showing !== shown || !p.details?.width) return;
+      if (p.details.width !== view.w || p.details.height !== view.h) setSize(p.details.width, p.details.height);
+      renderChrome();
+    });
     sharpen(shown, previewUrl(p), 1, (ok, loader) => {
       if (!ok) return;
       shown.preview = [loader.naturalWidth, loader.naturalHeight];
@@ -1050,9 +1054,10 @@ function showImage(p) {
         } else if (j >= 0 && j < state.total) need(j);
       }
     });
+  };
   // A held arrow key passes photos faster than their previews can be rendered, so only the photo it stops on asks for one.
-  if (flipping) shown.settle = setTimeout(loadPreview, SETTLE_MS);
-  else loadPreview();
+  if (flipping) shown.pause = setTimeout(load, STEP_PAUSE_MS);
+  else load();
   dwell();
 }
 
@@ -1358,15 +1363,9 @@ function choose(mode) {
   applyMode();
 }
 
-let opening = null;
 function openFromGrid(i) {
-  opening = i;
-  if (!state.photos[i]) {
-    // Opened at once, the view would show the photo opened before until this tile's page arrives.
-    const epoch = state.epoch;
-    need(i).then(() => opening === i && epoch === state.epoch && state.photos[i] && openFromGrid(i));
-    return;
-  }
+  // Opened at once, the view would show the photo opened before until this tile's page arrives.
+  if (!state.photos[i]) return pickOnceKnown(i, openFromGrid);
   state.openedFromGrid = true;
   history.pushState({ opened: true }, "");
   // A focused tile under the lightbox would reopen on Space and scroll the grid on Page Down.

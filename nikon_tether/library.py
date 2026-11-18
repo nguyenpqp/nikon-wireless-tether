@@ -234,7 +234,7 @@ class PhotoLibrary:
             existing = self._by_name.get(path.name)
             if existing is not None and existing.bytes == size:
                 return existing
-            # A listed file that changed, as when another FTP server resumes an upload cut off before this launch, keeps its index.
+            # Another FTP server can resume an upload cut off before this launch, and viewers must keep their place on the photo.
             index = len(self._photos) if existing is None else existing.index
             photo = Photo(index=index, name=path.name, received_at=time.time(), bytes=size)
             if existing is None:

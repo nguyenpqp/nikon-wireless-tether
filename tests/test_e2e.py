@@ -136,7 +136,6 @@ class AppCase(unittest.TestCase):
 
     @contextlib.contextmanager
     def released_connections(self):
-        """Yields the list of connections the viewer has let go of so far, so a test can wait for a handler to end."""
         released: list[socket.socket] = []
         shutdown_request = self.web.shutdown_request
 
@@ -491,8 +490,7 @@ class ViewerSecurityTests(AppCase):
 
 
 class ClientDisconnectTests(AppCase):
-    def serve_one_connection(self, use) -> str:
-        """Runs use(socket) on a fresh connection and returns what the server printed by the time it let that connection go."""
+    def stderr_after_one_connection(self, use) -> str:
         with self.released_connections() as released, mock.patch("sys.stderr", new_callable=io.StringIO) as err:
             sock = socket.create_connection(("127.0.0.1", self.web.port), timeout=10)
             try:
@@ -512,7 +510,7 @@ class ClientDisconnectTests(AppCase):
             response.read()
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
 
-        self.assertEqual(self.serve_one_connection(reset_after_a_reply), "")
+        self.assertEqual(self.stderr_after_one_connection(reset_after_a_reply), "")
 
     def test_a_real_error_in_a_request_is_still_printed(self):
         def ask_for_a_page(sock):
@@ -520,7 +518,7 @@ class ClientDisconnectTests(AppCase):
             sock.recv(1)
 
         with mock.patch.object(self.library, "page", side_effect=RuntimeError("listing broke")):
-            self.assertIn("RuntimeError: listing broke", self.serve_one_connection(ask_for_a_page))
+            self.assertIn("RuntimeError: listing broke", self.stderr_after_one_connection(ask_for_a_page))
 
 
 class HostHeaderTests(AppCase):

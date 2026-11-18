@@ -720,11 +720,11 @@ function grow(total, entries) {
   renderChrome();
 }
 
-// A listed photo whose file changed keeps its index, and its URLs carry received_at, so its tiles and view are built anew.
 function replacePhoto(p) {
   // Kept until the new details arrive, so the photo on screen keeps its size meanwhile.
   p.details = state.photos[p.index].details;
   state.photos[p.index] = p;
+  // Tile image URLs carry the old received_at.
   for (const list of lists) list.rebuild(p.index);
   if (state.current === p.index) showImage(p);
   renderChrome();
@@ -733,6 +733,7 @@ function replacePhoto(p) {
 const TOP_SLACK = 8;
 const FULL_AFTER_MS = 1000;
 const STEP_PAUSE_MS = 150;
+const SPEED_WINDOW_MS = 100;
 // One of the browser's six connections to the server is the event stream, and previews and pages need the others.
 const THUMB_MAX = 4;
 const thumbs = { limit: THUMB_MAX, active: new Set(), queue: [] };
@@ -939,12 +940,12 @@ function tileList(el, pick) {
       geo = measured;
       const now = performance.now();
       const p = pos();
-      // Over the last 100 ms, since one scroll event to the next can be a frame or two apart and their speeds jump.
-      // After a pause the list sat still where the last event left it, and this movement began at most 100 ms ago.
+      // Over a window, since one scroll event to the next can be a frame or two apart and their speeds jump.
       const before = trail.at(-1);
-      if (now - before.t > 100) trail = [{ pos: before.pos, t: now - 100 }];
+      // After a pause the list sat still where the last event left it, and this movement began at most a window ago.
+      if (now - before.t > SPEED_WINDOW_MS) trail = [{ pos: before.pos, t: now - SPEED_WINDOW_MS }];
       trail.push({ pos: p, t: now });
-      while (now - trail[1].t >= 100) trail.shift();
+      while (now - trail[1].t >= SPEED_WINDOW_MS) trail.shift();
       const speed = Math.abs(p - trail[0].pos) / (now - trail[0].t);
       const limit = (2 * span()) / 1000;
       if (speed > limit) fast = true;
@@ -993,10 +994,10 @@ const stripList = tileList($("strip"), (i) => select(i));
 const lists = [gridList, stripList];
 
 let wanted = null;
-// A newer pick, or a new listing, which clears wanted, drops this one.
 function pickOnceKnown(i, show) {
   wanted = i;
   need(i).then(() => {
+    // A newer pick, or resetPhotos clearing wanted, drops this one.
     if (wanted !== i) return;
     if (state.photos[i]) show(i);
     else wanted = state.current;

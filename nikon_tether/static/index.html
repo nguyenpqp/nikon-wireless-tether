@@ -573,8 +573,15 @@ const stripRow = () => (getComputedStyle($("strip")).display === "grid" ? 2 : 1)
 // Replaced by every showImage call, so a slow request from an earlier one never lands, even for the same photo.
 let showing = null;
 
+// Flicking through photos would otherwise leave full camera JPEGs downloading ahead of the current preview.
+function dropShowing() {
+  for (const loader of showing?.loaders ?? []) loader.removeAttribute("src");
+  showing = null;
+}
+
 function showImage(p) {
-  const shown = (showing = { sharpness: 0 });
+  dropShowing();
+  const shown = (showing = { sharpness: 0, loaders: [] });
   img.hidden = false;
   img.alt = p.name;
   img.src = thumbUrl(p);
@@ -598,6 +605,7 @@ function showImage(p) {
       if (showing === shown) settled?.(false);
     };
     loader.src = url;
+    shown.loaders.push(loader);
   };
   sharpen(previewUrl(p), 1);
   sharpen(fullUrl(p), 2, (ok) => {
@@ -1044,7 +1052,7 @@ function resetPhotos() {
   $("strip").replaceChildren();
   grid.replaceChildren();
   gridAnchor = null;
-  showing = null;
+  dropShowing();
   img.hidden = true;
   img.removeAttribute("src");
   $("loading").hidden = true;

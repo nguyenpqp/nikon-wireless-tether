@@ -45,14 +45,21 @@ header {
   flex: none;
 }
 header h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 0.04em; }
-#status { display: flex; align-items: center; gap: 7px; color: var(--dim); font-size: 12px; }
-#dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); transition: background 0.2s; }
-#status[data-state="on"] #dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-/* Every label stays in the layout, so a state change never moves the rest of the header. */
-#status-text, #change-folder { display: grid; }
-#status-text > span, #change-folder > * { grid-area: 1 / 1; }
-#status-text > span { visibility: hidden; }
-#status[data-state="wait"] [data-for="wait"], #status[data-state="on"] [data-for="on"], #status[data-state="off"] [data-for="off"] { visibility: visible; }
+#status { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 12px; }
+#dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); transition: background 0.2s; }
+#status[data-state="on"] #dot { background: var(--ok); box-shadow: 0 0 5px var(--ok); }
+/* Floats below the header, so losing the link never moves the rest of the header. */
+#status-text { position: absolute; top: calc(100% + 8px); left: 10px; z-index: 5; padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+#status:not([data-state="off"]) #status-text { display: none; }
+#camera { display: flex; align-items: center; gap: 6px; transition: opacity 0.2s; }
+#camera .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+#camera[data-state="connected"] .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+#camera:is([data-state="login_failed"], [data-state="ftp_down"]) { color: var(--warn); }
+#camera:is([data-state="login_failed"], [data-state="ftp_down"]) .dot { background: var(--warn); }
+#status[data-state="off"] #camera { opacity: 0.45; }
+#camera .short { display: none; }
+#change-folder { display: grid; }
+#change-folder > * { grid-area: 1 / 1; }
 #change-folder:disabled > :first-child, #change-folder:not(:disabled) > :last-child { visibility: hidden; }
 #live { margin-left: auto; }
 #count { color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -394,7 +401,7 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 .values dd small { display: block; font: 12px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--dim); }
 #camera-status { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: baseline; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
 #camera-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); transform: translateY(-1px); }
-#camera-status[data-state="logged_in"] .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+#camera-status[data-state="connected"] .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
 #camera-status:is([data-state="login_failed"], [data-state="ftp_down"]) .dot { background: var(--warn); }
 #camera-status:is([data-state="login_failed"], [data-state="ftp_down"]) #camera-text { color: var(--warn); }
 #camera-photo { grid-column: 2; color: var(--dim); font-size: 13px; }
@@ -438,10 +445,14 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
   .thumb { width: 90px; }
   header { gap: 8px; padding: 0 10px; }
   header h1 { display: none; }
-  #status-text { position: absolute; top: calc(100% + 8px); left: 10px; z-index: 5; padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  #status-text > span { display: none; visibility: visible; }
-  #status[data-state="wait"] [data-for="wait"], #status[data-state="off"] [data-for="off"] { display: block; }
-  #status[data-state="on"] #status-text { display: none; }
+  #camera .long { display: none; }
+  /* The folder label takes only the room left over, and the camera label wraps only once that is gone. */
+  #folder { display: contents; }
+  #folder-label { flex: 1 1 0; max-width: max-content; }
+  #folder.local #folder-label { min-width: 32px; }
+  #status { flex: 0 1 auto; min-width: 0; }
+  #camera { min-width: 0; }
+  #camera .short { display: block; max-height: 2.3em; overflow: hidden; white-space: normal; line-height: 1.15; }
   #folder.local #folder-name { display: block; }
   #folder.local #folder-path { display: none; }
   #grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; padding: 8px; }
@@ -467,6 +478,8 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
   body[data-view="single"] { display: grid; grid-template: auto 1fr / 1fr var(--col); }
   body[data-view="single"] #stage { grid-area: 1 / 1 / 3 / 2; border-right: 1px solid var(--line); }
   body[data-view="single"] header { grid-area: 1 / 2; height: auto; min-width: 0; flex-wrap: wrap; align-content: flex-start; gap: 6px 10px; padding: 8px 10px; }
+  /* At its usual 180px the column has no room for the title beside the status. */
+  body[data-view="single"] header h1 { display: none; }
   body[data-view="single"] #folder { flex: 1 1 100%; }
   body[data-view="single"] #folder { flex-wrap: wrap; }
   body[data-view="single"] #folder-label { flex: 1; }
@@ -487,7 +500,7 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 <body>
 <header>
   <h1>NIKON TETHER</h1>
-  <div id="status" data-state="wait"><span id="dot"></span><span id="status-text"><span data-for="wait">Đang kết nối…</span><span data-for="on">Đã kết nối</span><span data-for="off">Mất kết nối, đang thử lại…</span></span></div>
+  <div id="status" data-state="wait"><span id="dot" role="img" title="Máy chủ: đang kết nối…" aria-label="Máy chủ: đang kết nối…"></span><span id="status-text">Mất kết nối, đang thử lại…</span><span id="camera" hidden><span class="dot"></span><span class="long"></span><span class="short"></span></span></div>
   <div id="folder" hidden>
     <button id="folder-label" type="button" disabled><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.75 4a1 1 0 0 1 1-1h3.5l1.5 1.75h5.5a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/></svg><span id="folder-path"><bdi id="folder-path-text"></bdi></span><span id="folder-name"></span></button>
     <button id="change-folder" class="barbtn" title="Đổi thư mục" aria-label="Đổi thư mục" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10.5 2.25l3.25 3.25L6 13.25H2.75V10z"/><path d="M8.75 4l3.25 3.25"/></svg><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 1.75h8M4 14.25h8M5 1.75v2.5L8 8l3-3.75v-2.5M5 14.25v-2.5L8 8l3 3.75v2.5"/></svg></button>
@@ -1676,6 +1689,8 @@ function moveGridFocus(delta) {
 
 function setOnline(on) {
   $("status").dataset.state = on ? "on" : "off";
+  $("dot").title = on ? "Máy chủ: đã kết nối" : "Máy chủ: mất kết nối, đang thử lại…";
+  $("dot").setAttribute("aria-label", $("dot").title);
   $("offline").hidden = on;
 }
 
@@ -1946,7 +1961,7 @@ confirmBox.addEventListener("close", () => {
 });
 
 // The PC running tether is the admin: it sets up the camera and changes settings. Every other device only views.
-const admin = { on: false, settings: null, addresses: [], camera: null, autoOpened: false, poll: 0, ticks: 0, qr: null };
+const admin = { on: false, settings: null, addresses: [], autoOpened: false, poll: 0, qr: null };
 const ERROR_TEXT = {
   conflict: "Trùng với một cổng khác trong cài đặt.",
   held: "Chương trình đang dùng cổng này cho phần còn lại. Đổi cổng kia trước, lưu, rồi đổi cổng này.",
@@ -2040,17 +2055,8 @@ async function refreshSettings(withForm) {
     setNote(UNSAVED_TEXT, "error");
   }
   clearInterval(admin.poll);
-  if (!$("setup").hidden) {
-    if (admin.settings.ftp) pollStatus();
-    admin.ticks = 0;
-    admin.poll = setInterval(pollSetup, 2000);
-  }
-}
-
-// A computer that joins the camera's Wi-Fi gets a new IP while this card is open.
-function pollSetup() {
-  if (admin.settings.ftp) pollStatus();
-  if (++admin.ticks % 2 === 0) pollAddresses();
+  // A computer that joins the camera's Wi-Fi gets a new IP while this card is open.
+  if (!$("setup").hidden) admin.poll = setInterval(pollAddresses, 4000);
 }
 
 async function fetchSettings() {
@@ -2203,11 +2209,9 @@ $("settings-form").onsubmit = async (e) => {
     let text = SAVE_ERROR_TEXT[errors[""]];
     if (!text && (errors.ftp || errors[""])) text = "Trang cần tải lại để khớp với máy chủ.";
     setNote(text ?? "Chưa lưu. Sửa các ô báo lỗi.", "error");
-    pollStatus();
     return;
   }
   if (!r.ok) {
-    if (r.status === 500) pollStatus();
     setNote(r.status === 409 ? "Đang áp dụng một thay đổi khác, thử lại sau giây lát." : `Không lưu được: ${await r.text()}`, "error");
     return;
   }
@@ -2223,8 +2227,6 @@ $("settings-form").onsubmit = async (e) => {
     return;
   }
   const ftpChanged = JSON.stringify(before.ftp) !== JSON.stringify(data.settings.ftp);
-  // The server logged the camera out, so a login shown from before would claim the camera already has the new values.
-  if (ftpChanged || admin.camera?.state === "ftp_down") admin.camera = null;
   admin.settings = data.settings;
   admin.addresses = data.addresses;
   renderSetup();
@@ -2233,39 +2235,53 @@ $("settings-form").onsubmit = async (e) => {
   else setNote(ftpChanged ? "Đã áp dụng. Sửa profile FTP trong máy ảnh cho khớp các giá trị mới ở bảng Address, Port, User, Password." : "Đã lưu.", "done");
 };
 
-async function pollStatus() {
-  try {
-    const r = await fetch("/api/admin/status", { cache: "no-store" });
-    if (!r.ok) return;
-    admin.camera = (await r.json()).camera;
-  } catch {
-    return;
-  }
-  renderCameraStatus();
-}
-
 function clock(seconds) {
   const d = new Date(seconds * 1000);
   const time = d.toLocaleTimeString("vi-VN");
   return d.toDateString() === new Date().toDateString() ? time : `${time} ${d.toLocaleDateString("vi-VN")}`;
 }
 
+let cameraStatus = null;
+
 const CAMERA_TEXT = {
   none: () => "Chưa thấy máy ảnh kết nối.",
   ftp_down: () => "Máy chủ FTP đang dừng, máy ảnh không kết nối được. Bấm Lưu và áp dụng trong Sửa cài đặt để thử lại.",
-  logged_in: (c) => `Máy ảnh đã đăng nhập từ ${c.ip} lúc ${clock(c.at)}.`,
+  connected: (c) => `Máy ảnh đang kết nối từ ${c.ip}, đăng nhập lúc ${clock(c.at)}.`,
+  idle: (c) => `Máy ảnh đã ngắt kết nối. Lần đăng nhập cuối từ ${c.ip} lúc ${clock(c.at)}.`,
   login_failed: (c) =>
     `Máy ảnh ở ${c.ip} đăng nhập sai ${c.wrong === "user" ? "User" : "Password"} lúc ${clock(c.at)}. Kiểm tra lại ô đó trong profile FTP.`,
 };
 
 function renderCameraStatus() {
   if (!admin.settings?.ftp) return;
-  const camera = admin.camera ?? { state: "none" };
+  const camera = cameraStatus ?? { state: "none" };
   $("camera-status").dataset.state = camera.state;
   $("camera-text").textContent = CAMERA_TEXT[camera.state](camera);
   const newest = state.photos[state.total - 1];
   $("camera-photo").hidden = !newest;
   if (newest) $("camera-photo").textContent = `Ảnh mới nhất: ${newest.name}, ${clock(newest.received_at)}`;
+}
+
+const hhmm = (seconds) => new Date(seconds * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+// Each state's label, and a shorter one for phones where it differs.
+const CAMERA_LABEL = {
+  ftp_off: () => ["FTP tắt"],
+  ftp_down: () => ["FTP tắt"],
+  none: () => ["Chưa kết nối"],
+  connected: () => ["Máy ảnh đang gửi", "Đang gửi"],
+  idle: (c) => (c.last_sent ? [`Gửi lần cuối ${hhmm(c.last_sent)}`, `Gửi ${hhmm(c.last_sent)}`] : ["Chưa gửi ảnh"]),
+  login_failed: (c) => [c.wrong === "user" ? "Sai user" : "Sai mật khẩu"],
+};
+
+function renderCamera() {
+  const [long, short = long] = CAMERA_LABEL[cameraStatus.state](cameraStatus);
+  const el = $("camera");
+  el.hidden = false;
+  el.dataset.state = cameraStatus.state;
+  el.querySelector(".long").textContent = long;
+  el.querySelector(".short").textContent = short;
+  el.title = `Máy ảnh: ${long}`;
 }
 
 function connect() {
@@ -2298,6 +2314,11 @@ function connect() {
     if (d.epoch === state.epoch) return removePhotos(d);
     useEpoch(d.next_epoch);
     sync();
+  });
+  es.addEventListener("camera", (e) => {
+    cameraStatus = JSON.parse(e.data);
+    renderCamera();
+    renderCameraStatus();
   });
   es.addEventListener("folder-changed", (e) => {
     useEpoch(JSON.parse(e.data).epoch);

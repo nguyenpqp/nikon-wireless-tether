@@ -470,9 +470,7 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
   #grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; padding: 8px; }
   #grid .name { font-size: 12px; }
 }
-@media (pointer: coarse), (max-width: 600px) {
-  body:not([data-view="grid"]) #rotate { display: grid; }
-}
+body.touch:not([data-view="grid"]) #rotate { display: grid; }
 @media (pointer: coarse) {
   :root { --bar: 48px; }
   button { touch-action: manipulation; }
@@ -647,7 +645,7 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
       <button id="info-toggle" class="barbtn" title="Thông tin ảnh" aria-label="Thông tin ảnh" aria-expanded="false" aria-controls="details"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7v4.5"/><circle cx="8" cy="4.75" r="0.9" fill="currentColor" stroke="none"/></svg></button>
       <a id="download" class="barbtn" data-state="new" title="Tải ảnh về" aria-label="Tải ảnh về"><svg class="dl-new" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg><svg class="dl-done" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3.5 9.5l3.5 3.5 7.5-8"/></svg><span class="dl-armed" aria-hidden="true">Tải lại?</span></a>
       <button id="delete" class="barbtn" type="button" title="Xóa ảnh này" aria-label="Xóa ảnh này" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 4h11M6.25 4V2.5h3.5V4M4 4l.75 9.5h6.5L12 4M6.75 6.75v4.5M9.25 6.75v4.5"/></svg></button>
-      <button id="rotate" class="barbtn" title="Xoay ảnh" aria-label="Xoay ảnh" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="2.5" width="8" height="15" rx="1.5"/><path d="M2.5 9a7.5 7.5 0 0 1 3-5.5M2 5.5l3.5-2 .5 3.8"/></svg></button>
+      <button id="rotate" class="barbtn" title="Tự xoay ảnh" aria-label="Tự xoay ảnh" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="2.5" width="8" height="15" rx="1.5"/><path d="M2.5 9a7.5 7.5 0 0 1 3-5.5M2 5.5l3.5-2 .5 3.8"/></svg></button>
       <button id="live-lb" class="barbtn live" data-state="live" title="Đang ở ảnh mới nhất" aria-label="Đang ở ảnh mới nhất" disabled><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8l4-4 4 4M4 12.5l4-4 4 4"/></svg></button>
       <div id="loading" role="progressbar" aria-label="Đang tải ảnh gốc" hidden></div>
       <div id="details" hidden><div id="exposure"></div><div id="meta"></div></div>
@@ -675,6 +673,8 @@ const grid = $("grid");
 // iPadOS Safari reports itself as a Mac, so only its touch points tell it apart.
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 document.body.classList.toggle("ios", IOS);
+const TOUCH = IOS || matchMedia("(pointer: coarse)").matches;
+document.body.classList.toggle("touch", TOUCH);
 
 function stored(key) {
   try {
@@ -718,7 +718,7 @@ const state = {
   // The mode on screen, always the last result of effectiveMode(). null until it can be decided.
   mode: null,
   openedFromGrid: false,
-  rotateLock: stored("rotate") === "1",
+  autoRotate: stored("rotate") !== "0",
 };
 
 const cramped = () => Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -732,13 +732,14 @@ function effectiveMode() {
 const viewName = () => (state.mode !== "grid" ? "single" : state.openedFromGrid ? "opened" : "grid");
 
 // scale is CSS px per image px, x/y is the image's top-left corner inside the scroller, w/h the image's size.
-// cw/ch is the scroller size the view was last fitted to, rotated whether the frame is turned for the rotation lock.
+// cw/ch is the scroller size the view was last fitted to, rotated whether the frame is turned a quarter.
 const view = { scale: 1, fit: 1, x: 0, y: 0, w: 0, h: 0, cw: 0, ch: 0, rotated: false };
 // Indexes in state.epoch, like state.current, so a delete renumbers them the same way.
 const sel = { on: false, picked: new Set(), last: null };
 // 100% means one image pixel per device pixel, as the camera's own 1:1 view does.
 const oneToOne = () => 1 / (window.devicePixelRatio || 1);
 const isZoomed = () => view.scale > view.fit;
+const fitScale = (cw, ch) => Math.min(cw / view.w, ch / view.h, oneToOne());
 
 const fullUrl = (p) => `/photos/${encodeURIComponent(p.name)}?v=${p.received_at}`;
 const thumbUrl = (p) => `/thumbs/${encodeURIComponent(p.name)}?v=${p.received_at}`;
@@ -1257,17 +1258,24 @@ function setSize(w, h) {
   refit(true);
 }
 
-// With the rotation lock on, a landscape photo on a portrait screen is drawn as if the phone were turned
-// counter-clockwise: that brings the screen's right edge to the top, so the frame's top edge goes there.
+// A photo that fits larger turned is drawn as if the device were turned counter-clockwise, whichever way the
+// device is held: that brings the screen's right edge to the top, so the frame's top edge goes there.
 function layoutFrame() {
   frame.style.width = frame.style.height = frame.style.transform = "";
   const W = frame.clientWidth;
   const H = frame.clientHeight;
-  view.rotated = state.rotateLock && viewName() !== "grid" && H > W && view.w > view.h;
+  view.rotated = TOUCH && state.autoRotate && viewName() !== "grid" && fitsLargerTurned(W, H);
   if (!view.rotated) return;
   frame.style.width = `${H}px`;
   frame.style.height = `${W}px`;
   frame.style.transform = `translateX(${W}px) rotate(90deg)`;
+}
+
+// A nearly square photo never turns, since the photo bar alone would make it fit a little larger turned on a landscape screen.
+function fitsLargerTurned(W, H) {
+  if (!view.w || !view.h || Math.max(view.w, view.h) < 1.1 * Math.min(view.w, view.h)) return false;
+  const bar = $("bar").offsetHeight;
+  return fitScale(H, W - bar) > fitScale(W, H - bar);
 }
 
 function refit(reset) {
@@ -1281,7 +1289,7 @@ function refit(reset) {
   }
   view.cw = cw;
   view.ch = ch;
-  view.fit = Math.min(cw / view.w, ch / view.h, oneToOne());
+  view.fit = fitScale(cw, ch);
   if (reset || !wasZoomed) view.scale = view.fit;
   apply();
 }
@@ -1468,7 +1476,7 @@ function renderView() {
   if (changed) dwell();
   $("modes").hidden = cramped();
   for (const m of MODES) $(`mode-${m}`).setAttribute("aria-pressed", String(state.mode === m));
-  $("rotate").setAttribute("aria-pressed", String(state.rotateLock));
+  $("rotate").setAttribute("aria-pressed", String(state.autoRotate));
   layoutFrame();
   refit(false);
 }
@@ -1543,8 +1551,8 @@ document.addEventListener(
   true,
 );
 $("rotate").onclick = () => {
-  state.rotateLock = !state.rotateLock;
-  store("rotate", state.rotateLock ? "1" : "0");
+  state.autoRotate = !state.autoRotate;
+  store("rotate", state.autoRotate ? "1" : "0");
   renderView();
   refit(true);
 };

@@ -73,7 +73,7 @@ Dòng **Dữ liệu di động** là mạng 4G/5G, máy ảnh không tới đư�
 
 - Ảnh vào album `Pictures/NikonTether`. Trùng tên không bao giờ ghi đè. Ảnh sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`... (giống bản PC).
 - Mỗi ảnh được ghi vào bộ nhớ riêng của app trước. Chỉ file JPEG nguyên vẹn (kết thúc bằng dấu `FFD9`) mới vào album, nên ảnh tải dở vì mất sóng không bao giờ hiện trong Thư viện ảnh. File tạm luôn bị xóa.
-- File không phải JPEG (NEF, HEIF...) bị bỏ, máy ảnh nhận mã lỗi 451.
+- File không phải JPEG (NEF, HEIF...) bị bỏ. Máy ảnh vẫn nhận mã 226 để không gửi lại mãi. Ảnh tải dở hoặc không lưu được thì máy ảnh nhận mã 451 và có thể gửi lại.
 
 ## Giữ app chạy suốt buổi chụp
 

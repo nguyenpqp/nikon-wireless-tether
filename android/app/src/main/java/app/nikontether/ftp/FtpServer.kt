@@ -226,9 +226,9 @@ class FtpServer(
                     closeTracked(data)
                 }
                 log("received $name: $bytes bytes${if (complete) "" else ", connection failed"}")
-                val kept = onUpload(Upload(name, file, complete))
-                if (kept) sizes[name] = bytes
-                reply(if (kept) "226 Transfer complete" else "451 Upload discarded")
+                val accepted = onUpload(Upload(name, file, complete))
+                if (accepted) sizes[name] = bytes
+                reply(if (accepted) "226 Transfer complete" else "451 Upload discarded")
             } finally {
                 file.delete()
             }

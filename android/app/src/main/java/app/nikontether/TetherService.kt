@@ -92,7 +92,8 @@ class TetherService : Service() {
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
             }
         }
-        return result is UploadResult.Saved
+        // 4xx tells the camera to retry, which helps a cut or unsaved photo but never a NEF.
+        return result is UploadResult.Saved || result is UploadResult.NotJpeg
     }
 
     override fun onDestroy() {

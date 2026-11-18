@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nikon_tether.config import ConfigFile  # noqa: E402
 from nikon_tether.ftp import FtpService  # noqa: E402
-from nikon_tether.library import RENDER_SLOTS_PER_KIND, RENDITIONS, FolderChanged, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
+from nikon_tether.library import RENDER_SLOTS_PER_KIND, RENDITIONS, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
 from nikon_tether.settings import parse_settings  # noqa: E402
 from nikon_tether.station import Station  # noqa: E402
 from nikon_tether.web import IMMUTABLE, ViewerServer, is_loopback  # noqa: E402
@@ -695,7 +695,7 @@ class FolderWatcherTests(unittest.TestCase):
         watcher.poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0011.JPG"])
 
-    def test_listed_photo_finished_later_by_another_ftp_server_is_listed_again(self):
+    def test_listed_photo_finished_later_by_another_ftp_server_is_announced_in_its_place(self):
         """With --no-ftp the folder is listed while another server may still be writing a photo it resumes later; viewers must not keep the cut-off copy."""
         payload = make_jpeg(seed=8)
         target = self.dir / "DSC_0012.JPG"
@@ -713,9 +713,10 @@ class FolderWatcherTests(unittest.TestCase):
         watcher.poll()
         watcher.poll()
 
-        self.assertIsInstance(sub.get_nowait(), FolderChanged)
         [photo] = self.library.list()
-        self.assertEqual(photo.bytes, len(payload))
+        self.assertEqual(sub.get_nowait().photo, photo)
+        self.assertTrue(sub.empty())
+        self.assertEqual((photo.index, photo.bytes), (cut.index, len(payload)), "viewers keep their place, so the photo keeps its index")
         self.assertNotEqual(photo.received_at, cut.received_at, "image URLs carry received_at, and browsers cache them for good")
         self.assertEqual(self.library.details(photo.name)[1].exif.model, "NIKON Z5_2")
 

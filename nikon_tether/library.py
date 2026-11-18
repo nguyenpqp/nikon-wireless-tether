@@ -199,8 +199,8 @@ class PhotoLibrary:
         self._render_locks: dict[Path, threading.Lock] = {}
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
 
-    def scan(self, announce: bool = False) -> None:
-        self._replace(self.directory, _scan(self.directory), announce)
+    def scan(self) -> None:
+        self._replace(self.directory, _scan(self.directory), announce=False)
 
     def switch(self, directory: Path) -> None:
         directory = Path(directory)
@@ -232,10 +232,15 @@ class PhotoLibrary:
                 shutil.move(path, target)
                 path = target
             existing = self._by_name.get(path.name)
-            if existing is not None:
+            if existing is not None and existing.bytes == size:
                 return existing
-            photo = Photo(index=len(self._photos), name=path.name, received_at=time.time(), bytes=size)
-            self._photos.append(photo)
+            # A listed file that changed, as when another FTP server resumes an upload cut off before this launch, keeps its index.
+            index = len(self._photos) if existing is None else existing.index
+            photo = Photo(index=index, name=path.name, received_at=time.time(), bytes=size)
+            if existing is None:
+                self._photos.append(photo)
+            else:
+                self._photos[index] = photo
             self._by_name[photo.name] = photo
             self._details[photo.name] = details
             for q in self._subscribers:
@@ -359,24 +364,19 @@ class FolderWatcher:
     def poll(self) -> None:
         listed = {p.name: p.bytes for p in self.library.list()}
         for entry in list_jpegs(self.library.directory):
-            name, path = entry.name, Path(entry.path)
+            path = Path(entry.path)
             try:
-                size = entry.stat().st_size
-                if listed.get(name) == size:
+                # The size from the listing is free on Windows but can lag behind a file still open for writing there.
+                if listed.get(entry.name) == entry.stat().st_size:
                     continue
-                stable = size > 0 and self._last_size.get(name) == size
-                self._last_size[name] = size
-                if not (stable and has_jpeg_end_marker(path)):
-                    continue
-                del self._last_size[name]
-                if name in listed:
-                    # A listed photo grew, as when the other FTP server resumes an upload cut off before this launch.
-                    # Its index stays, so only a new listing makes viewers drop their copy.
-                    self.library.scan(announce=True)
-                    return
-                self.library.add(path)
+                size = path.stat().st_size
+                stable = size > 0 and self._last_size.get(path.name) == size
+                self._last_size[path.name] = size
+                if stable and has_jpeg_end_marker(path):
+                    self.library.add(path)
+                    del self._last_size[path.name]
             except (OSError, ValueError) as err:
-                log.warning("cannot read %s yet: %s", name, err)
+                log.warning("cannot read %s yet: %s", path.name, err)
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="folder-watcher", daemon=True)

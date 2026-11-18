@@ -720,6 +720,14 @@ function grow(total, entries) {
   renderChrome();
 }
 
+// A listed photo whose file changed keeps its index, and its URLs carry received_at, so its tiles and view are built anew.
+function replacePhoto(p) {
+  state.photos[p.index] = p;
+  for (const list of lists) list.rebuild(p.index);
+  if (state.current === p.index) showImage(p);
+  renderChrome();
+}
+
 const TOP_SLACK = 8;
 const FULL_AFTER_MS = 1000;
 const STEP_PAUSE_MS = 150;
@@ -958,6 +966,13 @@ function tileList(el, pick) {
       for (const [i, b] of tiles) b.classList.toggle("sel", i === state.current);
     },
     tile: (i) => tiles.get(i),
+    rebuild: (i) => {
+      const b = tiles.get(i);
+      if (!b) return;
+      tiles.delete(i);
+      drop(b);
+      render();
+    },
   };
 }
 
@@ -1945,7 +1960,9 @@ function connect() {
   es.addEventListener("photo-added", (e) => {
     const p = JSON.parse(e.data);
     useEpoch(p.epoch);
-    grow(Math.max(state.total, p.index + 1), [p]);
+    const known = state.photos[p.index];
+    if (known?.name === p.name && known.received_at !== p.received_at) replacePhoto(p);
+    else grow(Math.max(state.total, p.index + 1), [p]);
     // The card opened by itself only because nothing had arrived yet, so the first test shot takes its place.
     if (admin.autoOpened && !$("edit").open) closeSetup();
     else {

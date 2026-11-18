@@ -318,3 +318,50 @@ class FolderWatcher:
     def _run(self) -> None:
         while not self._stop.wait(self.interval):
             self.poll()
+
+
+class Prerenderer:
+    """Renders thumbs and previews in the background, newest photo first, so the viewer rarely waits on Pillow.
+
+    One thread, because rendering is CPU-bound and the same PC is receiving the shoot.
+    """
+
+    _STOP = object()
+
+    def __init__(self, library: PhotoLibrary):
+        self.library = library
+        self._events = library.subscribe()
+        self._thread = threading.Thread(target=self._run, name="prerender", daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._events.put(self._STOP)
+        self._thread.join(timeout=5)
+        self.library.unsubscribe(self._events)
+
+    def _run(self) -> None:
+        # A stack, so a shot that just arrived jumps ahead of a folder's backlog.
+        pending = [p.name for p in self.library.list()]
+        while True:
+            try:
+                event = self._events.get(block=not pending)
+            except queue.Empty:
+                self._render(pending.pop())
+                continue
+            if event is self._STOP:
+                return
+            if isinstance(event, FolderChanged):
+                pending = [p.name for p in self.library.list()]
+            else:
+                pending.append(event.name)
+
+    def _render(self, name: str) -> None:
+        for kind in RENDITIONS:
+            try:
+                self.library.rendition(name, kind)
+            except KeyError:
+                return
+            except Exception:
+                log.exception("cannot render %s %s", kind.dir, name)

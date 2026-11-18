@@ -13,7 +13,7 @@ import webbrowser
 from pathlib import Path
 
 from nikon_tether.folder_dialog import choose_folder
-from nikon_tether.library import FolderWatcher, PhotoLibrary
+from nikon_tether.library import FolderWatcher, PhotoLibrary, Prerenderer
 from nikon_tether.web import ViewerServer
 
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
@@ -194,7 +194,9 @@ def main(argv: list[str] | None = None) -> int:
     library = PhotoLibrary(args.dir)
     library.scan()
 
-    services = []
+    prerenderer = Prerenderer(library)
+    prerenderer.start()
+    services = [prerenderer]
     try:
         if args.no_ftp:
             watcher = FolderWatcher(library)

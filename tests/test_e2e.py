@@ -25,7 +25,7 @@ from PIL.TiffImagePlugin import IFDRational
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nikon_tether.ftp import FtpService  # noqa: E402
-from nikon_tether.library import PREVIEW, FolderWatcher, PhotoLibrary  # noqa: E402
+from nikon_tether.library import PREVIEW, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
 from nikon_tether.web import IMMUTABLE, ViewerServer, is_loopback  # noqa: E402
 import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
@@ -98,6 +98,9 @@ class AppCase(unittest.TestCase):
         self.photos_dir = self.root / "photos"
         self.library = PhotoLibrary(self.photos_dir)
         self.library.scan()
+        prerenderer = Prerenderer(self.library)
+        prerenderer.start()
+        self.addCleanup(prerenderer.stop)
         self.ftp = FtpService(self.library, USER, PASSWORD, host="127.0.0.1", port=0)
         self.web = self.make_viewer()
         self.ftp.start()
@@ -244,6 +247,12 @@ class CameraUploadTests(AppCase):
                 self.assertEqual((status, ctype), (200, "image/jpeg"))
                 with Image.open(io.BytesIO(body)) as preview:
                     self.assertEqual(preview.size, expected)
+
+    def test_photo_from_the_camera_is_rendered_before_anyone_opens_it(self):
+        """The viewer opens the newest shot at once, so its thumb and preview must not wait for the first request."""
+        self.upload(self.connect_ftp(), "DSC_0007.JPG", make_jpeg(seed=8, size=(3000, 2000)))
+        rendered = [self.photos_dir / folder / "DSC_0007.JPG" for folder in (".thumbs", ".previews")]
+        self.assertTrue(wait_until(lambda: all(p.exists() for p in rendered), timeout=10))
 
     def test_preview_is_cached_by_the_browser_for_good(self):
         """The page adds ?v=<received_at> to the URL, so stepping back to a photo must not fetch its preview again."""
@@ -847,7 +856,8 @@ class FolderSwitchTests(AppCase):
         self.assertEqual(self.remembered, [self.other.resolve()])
 
         camera = self.connect_ftp()
-        self.assertEqual(sorted(camera.nlst()), [".thumbs", "DSC_0100.JPG", "DSC_0101.JPG"], "a new login must start in the new folder")
+        photos = sorted(n for n in camera.nlst() if not n.startswith("."))
+        self.assertEqual(photos, ["DSC_0100.JPG", "DSC_0101.JPG"], "a new login must start in the new folder")
         payload = make_jpeg(seed=30)
         self.upload(camera, "DSC_0102.JPG", payload)
         self.assertEqual(sse.events.get(timeout=5)[1]["name"], "DSC_0102.JPG")

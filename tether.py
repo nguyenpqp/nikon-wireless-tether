@@ -14,13 +14,17 @@ from nikon_tether.ftp import FTP_CONNECTIONS
 from nikon_tether.library import PREVIEW, FolderWatcher, PhotoLibrary, Prerenderer
 from nikon_tether.netaddr import local_ipv4_addresses
 from nikon_tether.settings import CONFLICT, InvalidSettings, Settings, parse_settings
+from nikon_tether.share import Albums, Share, Tailscale
 from nikon_tether.station import Station
-from nikon_tether.web import MAX_CONNECTIONS
+from nikon_tether.web import MAX_CONNECTIONS, ShareChanged
 
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
 CONFIG_PATH = Path.home() / ".nikon-tether.json"
 # Keyed like the config file, which also holds what the admin page saved.
-DEFAULTS = {"user": "nikon", "ftp_port": 2121, "passive_ports": [60000, 60100], "http_port": 8080, "preview_cache_mb": PREVIEW.cap >> 20}
+DEFAULTS = {
+    "user": "nikon", "ftp_port": 2121, "passive_ports": [60000, 60100], "http_port": 8080,
+    "preview_cache_mb": PREVIEW.cap >> 20, "share_port": 8090,
+}
 _RULES = {
     "http_port": ("--http-port", "http_port", "một số từ 1 đến 65535"),
     "ftp.user": ("--user", "user", "1 đến 32 ký tự: chữ không dấu, số, dấu . _ -; không dùng anonymous"),
@@ -87,6 +91,18 @@ def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
         sys.exit("\n".join(lines))
 
 
+def resolve_share_port(args: argparse.Namespace, config: ConfigFile, settings: Settings) -> int:
+    """Album links name no port, but Funnel keeps pointing at this one across launches, so it stays put unless asked."""
+    saved = config.get("share_port")
+    port = args.share_port if args.share_port is not None else saved if saved is not None else DEFAULTS["share_port"]
+    taken = {settings.http_port}
+    if settings.ftp is not None:
+        taken |= {settings.ftp.port, *settings.ftp.passive_range}
+    if not (isinstance(port, int) and not isinstance(port, bool) and 1 <= port <= 65535) or port in taken:
+        sys.exit(f"Cổng chia sẻ album (--share-port, share_port) phải là một số từ 1 đến 65535, khác các cổng FTP và trình xem: {port!r}")
+    return port
+
+
 def parse_port_range(text: str) -> list[int]:
     try:
         low, high = (int(part) for part in text.split("-"))
@@ -95,8 +111,8 @@ def parse_port_range(text: str) -> list[int]:
     return [low, high]
 
 
-def firewall_help(settings: Settings) -> list[str]:
-    ports = [("Nikon Tether HTTP", str(settings.http_port))]
+def firewall_help(settings: Settings, share_port: int) -> list[str]:
+    ports = [("Nikon Tether HTTP", str(settings.http_port)), ("Nikon Tether album", str(share_port))]
     if settings.ftp is not None:
         low, high = settings.ftp.passive_ports
         ports = [
@@ -119,7 +135,7 @@ def firewall_help(settings: Settings) -> list[str]:
     return ["Tường lửa: mở các cổng TCP " + ", ".join(port for _, port in ports) + "."]
 
 
-def print_instructions(photo_dir: Path, settings: Settings, addresses: list[str]) -> None:
+def print_instructions(photo_dir: Path, settings: Settings, addresses: list[str], share_port: int) -> None:
     out = print
     ftp = settings.ftp
     out(f"Thư mục ảnh: {photo_dir}")
@@ -149,7 +165,7 @@ def print_instructions(photo_dir: Path, settings: Settings, addresses: list[str]
         out(f"  http://{ip}:{settings.http_port}")
     out(f"  http://localhost:{settings.http_port} (trang này có thêm phần cài máy ảnh và sửa cài đặt)")
     out("")
-    for line in firewall_help(settings):
+    for line in firewall_help(settings, share_port):
         out(line)
     out("")
     out("Nhấn Ctrl+C để dừng.")
@@ -165,6 +181,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--user", help=f"{saved} nikon")
     p.add_argument("--password", help="mật khẩu FTP, chỉ cho lần chạy này (mặc định: đọc hoặc tạo ngẫu nhiên trong ~/.nikon-tether.json)")
     p.add_argument("--passive-ports", type=parse_port_range, help=f"{saved} 60000-60100")
+    p.add_argument("--share-port", type=int, help="cổng cho link album (mặc định: giá trị đã lưu, hoặc 8090)")
     p.add_argument("--no-ftp", action="store_true", help="chỉ chạy trình xem và theo dõi thư mục")
     p.add_argument("--open", action="store_true", help="tự mở trình xem trong trình duyệt khi đã sẵn sàng")
     return p
@@ -199,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     config = ConfigFile(CONFIG_PATH)
     # A settings error stops the launch before the folder dialog takes the user's time.
     settings = resolve_settings(args, config)
+    share_port = resolve_share_port(args, config, settings)
     photo_dir = resolve_photo_dir(args, config)
     library = PhotoLibrary(photo_dir)
     library.scan()
@@ -208,11 +226,15 @@ def main(argv: list[str] | None = None) -> int:
 
     def applied(new: Settings) -> None:
         print("\nĐã áp dụng cài đặt mới từ trang quản trị.")
-        print_instructions(library.directory, new, local_ipv4_addresses())
+        print_instructions(library.directory, new, local_ipv4_addresses(), share_port)
+
+    albums = Albums(config, library, on_change=lambda: library.notify(ShareChanged()))
+    share = Share(config, albums, share_port, local_ipv4_addresses, Tailscale(), on_change=albums.on_change)
+    services.append(share)
 
     # An external FTP server keeps writing to the folder it was set up with, so switching would split the shoot.
     remember = None if args.no_ftp else (lambda directory: config.update(last_dir=str(directory)))
-    station = Station(library, settings, config, local_ipv4_addresses, on_folder_changed=remember, on_applied=applied)
+    station = Station(library, settings, config, local_ipv4_addresses, on_folder_changed=remember, on_applied=applied, share=share)
     try:
         station.start()
     except OSError as err:
@@ -222,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         service.start()
     services.append(station)
 
-    print_instructions(photo_dir, settings, local_ipv4_addresses())
+    print_instructions(photo_dir, settings, local_ipv4_addresses(), share_port)
     print(f"Đã có {len(library.list())} ảnh trong thư mục.")
     if args.open:
         webbrowser.open(f"http://localhost:{settings.http_port}")

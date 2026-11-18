@@ -1,0 +1,652 @@
+from __future__ import annotations
+
+import ftplib
+import http.client
+import io
+import json
+import logging
+import os
+import queue
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from nikon_tether import web  # noqa: E402
+from nikon_tether.config import ConfigFile  # noqa: E402
+from nikon_tether.ftp import FtpService  # noqa: E402
+from nikon_tether.library import PhotoLibrary  # noqa: E402
+from nikon_tether.netaddr import local_ipv4_addresses  # noqa: E402
+from nikon_tether.share import Albums, Share, Tailscale  # noqa: E402
+from nikon_tether.web import AlbumServer, CameraChanged, RateLimit, ShareChanged, ViewerServer  # noqa: E402
+from test_e2e import free_port, make_jpeg, post_from_viewer, wait_until  # noqa: E402
+
+FAKE_TAILSCALE = Path(__file__).with_name("fake_tailscale.py")
+USER, PASSWORD = "nikon", "secret-pw"
+HOST = "pc.tail1234.ts.net"
+READY = {
+    "BackendState": "Running",
+    "Self": {
+        "DNSName": HOST + ".",
+        "CapMap": {"https": None, "funnel": None, "https://tailscale.com/cap/funnel-ports?ports=443,8443,10000": None},
+    },
+}
+
+
+def setUpModule():
+    """No test may open a folder dialog, open a folder on screen, or move a file into the Trash."""
+    for target in ("nikon_tether.folder_dialog.choose_folder", "nikon_tether.folder_dialog.open_folder", "nikon_tether.trash.move"):
+        patcher = mock.patch(target, side_effect=AssertionError(f"a test reached the real {target}"))
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
+
+
+def write_photos(folder: Path, names: list[str], seed: int) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    old = time.time() - 120
+    for i, name in enumerate(names):
+        (folder / name).write_bytes(make_jpeg(seed=seed + i, size=(400, 300)))
+        os.utime(folder / name, (old + i, old + i))
+
+
+def request(port: int, path: str, method: str = "GET", headers: dict | None = None, body: bytes | None = None,
+            host: str = "127.0.0.1") -> tuple[int, http.client.HTTPResponse, bytes]:
+    conn = http.client.HTTPConnection(host, port, timeout=10)
+    try:
+        conn.request(method, path, body=body, headers=headers or {})
+        r = conn.getresponse()
+        return r.status, r, b"" if method == "HEAD" else r.read()
+    finally:
+        conn.close()
+
+
+class Stream:
+    """An open /events stream; closed is set once the server ends it."""
+
+    def __init__(self, port: int, path: str):
+        self.events: queue.Queue = queue.Queue()
+        self.closed = threading.Event()
+        self.conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
+        self.conn.request("GET", path)
+        self.response = self.conn.getresponse()
+        self.status = self.response.status
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        name, data = None, []
+        try:
+            while line := self.response.readline():
+                line = line.decode().rstrip("\r\n")
+                if line.startswith("event:"):
+                    name = line[6:].strip()
+                elif line.startswith("data:"):
+                    data.append(line[5:].strip())
+                elif line == "" and name:
+                    self.events.put((name, json.loads("".join(data))))
+                    name, data = None, []
+        except (OSError, ValueError):
+            pass
+        self.closed.set()
+
+    def next(self, timeout: float = 5) -> tuple[str, dict]:
+        return self.events.get(timeout=timeout)
+
+    def close(self) -> None:
+        self.conn.close()
+
+
+class AlbumCase(unittest.TestCase):
+    """A camera folder and two albums on other folders, behind the album listener."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.camera_dir = self.root / "camera"
+        self.a_dir = self.root / "album-a"
+        self.b_dir = self.root / "album-b"
+        write_photos(self.camera_dir, ["CAM_0001.JPG"], seed=1)
+        write_photos(self.a_dir, ["A_0001.JPG", "A_0002.JPG"], seed=10)
+        write_photos(self.b_dir, ["B_0001.JPG"], seed=20)
+        self.camera = PhotoLibrary(self.camera_dir)
+        self.camera.scan()
+        self.config = ConfigFile(self.root / "config.json")
+        self.albums = Albums(self.config, self.camera, watch_seconds=0.1)
+        self.albums.start()
+        self.addCleanup(self.albums.stop)
+        self.a = self.albums.add(self.a_dir)
+        self.b = self.albums.add(self.b_dir)
+        self.server = AlbumServer(self.albums, self.album_host, 0)
+        self.server.start()
+        self.addCleanup(self.server.stop)
+
+    album_host = "127.0.0.1"
+
+    def get(self, path: str, **kw) -> tuple[int, http.client.HTTPResponse, bytes]:
+        return request(self.server.port, path, **kw)
+
+    def get_json(self, path: str) -> dict:
+        status, _, body = self.get(path)
+        self.assertEqual(status, 200, path)
+        return json.loads(body)
+
+    def stream(self, path: str) -> Stream:
+        stream = Stream(self.server.port, path)
+        self.addCleanup(stream.close)
+        self.assertEqual(stream.status, 200)
+        return stream
+
+    def link(self, album, rest: str = "") -> str:
+        return f"/a/{album.secret}/{rest}"
+
+
+def paths_of(route: web.Route) -> str:
+    return route.path + ("DSC_0001.JPG" if route.path.endswith("/") and route.path != "/" else "")
+
+
+class NeverAdminTests(AlbumCase):
+    """Funnel and the LAN reach the album listener; whatever the peer, the Host or the headers, it is never the admin."""
+
+    def setUp(self):
+        super().setUp()
+        # Give the listener a station and a share, so only the role, not a missing object, can refuse their routes.
+        self.server.station = mock.Mock()
+        self.server.station.camera_status.return_value = {"state": "connected", "ip": "192.0.2.7", "last_sent": None}
+        self.server.share = mock.Mock()
+        self.server.share.act.return_value = (200, {})
+        self.mutators = [
+            mock.patch.object(PhotoLibrary, "delete", side_effect=AssertionError("delete")),
+            mock.patch.object(PhotoLibrary, "switch", side_effect=AssertionError("switch")),
+        ]
+        for patcher in self.mutators:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def admin_like_headers(self, port: int) -> dict:
+        return {"Host": "localhost", "Origin": f"http://localhost:{port}", "Content-Type": "application/json"}
+
+    def test_every_lan_route_and_method_from_loopback_with_localhost_headers(self):
+        """The full route tables, bare and inside a valid album link, with every method an admin request could use."""
+        visitor_ok = {r.path for r in web._GET_ROUTES if web.Role.VISITOR in r.roles}
+        forbidden_text = [str(self.camera_dir).encode(), self.b.secret.encode(), b'"local": true', b"192.0.2.7", PASSWORD.encode()]
+        for origin_port in (self.server.port, 8080):
+            headers = self.admin_like_headers(origin_port)
+            for route in (*web._GET_ROUTES, *web._POST_ROUTES):
+                for prefix in ("", f"/a/{self.a.secret}"):
+                    for method in ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"):
+                        path = prefix + paths_of(route)
+                        if path.endswith("/events") and method == "GET":
+                            continue
+                        with self.subTest(path=path, method=method, origin=origin_port):
+                            status, _, body = self.get(path, method=method, headers=headers, body=b"{}")
+                            if not prefix:
+                                self.assertIn(status, (403, 501), "outside an album link nothing is served")
+                            elif method == "GET" and route.path in visitor_ok and route in web._GET_ROUTES:
+                                self.assertIn(status, (200, 404))
+                            else:
+                                self.assertIn(status, (404, 501))
+                            for text in forbidden_text:
+                                self.assertNotIn(text, body)
+        self.server.share.act.assert_not_called()
+        self.server.share.state.assert_not_called()
+        self.server.station.apply.assert_not_called()
+        self.server.station.admin_settings.assert_not_called()
+
+    def test_the_folder_payload_is_the_visitor_one(self):
+        self.assertEqual(
+            self.get_json(self.link(self.a, "api/folder")),
+            {"name": "album-a", "path": None, "can_change": False, "local": False, "album": True},
+        )
+
+    def test_role_ignores_the_peer_address(self):
+        """A LAN visitor and Funnel's loopback connection are the same visitor."""
+        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+            self.assertEqual(self.get_json(self.link(self.a, "api/folder"))["local"], False)
+            status, _, _ = self.get(self.link(self.a, "api/admin/settings"), headers=self.admin_like_headers(self.server.port))
+            self.assertEqual(status, 404)
+
+    def test_visitors_get_no_camera_event(self):
+        """Visitors are not on the camera's network, and the album may be a different folder."""
+        album = self.albums.add(self.camera_dir)
+        stream = self.stream(self.link(album, "events"))
+        self.camera.notify(CameraChanged())
+        self.camera.notify(ShareChanged())
+        write_photos(self.camera_dir, ["CAM_0002.JPG"], seed=3)
+        self.camera.add(self.camera_dir / "CAM_0002.JPG")
+        self.assertEqual(stream.next()[0], "photo-added")
+        self.server.station.camera_status.assert_not_called()
+
+    def test_responses_carry_no_referrer(self):
+        _, response, _ = self.get(self.link(self.a))
+        self.assertEqual(response.getheader("Referrer-Policy"), "no-referrer")
+
+    def test_the_secret_stays_out_of_the_log(self):
+        with self.assertLogs("nikon_tether.web", logging.DEBUG) as logs:
+            self.get(self.link(self.a, "api/photos"))
+        self.assertTrue(logs.output)
+        self.assertNotIn(self.a.secret, "\n".join(logs.output))
+
+
+class AlbumBoundaryTests(AlbumCase):
+    """An album link reaches its own folder and nothing else."""
+
+    def test_album_page_and_its_photos(self):
+        status, response, body = self.get(self.link(self.a))
+        self.assertEqual((status, response.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
+        self.assertIn(b"NIKON TETHER", body)
+        names = [p["name"] for p in self.get_json(self.link(self.a, "api/photos"))["photos"]]
+        self.assertEqual(names, ["A_0001.JPG", "A_0002.JPG"])
+        for kind in ("photos", "thumbs", "previews"):
+            status, response, _ = self.get(self.link(self.a, f"{kind}/A_0001.JPG"))
+            self.assertEqual((status, response.getheader("Content-Type")), (200, "image/jpeg"), kind)
+        self.assertEqual(self.get_json(self.link(self.a, "api/photos/A_0001.JPG"))["name"], "A_0001.JPG")
+
+    def test_link_without_slash_moves_to_the_album_page(self):
+        status, response, _ = self.get(f"/a/{self.a.secret}")
+        self.assertEqual((status, response.getheader("Location")), (308, f"/a/{self.a.secret}/"))
+
+    def test_no_path_leaves_the_album(self):
+        a, b = self.a.secret, self.b.secret
+        attempts = [
+            f"/a/{a}/photos/B_0001.JPG",
+            f"/a/{a}/photos/CAM_0001.JPG",
+            f"/a/{a}/photos/..%2Falbum-b%2FB_0001.JPG",
+            f"/a/{a}/photos/%2E%2E%2Falbum-b%2FB_0001.JPG",
+            f"/a/{a}/photos/..%252Falbum-b%252FB_0001.JPG",
+            f"/a/{a}/thumbs/../../album-b/B_0001.JPG",
+            f"/a/{a}/photos/{self.b_dir}/B_0001.JPG",
+            f"/a/{a}/photos/%2F{str(self.b_dir).lstrip('/')}%2FB_0001.JPG",
+            f"/a/{a}/api/photos/..%2Falbum-b%2FB_0001.JPG",
+            f"/a/{a}/../{b}/photos/B_0001.JPG",
+            f"/a/{a}%2F..%2F{b}/photos/B_0001.JPG",
+            f"/a/{a}/a/{b}/photos/B_0001.JPG",
+        ]
+        for path in attempts:
+            with self.subTest(path):
+                status, _, body = self.get(path)
+                self.assertIn(status, (403, 404))
+                self.assertFalse(body.startswith(b"\xff\xd8"), "no JPEG bytes")
+
+    def test_wrong_secrets_get_the_plain_gone_page(self):
+        a = self.a.secret
+        for path in ("/", "/api/photos", "/events", f"/a/{a[:-1]}/", f"/a/{a}x/", f"/a/{a.swapcase()}/", "/a/" + "A" * 24 + "/", "/a//"):
+            with self.subTest(path):
+                status, response, body = self.get(path)
+                self.assertEqual(status, 403)
+                self.assertEqual(response.getheader("Content-Type"), "text/html; charset=utf-8")
+                self.assertIn("xin người gửi một link mới".encode(), body)
+
+    def test_a_symlink_to_a_photo_outside_the_album_is_not_served(self):
+        """A folder someone else also writes to may hold a link to a file anywhere on the PC."""
+        (self.a_dir / "LINK.JPG").symlink_to(self.camera_dir / "CAM_0001.JPG")
+        (self.a_dir / "SECRET.JPG").symlink_to(self.b_dir / "B_0001.JPG")
+        library = self.albums.library(self.a)
+        library.scan()
+        self.assertTrue(library.has("LINK.JPG"))
+        for rest in ("photos/LINK.JPG", "thumbs/LINK.JPG", "previews/LINK.JPG", "api/photos/LINK.JPG", "photos/SECRET.JPG"):
+            with self.subTest(rest):
+                self.assertEqual(self.get(self.link(self.a, rest))[0], 404)
+        self.assertFalse((self.a_dir / ".thumbs" / "LINK.JPG").exists(), "nothing outside was rendered into the album")
+
+    def test_a_symlinked_rendition_folder_is_not_served(self):
+        outside = self.root / "outside"
+        write_photos(outside, ["A_0001.JPG"], seed=99)
+        (self.a_dir / ".thumbs").symlink_to(outside, target_is_directory=True)
+        os.utime(outside / "A_0001.JPG")
+        self.assertEqual(self.get(self.link(self.a, "thumbs/A_0001.JPG"))[0], 404)
+        self.assertEqual(self.get(self.link(self.a, "photos/A_0001.JPG"))[0], 200)
+
+    def test_a_symlink_inside_the_album_still_works(self):
+        (self.a_dir / "COPY.JPG").symlink_to(self.a_dir / "A_0001.JPG")
+        library = self.albums.library(self.a)
+        library.scan()
+        self.assertEqual(self.get(self.link(self.a, "photos/COPY.JPG"))[0], 200)
+
+    def test_changed_and_removed_links_stop_at_once(self):
+        """The admin changes a link that leaked; open pages must lose it too, not only new ones."""
+        old = self.link(self.a, "api/photos")
+        stream = self.stream(self.link(self.a, "events"))
+        self.albums.change_link(self.a.id)
+        self.assertTrue(stream.closed.wait(5), "the open event stream ends")
+        self.assertEqual(self.get(old)[0], 403)
+        renewed = next(a for a in self.albums.list() if a.id == self.a.id)
+        self.assertEqual(self.get(self.link(renewed, "api/photos"))[0], 200)
+        b_stream = self.stream(self.link(self.b, "events"))
+        self.albums.remove(self.b.id)
+        self.assertTrue(b_stream.closed.wait(5))
+        self.assertEqual(self.get(self.link(self.b))[0], 403)
+        self.assertEqual(self.get(self.link(renewed))[0], 200, "other albums keep working")
+
+    def test_a_missing_folder_closes_the_album_without_creating_it(self):
+        gone = self.root / "unplugged"
+        write_photos(gone, ["U.JPG"], seed=5)
+        album = self.albums.add(gone)
+        shutil.rmtree(gone)
+        self.assertEqual(self.get(self.link(album))[0], 403)
+        self.assertFalse(gone.exists())
+
+
+class AlbumOnTheLanTests(AlbumCase):
+    """The same album link works on the LAN, at the album port of this PC's LAN address."""
+
+    album_host = "0.0.0.0"
+
+    def test_from_a_lan_address(self):
+        addresses = local_ipv4_addresses()
+        if not addresses:
+            self.skipTest("this machine has no LAN address")
+        status, _, body = request(self.server.port, self.link(self.a, "api/folder"), host=addresses[0],
+                                  headers={"Host": "localhost", "Origin": f"http://localhost:{self.server.port}"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["album"], True)
+        self.assertEqual(request(self.server.port, "/api/admin/settings", host=addresses[0])[0], 403)
+
+    def test_from_loopback(self):
+        self.assertEqual(self.get_json(self.link(self.a, "api/folder"))["local"], False)
+
+
+class RateLimitTests(AlbumCase):
+    def test_bucket_refills(self):
+        now = [0.0]
+        limit = RateLimit(per_second=2, burst=3, clock=lambda: now[0])
+        self.assertEqual([limit.allow("x") for _ in range(4)], [True, True, True, False])
+        self.assertTrue(limit.allow("y"), "each client has its own bucket")
+        now[0] = 1.0
+        self.assertEqual([limit.allow("x") for _ in range(3)], [True, True, False])
+
+    def test_a_full_table_forgets_idle_clients(self):
+        now = [0.0]
+        limit = RateLimit(per_second=1, burst=2, clients=2, clock=lambda: now[0])
+        limit.allow("a")
+        limit.allow("b")
+        now[0] = 10.0
+        self.assertTrue(limit.allow("c"))
+        self.assertLessEqual(len(limit._buckets), 2)
+
+    def test_funnel_visitors_are_told_apart_by_their_forwarded_address(self):
+        self.server.rate = RateLimit(per_second=0.001, burst=2)
+        path = self.link(self.a, "api/folder")
+        statuses = [self.get(path, headers={"X-Forwarded-For": "198.51.100.1"})[0] for _ in range(3)]
+        self.assertEqual(statuses, [200, 200, 429])
+        self.assertEqual(self.get(path, headers={"X-Forwarded-For": "198.51.100.2"})[0], 200)
+
+    def test_a_lan_visitor_cannot_dodge_the_limit_with_a_forwarded_header(self):
+        self.server.rate = RateLimit(per_second=0.001, burst=2)
+        path = self.link(self.a, "api/folder")
+        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+            statuses = [self.get(path, headers={"X-Forwarded-For": f"203.0.113.{i}"})[0] for i in range(3)]
+        self.assertEqual(statuses, [200, 200, 429])
+
+
+class LiveAlbumTests(AlbumCase):
+    """One folder, one live library: an album on the camera's folder hears the camera's uploads and the admin's deletes."""
+
+    def setUp(self):
+        super().setUp()
+        self.ftp = FtpService(self.camera, USER, PASSWORD, host="127.0.0.1", port=0)
+        self.ftp.start()
+        self.addCleanup(self.ftp.stop)
+        self.remembered: list[Path] = []
+        self.lan = ViewerServer(self.camera, "127.0.0.1", 0, on_folder_changed=self.remembered.append)
+        self.lan.start()
+        self.addCleanup(self.lan.stop)
+        self.on_camera = self.albums.add(self.camera_dir)
+
+    def upload(self, name: str, seed: int) -> None:
+        ftp = ftplib.FTP()
+        ftp.connect("127.0.0.1", self.ftp.port, timeout=10)
+        ftp.login(USER, PASSWORD)
+        try:
+            ftp.storbinary(f"STOR {name}", io.BytesIO(make_jpeg(seed=seed, size=(400, 300))))
+        finally:
+            ftp.quit()
+
+    def switch_camera(self, folder: Path) -> None:
+        with mock.patch("nikon_tether.folder_dialog.choose_folder", return_value=folder):
+            status, body = post_from_viewer(self.lan.port, "/api/folder/choose")
+        self.assertEqual(status, 200, body)
+
+    def test_an_upload_reaches_the_album_as_fast_as_the_lan(self):
+        album = self.stream(self.link(self.on_camera, "events"))
+        started = time.perf_counter()
+        self.upload("DSC_0100.JPG", seed=100)
+        name, data = album.next()
+        self.assertEqual((name, data["name"]), ("photo-added", "DSC_0100.JPG"))
+        self.assertLess(time.perf_counter() - started, 2, "no polling delay")
+        self.assertEqual(self.get(self.link(self.on_camera, "thumbs/DSC_0100.JPG"))[0], 200)
+
+    def test_an_admin_delete_reaches_the_album(self):
+        album = self.stream(self.link(self.on_camera, "events"))
+        epoch = self.camera.page(None, 1)[0]
+        with mock.patch("nikon_tether.trash.available", return_value=False):
+            status, body = post_from_viewer(self.lan.port, "/api/photos/delete",
+                                            body=json.dumps({"epoch": epoch, "indexes": [0], "permanent": True}).encode())
+        self.assertEqual(status, 200, body)
+        name, data = album.next()
+        self.assertEqual((name, data["indexes"]), ("photos-deleted", [0]))
+
+    def test_camera_moving_away_leaves_the_album_on_its_folder(self):
+        album = self.stream(self.link(self.on_camera, "events"))
+        shoot2 = self.root / "shoot2"
+        shoot2.mkdir()
+        self.switch_camera(shoot2)
+        self.assertTrue(album.closed.wait(5), "the page reconnects to the album's own library")
+        names = [p["name"] for p in self.get_json(self.link(self.on_camera, "api/photos"))["photos"]]
+        self.assertEqual(names, ["CAM_0001.JPG"])
+        again = self.stream(self.link(self.on_camera, "events"))
+        self.upload("DSC_0200.JPG", seed=200)
+        self.assertTrue(wait_until(lambda: self.camera.has("DSC_0200.JPG")))
+        with self.assertRaises(queue.Empty, msg="the camera's new folder is not this album"):
+            again.next(timeout=1)
+
+    def test_camera_moving_onto_an_album_folder_makes_it_live(self):
+        b = self.stream(self.link(self.b, "events"))
+        self.switch_camera(self.b_dir)
+        self.assertTrue(b.closed.wait(5), "the page leaves the album's own library")
+        b = self.stream(self.link(self.b, "events"))
+        started = time.perf_counter()
+        self.upload("DSC_0300.JPG", seed=300)
+        name, data = b.next()
+        self.assertEqual((name, data["name"]), ("photo-added", "DSC_0300.JPG"))
+        self.assertLess(time.perf_counter() - started, 2)
+
+    def test_a_file_copied_into_another_album_shows_up(self):
+        stream = self.stream(self.link(self.a, "events"))
+        write_photos(self.root / "incoming", ["A_0003.JPG"], seed=13)
+        shutil.copy2(self.root / "incoming" / "A_0003.JPG", self.a_dir / "A_0003.JPG")
+        name, data = stream.next(timeout=5)
+        self.assertEqual((name, data["name"]), ("photo-added", "A_0003.JPG"))
+
+
+class ShareCase(unittest.TestCase):
+    """The admin page's sharing card, with a fake tailscale CLI."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.camera_dir = self.root / "camera"
+        self.a_dir = self.root / "album-a"
+        write_photos(self.camera_dir, ["CAM_0001.JPG"], seed=1)
+        write_photos(self.a_dir, ["A_0001.JPG"], seed=10)
+        self.camera = PhotoLibrary(self.camera_dir)
+        self.camera.scan()
+        self.config_path = self.root / "config.json"
+        self.tailscale_state = self.root / "tailscale.json"
+        self.set_node(READY)
+        self.installed = True
+        self.port = free_port()
+        self.share = self.make_share()
+        self.lan = ViewerServer(self.camera, "127.0.0.1", 0, share=self.share)
+        self.lan.start()
+        self.addCleanup(self.lan.stop)
+
+    def make_share(self) -> Share:
+        config = ConfigFile(self.config_path)
+        albums = Albums(config, self.camera, on_change=lambda: self.camera.notify(ShareChanged()), watch_seconds=0.1)
+        tailscale = Tailscale(find=lambda: [sys.executable, str(FAKE_TAILSCALE), str(self.tailscale_state)] if self.installed else None)
+        share = Share(config, albums, self.port, lambda: ["192.0.2.10"], tailscale, host="127.0.0.1", on_change=albums.on_change)
+        share.start()
+        self.addCleanup(share.stop)
+        return share
+
+    def set_node(self, status: dict, serve: dict | None = None) -> None:
+        self.tailscale_state.write_text(json.dumps({"status": status, "serve": serve or {}}))
+
+    def tailscale_calls(self) -> list[list[str]]:
+        return json.loads(self.tailscale_state.read_text()).get("calls", [])
+
+    def act(self, action: str, body: dict | None = None) -> tuple[int, dict]:
+        return post_from_viewer(self.lan.port, f"/api/admin/share/{action}", body=json.dumps(body or {}).encode())
+
+    def state(self) -> dict:
+        status, _, body = request(self.lan.port, "/api/admin/share")
+        self.assertEqual(status, 200)
+        return json.loads(body)
+
+    def add_album(self, folder: Path) -> dict:
+        with mock.patch("nikon_tether.folder_dialog.choose_folder", return_value=folder) as chooser:
+            status, state = self.act("albums/add")
+        self.assertEqual(status, 200, state)
+        chooser.assert_called_once_with(self.camera_dir)
+        return next(a for a in state["albums"] if a["path"] == str(folder))
+
+    def album_get(self, path: str) -> int:
+        return request(self.port, path)[0]
+
+
+class ShareAdminTests(ShareCase):
+    def test_only_the_admin_sees_or_changes_sharing(self):
+        album = self.add_album(self.a_dir)
+        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+            status, _, body = request(self.lan.port, "/api/admin/share")
+            self.assertEqual(status, 403)
+            self.assertNotIn(album["secret"].encode(), body)
+            for action in ("on", "albums/add", "albums/link", "albums/remove", "albums/rename"):
+                self.assertEqual(self.act(action, {"id": album["id"], "name": "x"})[0], 403)
+        for origin in ("http://evil.example", None):
+            self.assertEqual(post_from_viewer(self.lan.port, "/api/admin/share/on", origin)[0], 403)
+        self.assertFalse(self.state()["on"])
+
+    def test_albums_are_added_renamed_and_kept_in_the_settings_file(self):
+        album = self.add_album(self.a_dir)
+        self.assertEqual((album["name"], album["count"]), ("album-a", 1))
+        self.assertRegex(album["secret"], r"^[A-Za-z0-9_-]{24}$")
+        status, state = self.act("albums/rename", {"id": album["id"], "name": "  Đám cưới  "})
+        self.assertEqual(status, 200)
+        self.assertEqual(state["albums"][0]["name"], "Đám cưới")
+        saved = json.loads(self.config_path.read_text())["albums"]
+        self.assertEqual(saved, [{"id": album["id"], "name": "Đám cưới", "folder": str(self.a_dir), "secret": album["secret"]}])
+        self.assertEqual(self.act("albums/rename", {"id": album["id"], "name": " "}), (400, {"error": "invalid_name"}))
+        with mock.patch("nikon_tether.folder_dialog.choose_folder", return_value=self.a_dir):
+            self.assertEqual(self.act("albums/add"), (409, {"error": "duplicate"}))
+        self.assertEqual(self.act("albums/remove", {"id": "00000000"}), (404, {"error": "no_album"}))
+
+    def test_admin_stream_hears_of_changes_and_viewers_do_not(self):
+        admin = Stream(self.lan.port, "/events")
+        self.addCleanup(admin.close)
+        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+            viewer = Stream(self.lan.port, "/events")
+        self.addCleanup(viewer.close)
+        self.add_album(self.a_dir)
+        self.assertEqual(admin.next(), ("share", {}))
+        with self.assertRaises(queue.Empty):
+            viewer.next(timeout=0.5)
+
+
+class FunnelTests(ShareCase):
+    def test_turning_on_serves_the_lan_and_funnel(self):
+        album = self.add_album(self.a_dir)
+        status, state = self.act("on")
+        self.assertEqual(status, 200, state)
+        self.assertEqual(state["remote"], {"state": "on", "url": f"https://{HOST}", "detail": None})
+        self.assertIn(["funnel", "--bg", "--yes", "--https=443", str(self.port)], self.tailscale_calls())
+        self.assertEqual(self.album_get(f"/a/{album['secret']}/api/folder"), 200)
+        saved = json.loads(self.config_path.read_text())
+        self.assertEqual((saved["share_on"], saved["share_port"]), (True, self.port))
+        # Turning on again changes nothing that is already right.
+        calls = len(self.tailscale_calls())
+        self.act("on")
+        self.assertNotIn(["funnel", "--bg"], [c[:2] for c in self.tailscale_calls()[calls:]])
+
+    def test_turning_off_stops_its_own_funnel_and_the_listener(self):
+        album = self.add_album(self.a_dir)
+        self.act("on")
+        status, state = self.act("off")
+        self.assertEqual((status, state["on"], state["remote"]), (200, False, None))
+        self.assertIn(["funnel", "--https=443", "--yes", "off"], self.tailscale_calls())
+        with self.assertRaises(OSError):
+            self.album_get(f"/a/{album['secret']}/")
+
+    def test_someone_elses_funnel_on_443_is_left_alone(self):
+        serve = {"Web": {f"{HOST}:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3000"}}}}, "AllowFunnel": {f"{HOST}:443": True}}
+        self.set_node(READY, serve)
+        status, state = self.act("on")
+        self.assertEqual(state["remote"]["state"], "busy")
+        self.act("off")
+        self.assertEqual({c[1] for c in self.tailscale_calls() if c[0] == "funnel"}, {"status"}, "only read, never changed")
+        self.assertEqual(json.loads(self.tailscale_state.read_text())["serve"], serve)
+
+    def test_each_tailscale_problem_is_named_and_changes_nothing(self):
+        def without(cap):
+            return {**READY, "Self": {**READY["Self"], "CapMap": {k: v for k, v in READY["Self"]["CapMap"].items() if not k.startswith(cap)}}}
+
+        only_8443 = {**READY, "Self": {**READY["Self"], "CapMap": {"https": None, "funnel": None, "https://tailscale.com/cap/funnel-ports?ports=8443": None}}}
+        cases = [
+            ("missing", None),
+            ("needs_login", {"BackendState": "NeedsLogin"}),
+            ("stopped", {"BackendState": "Stopped"}),
+            ("no_https", without("https")),
+            ("no_funnel", without("funnel")),
+            ("port_blocked", only_8443),
+        ]
+        album = self.add_album(self.a_dir)
+        for expected, status in cases:
+            with self.subTest(expected):
+                self.installed = status is not None
+                self.set_node(status or {})
+                code, state = self.act("on")
+                self.assertEqual((code, state["remote"]["state"]), (200, expected))
+                self.assertEqual([c for c in self.tailscale_calls() if c[:2] == ["funnel", "--bg"]], [])
+                self.assertEqual(self.album_get(f"/a/{album['secret']}/api/folder"), 200, "LAN links work without Tailscale")
+                self.act("off")
+
+    def test_a_cli_error_is_shown(self):
+        self.act("on")
+        state = json.loads(self.tailscale_state.read_text())
+        self.tailscale_state.write_text(json.dumps({**state, "fail": "boom from tailscaled"}))
+        self.assertEqual(self.state()["remote"], {"state": "failed", "url": None, "detail": "boom from tailscaled"})
+
+    def test_links_survive_a_restart(self):
+        album = self.add_album(self.a_dir)
+        self.act("on")
+        self.lan.stop()
+        self.share.stop()
+        calls = len(self.tailscale_calls())
+        again = self.make_share()
+        self.assertTrue(again.on)
+        self.assertEqual(self.album_get(f"/a/{album['secret']}/api/folder"), 200)
+        self.assertEqual(self.tailscale_calls()[calls:], [], "Funnel keeps its own setting; a launch changes nothing")
+
+
+class LaunchTests(unittest.TestCase):
+    def test_share_port_must_not_take_another_port(self):
+        import tether
+        from nikon_tether.settings import parse_settings
+
+        settings = parse_settings({"http_port": 8080, "ftp": {"user": USER, "password": PASSWORD, "port": 2121, "passive_ports": [60000, 60100]}}, True)
+        config = mock.Mock(get=lambda key: None)
+        for port in (8080, 2121, 60050, 0, 70000):
+            with self.subTest(port), self.assertRaises(SystemExit):
+                tether.resolve_share_port(tether.build_parser().parse_args(["--share-port", str(port)]), config, settings)
+        self.assertEqual(tether.resolve_share_port(tether.build_parser().parse_args([]), config, settings), 8090)
+
+
+if __name__ == "__main__":
+    unittest.main()

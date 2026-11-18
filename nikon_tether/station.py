@@ -127,7 +127,11 @@ class Station:
                 retired, self.viewer = self.viewer, viewer
             self.settings = new
             self._save(old, new)
-            self.on_applied(new)
+            try:
+                self.on_applied(new)
+            except Exception:
+                # The servers already switched, so the reply must still go out and the retired viewer still stop.
+                log.exception("the new settings run but could not be announced")
             return retired
         finally:
             self._applying.release()

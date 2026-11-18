@@ -1430,6 +1430,15 @@ class AdminHttpPortTests(AdminCase):
         self.assertTrue(refused(new_http), "the new web port must be released again")
         self.assertEqual(self.http_get(self.http_port, "/")[0], 200)
 
+    def test_terminal_that_cannot_print_still_moves_the_page_and_releases_the_old_port(self):
+        """Printing the new values is a courtesy; a closed Terminal must not leave the page unanswered and the old port open."""
+        self.applied.side_effect = BrokenPipeError(32, "Broken pipe")
+        old_port, new_port = self.http_port, free_port()
+
+        self.assertEqual(self.save({"http_port": new_port})[0], 200)
+        self.assertTrue(wait_until(lambda: refused(old_port)))
+        self.assertEqual(get_json(new_port, "/api/admin/settings")[0], 200)
+
     def test_folder_dialog_still_open_from_the_old_port_blocks_a_second_one(self):
         """Two stacked dialogs on the PC would race to decide the folder, whichever port the page is on now."""
         opened, release = threading.Event(), threading.Event()

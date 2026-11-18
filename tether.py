@@ -162,6 +162,7 @@ def print_instructions(photo_dir: Path, settings: Settings, addresses: list[str]
         out("  PASV mode       : ON")
         out("  Folder          : /")
         out("  Rồi bật Options > Auto upload và Upload RAW + JPEG as > JPEG only.")
+        out(f"  Máy ảnh phát Wi-Fi riêng (Direct connection to computer): xem các bước ở http://localhost:{settings.http_port}")
     else:
         out("")
         out("Chế độ --no-ftp: chỉ xem ảnh. Trỏ FTP server khác (ví dụ IIS) vào đúng thư mục trên.")

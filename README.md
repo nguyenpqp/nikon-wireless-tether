@@ -66,7 +66,7 @@ Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://l
 
 Thẻ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở phần sửa cài đặt). Khi đã có ảnh, nút **Cài máy ảnh** (hình máy ảnh trên màn hình hẹp) ở đầu trang mở lại thẻ. Thẻ có:
 
-- Các bước trong menu Z5II và đúng các giá trị cần nhập vào profile FTP: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`.
+- Các bước trong menu Z5II, với hai tab: **Cùng router Wi-Fi** (mặc định) và **Máy ảnh phát Wi-Fi (Access point)**; trình duyệt nhớ tab đã chọn. Cả hai tab dùng chung đúng các giá trị cần nhập vào profile FTP: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi thẻ đang mở, danh sách IPv4 và mã QR tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
 - Trạng thái máy ảnh, cập nhật mỗi 2 giây: chưa kết nối, đã đăng nhập từ IP nào lúc mấy giờ, hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.
 - Một mã QR cho mỗi địa chỉ trình xem trong mạng LAN, để điện thoại quét. Mã được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
 - **Sửa cài đặt**: User (1 đến 32 ký tự: chữ không dấu, số, `.` `_` `-`; không dùng `anonymous`, vì pyftpdlib cho tên đó vào với mật khẩu bất kỳ), Password (4 đến 32 ký tự ASCII, không dấu cách), cổng FTP, dải cổng PASV (1024 đến 65535), cổng trình xem. Giới hạn ký tự của bàn phím Z5II chưa được kiểm tra, nên các quy tắc này cố ý chặt.
@@ -102,12 +102,27 @@ Menu thực tế có thể khác nhẹ tùy phiên bản firmware, hãy đối c
 
 Chụp thử. Ảnh sẽ hiện trên trình xem sau khoảng một giây kể từ khi gửi xong.
 
-### Cách B: access point mode (máy tính nối thẳng vào Wi-Fi của máy ảnh)
+### Cách B: access point mode (máy ảnh phát Wi-Fi, máy tính nối vào)
 
-1. Trên máy ảnh tạo kết nối ở chế độ Access point (Network menu > Connect to FTP server > Network settings > Create profile, chọn kết nối trực tiếp).
-2. Trên máy tính, nối Wi-Fi vào SSID của máy ảnh, nhập mật khẩu hiển thị trên máy ảnh. Máy tính sẽ không có Internet trong lúc này.
-3. Chạy `tether.py`. Chọn IP thuộc dải của máy ảnh (thường `192.168.1.x`) làm Address trong profile FTP.
-4. Các bước còn lại giống cách A.
+Máy ảnh tự phát Wi-Fi, máy tính nối vào đó và vẫn là nơi chạy FTP server. Thẻ **Cài máy ảnh** có tab **Máy ảnh phát Wi-Fi (Access point)** với đúng các bước dưới đây.
+
+1. Chạy `tether.py` trên máy tính.
+2. Trên máy ảnh: Network menu > Connect to FTP server > Network settings > Create profile > Connection wizard.
+3. Đặt tên profile, chọn Direct connection to computer. Máy ảnh hiện SSID và encryption key.
+4. Trên máy tính: mở danh sách Wi-Fi (macOS: biểu tượng Wi-Fi trên thanh menu; Windows: biểu tượng mạng trên taskbar), chọn SSID của máy ảnh và nhập encryption key. Máy tính sẽ mất Internet trong lúc nối, trừ khi còn có kết nối mạng dây.
+5. Máy ảnh hỏi tiếp thông tin FTP server:
+   - Server type: FTP
+   - Address: IP mới của máy tính trong Wi-Fi của máy ảnh. Thẻ **Cài máy ảnh** tự cập nhật danh sách IP vài giây sau khi máy tính nối xong, nên không cần tải lại trang. Terminal chỉ in các IP có lúc khởi động, hãy xem IP trên thẻ.
+   - Port: 2121
+   - Anonymous login: tắt
+   - User / Password: `nikon` / mật khẩu in ra khi khởi động (hoặc giá trị bạn đặt)
+   - PASV mode: ON
+   - Destination folder: `/`
+6. Lưu profile. Khi tên profile trong Connect to FTP server chuyển xanh là đã nối; nếu chưa, nối lại Wi-Fi của máy ảnh trên máy tính.
+7. Options > Auto upload: ON, Options > Upload RAW + JPEG as: JPEG only.
+8. Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR trên thẻ **Cài máy ảnh** dùng địa chỉ mới.
+
+Tên menu theo sách hướng dẫn Nikon Z5II, có thể khác nhẹ theo firmware.
 
 ## Tường lửa
 

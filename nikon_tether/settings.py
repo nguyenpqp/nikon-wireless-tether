@@ -60,7 +60,7 @@ def parse_settings(raw: object, ftp_enabled: bool) -> Settings:
         errors["ftp"] = INVALID
     elif ftp_enabled:
         user = _text(ftp_raw.get("user"), _USER, "ftp.user", errors)
-        # pyftpdlib lets "anonymous" in with any password. Other spellings are checked, but read as the same name.
+        # pyftpdlib lets "anonymous" in with any password.
         if "ftp.user" not in errors and user.lower() == "anonymous":
             errors["ftp.user"] = RESERVED
         password = _text(ftp_raw.get("password"), _PASSWORD, "ftp.password", errors)

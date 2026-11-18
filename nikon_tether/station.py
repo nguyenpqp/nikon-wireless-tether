@@ -54,7 +54,6 @@ class Station:
         self.auth_failed_timeout = auth_failed_timeout
         self.camera: CameraEvent | None = None
         self.ftp: FtpService | None = None
-        # Set only when a failed save left no FTP server running, not during a swap.
         self._ftp_down = False
         self.viewer: ViewerServer | None = None
         self._applying = threading.Lock()
@@ -108,14 +107,12 @@ class Station:
             if not changed and not self._unsaved:
                 return None
             _refuse_ports_held_by_the_other_server(old, new)
-            # Checked before anything stops, because the old FTP server cannot come back without the folder either.
             if restart_ftp and not self.library.directory.is_dir():
                 raise InvalidSettings({"": FOLDER_MISSING})
             viewer = None
             if new.http_port != old.http_port:
                 viewer = _bind("http_port", lambda: self._new_viewer(new.http_port))
             try:
-                # Started before FTP changes, so a viewer that cannot start leaves FTP as it was.
                 if viewer is not None:
                     viewer.start()
                 if restart_ftp:
@@ -133,7 +130,6 @@ class Station:
                 try:
                     self.on_applied(new)
                 except Exception:
-                    # The servers already switched, so the reply must still go out and the retired viewer still stop.
                     log.exception("the new settings run but could not be announced")
             return retired
         finally:
@@ -141,7 +137,6 @@ class Station:
 
     def _save(self, old: Settings, new: Settings) -> None:
         before, values = config_values(old), config_values(new)
-        # Only what the admin changed, so a value given by a command-line flag for this launch is not saved by an unrelated edit.
         keys = {key for key, value in values.items() if before[key] != value} | self._unsaved
         if not keys:
             return
@@ -181,7 +176,6 @@ class Station:
 
     def _stop_ftp(self) -> None:
         self.ftp.stop()
-        # Stopping logged the camera out, so its login no longer says anything about the settings that run next.
         self.camera = None
 
     def _start_ftp(self, ftp: FtpService) -> None:

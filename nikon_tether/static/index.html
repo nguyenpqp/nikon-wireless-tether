@@ -1364,7 +1364,6 @@ async function refreshSettings(withForm) {
   renderSetup();
   if (withForm) fillSettingsForm();
   if (data.saved === false) {
-    // The note lives inside the folded form, and a reload after a web port change folds it again.
     $("edit").open = true;
     setNote(UNSAVED_TEXT, "error");
   }
@@ -1503,7 +1502,6 @@ $("settings-form").onsubmit = async (e) => {
     let text = SAVE_ERROR_TEXT[errors[""]];
     if (!text && (errors.ftp || errors[""])) text = "Trang cần tải lại để khớp với máy chủ.";
     setNote(text ?? "Chưa lưu. Sửa các ô báo lỗi.", "error");
-    // A failed save may have restarted the old FTP server, which logs the camera out.
     pollStatus();
     return;
   }

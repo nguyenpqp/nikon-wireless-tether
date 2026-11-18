@@ -57,7 +57,6 @@ class Station:
         self.viewer: ViewerServer | None = None
         self._applying = threading.Lock()
         self._dialog_lock = threading.Lock()
-        # Config keys whose running value the last save could not write.
         self._unsaved: set[str] = set()
 
     def start(self) -> None:
@@ -111,13 +110,11 @@ class Station:
                 raise InvalidSettings({"": FOLDER_MISSING})
             viewer = None
             if new.http_port != old.http_port:
-                if _listening_on_loopback(new.http_port):
-                    raise InvalidSettings({"http_port": IN_USE})
                 viewer = _bind("http_port", lambda: self._new_viewer(new.http_port))
             try:
                 if restart_ftp:
                     self._swap_ftp(old.ftp, new.ftp)
-            except BaseException:
+            except Exception:
                 if viewer is not None:
                     viewer.stop()
                 raise
@@ -160,7 +157,7 @@ class Station:
             self.ftp = None
         try:
             fresh = _bind("ftp.port", lambda: self._new_ftp(new))
-        except BaseException as err:
+        except Exception as err:
             if self.ftp is None:
                 self._restore_ftp(old, err)
             raise
@@ -171,7 +168,7 @@ class Station:
         fresh.start()
         self.ftp = fresh
 
-    def _restore_ftp(self, old: FtpSettings, cause: BaseException) -> None:
+    def _restore_ftp(self, old: FtpSettings, cause: Exception) -> None:
         try:
             ftp = self._new_ftp(old)
         except Exception:
@@ -197,6 +194,8 @@ class Station:
         )
 
     def _new_viewer(self, port: int) -> ViewerServer:
+        if _listening_on_loopback(port):
+            raise OSError(errno.EADDRINUSE, f"another program listens on localhost:{port}")
         return ViewerServer(
             self.library, self.host, port, on_folder_changed=self.on_folder_changed, station=self, dialog_lock=self._dialog_lock
         )
@@ -218,14 +217,14 @@ def _refuse_ports_held_by_the_other_server(old: Settings, new: Settings) -> None
 def _listening_on_loopback(port: int) -> bool:
     """SO_REUSEADDR lets the viewer bind 0.0.0.0 beside a program on 127.0.0.1, and IPv4 never clashes with [::1].
 
-    Either one would then answer http://localhost:<port>, so the page would move to the other program.
+    Either one would then answer http://localhost:<port> in place of this viewer, for the admin page and for --open.
     """
     for host in ("127.0.0.1", "::1"):
         try:
             socket.create_connection((host, port), timeout=1).close()
+            return True
         except OSError:
-            continue
-        return True
+            pass
     return False
 
 

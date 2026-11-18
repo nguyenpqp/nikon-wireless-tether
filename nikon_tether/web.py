@@ -293,7 +293,7 @@ class _Handler(BaseHTTPRequestHandler):
 class ViewerServer(ThreadingHTTPServer):
     daemon_threads = True
     # On Windows SO_REUSEADDR lets a second server bind a port that is already listening, so a taken port would go unnoticed.
-    # Elsewhere it lets a relaunch rebind while the streams it closed sit in TIME_WAIT; Station probes loopback for the rest.
+    # Elsewhere it lets a relaunch rebind while the streams it closed sit in TIME_WAIT.
     allow_reuse_address = sys.platform != "win32"
 
     def __init__(
@@ -313,7 +313,7 @@ class ViewerServer(ThreadingHTTPServer):
         self.library = library
         self.on_folder_changed = on_folder_changed
         self.station = station
-        self.dialog_lock = threading.Lock() if dialog_lock is None else dialog_lock
+        self.dialog_lock = dialog_lock or threading.Lock()
         self._connections: set[socket.socket] = set()
         self._connections_lock = threading.Lock()
         self._thread = threading.Thread(target=self.serve_forever, name="http", daemon=True)

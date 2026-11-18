@@ -1496,8 +1496,20 @@ class AdminWildcardHostTests(AdminCase):
 
                 self.assertEqual(self.save({"http_port": blocker.getsockname()[1]}), (400, {"errors": {"http_port": "in_use"}}))
                 self.assertEqual(self.http_port, old_port)
-                self.assertEqual(AdminHttpPortTests.http_get(old_port, "/")[0], 200)
+                self.assertEqual(get_json(old_port, "/")[0], 200)
         self.assertNotIn("http_port", self.saved())
+
+    def test_launch_on_a_web_port_another_program_holds_on_loopback_stops_instead(self):
+        """--open would show the other program at http://localhost:<port> as if it were this viewer."""
+        ftp_port = free_port()
+        with socket.socket() as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            blocker.listen()
+            raw = {**self.raw, "http_port": blocker.getsockname()[1], "ftp": {**self.raw["ftp"], "port": ftp_port}}
+            station = Station(self.library, parse_settings(raw, True), ConfigFile(self.config_path), lambda: [], host=self.host)
+            with self.assertRaises(OSError):
+                station.start()
+        self.assertTrue(refused(ftp_port), "the FTP port must not stay bound")
 
 
 class AdminAccessTests(AdminCase):

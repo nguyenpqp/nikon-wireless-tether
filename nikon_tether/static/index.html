@@ -1497,8 +1497,9 @@ $("settings-form").onsubmit = async (e) => {
   if (r.status === 400) {
     const { errors } = await r.json();
     showErrors(errors);
-    const whole = SAVE_ERROR_TEXT[errors[""]];
-    setNote(whole ?? (errors.ftp || errors[""] ? "Trang cần tải lại để khớp với máy chủ." : "Chưa lưu. Sửa các ô báo lỗi."), "error");
+    let text = SAVE_ERROR_TEXT[errors[""]];
+    if (!text && (errors.ftp || errors[""])) text = "Trang cần tải lại để khớp với máy chủ.";
+    setNote(text ?? "Chưa lưu. Sửa các ô báo lỗi.", "error");
     if (errors[""] === "ftp_down") pollStatus();
     return;
   }

@@ -14,10 +14,7 @@ fun startsWithJpegMarker(file: File): Boolean {
     return read == 2 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte()
 }
 
-/**
- * A camera that closes the data connection early looks like a finished upload,
- * so the end-of-image marker is the only completeness signal. Trailing zero padding is ignored, as on the PC.
- */
+/** A camera that closes the data connection cleanly halfway looks like a finished upload; the missing end marker gives it away. */
 fun endsWithJpegMarker(file: File): Boolean {
     val tail = RandomAccessFile(file, "r").use { f ->
         val start = maxOf(0L, f.length() - TAIL_BYTES)
@@ -27,7 +24,7 @@ fun endsWithJpegMarker(file: File): Boolean {
     return end >= 1 && tail[end - 1] == 0xFF.toByte() && tail[end] == 0xD9.toByte()
 }
 
-/** `DSC_0001.JPG` becomes `DSC_0001-1.JPG`, `-2`... until no name in [taken] matches, ignoring case like shared storage does. */
+/** Ignores case because shared storage does: `dsc_0001.jpg` and `DSC_0001.JPG` cannot both exist. */
 fun uniqueName(name: String, taken: Set<String>): String {
     val lowerTaken = taken.mapTo(HashSet()) { it.lowercase() }
     if (name.lowercase() !in lowerTaken) return name

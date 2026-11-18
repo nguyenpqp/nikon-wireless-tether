@@ -9,15 +9,19 @@ import android.provider.MediaStore.Images.Media
 import java.io.File
 import java.io.IOException
 
-/** The Gallery album `Pictures/NikonTether`. Without read permission, [names] only sees this app's own photos. */
 class MediaStoreAlbum(private val resolver: ContentResolver) : Album {
     private val collection = Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 
-    override fun names(): Set<String> {
+    /** Without read permission, this only sees photos this app saved. */
+    override fun namesStartingWith(prefix: String): Set<String> {
+        val pattern = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         val query = Bundle().apply {
-            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${Media.RELATIVE_PATH} = ?")
-            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("$RELATIVE_PATH/"))
-            // A trashed photo still holds its file name until it is purged.
+            putString(
+                ContentResolver.QUERY_ARG_SQL_SELECTION,
+                "${Media.RELATIVE_PATH} = ? AND ${Media.DISPLAY_NAME} LIKE ? ESCAPE '\\'",
+            )
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("$RELATIVE_PATH/", pattern))
+            // A trashed photo can be restored, so its name stays taken.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
                 putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)

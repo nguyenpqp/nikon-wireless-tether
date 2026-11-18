@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
@@ -24,10 +25,6 @@ import kotlinx.coroutines.flow.update
 import java.io.File
 import java.io.IOException
 
-/**
- * Runs the FTP server while the user wants it. Type connectedDevice: the camera is an external
- * device on the network, and unlike dataSync this type has no daily time limit.
- */
 class TetherService : Service() {
     private var server: FtpServer? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -46,6 +43,7 @@ class TetherService : Service() {
 
     private fun start() {
         TetherState.current.value = TetherState.Running()
+        // connectedDevice, not dataSync: dataSync stops after 6 hours a day on Android 15+, too short for a shoot.
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, notification(TetherState.Running()),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
@@ -65,12 +63,14 @@ class TetherService : Service() {
             return
         }
         server = ftp
-        // Screen-off shooting: keep the CPU and Wi-Fi awake while the camera may send.
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NikonTether:ftp").apply { acquire() }
-        @Suppress("DEPRECATION")
-        wifiLock = getSystemService(WifiManager::class.java)
-            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "NikonTether:ftp").apply { acquire() }
+        // From API 34 this mode becomes a low-latency lock that only works with the screen on, so it would do nothing.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            wifiLock = getSystemService(WifiManager::class.java)
+                .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "NikonTether:ftp").apply { acquire() }
+        }
     }
 
     private fun onUpload(pipeline: SavePipeline, upload: Upload): Boolean {

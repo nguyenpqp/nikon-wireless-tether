@@ -17,7 +17,7 @@ class SavePipelineTest {
         val photos = LinkedHashMap<String, ByteArray>().apply { existing.forEach { put(it, byteArrayOf()) } }
         var failWith: Exception? = null
 
-        override fun names() = photos.keys.toSet()
+        override fun namesStartingWith(prefix: String) = photos.keys.filterTo(HashSet()) { it.startsWith(prefix, ignoreCase = true) }
 
         override fun add(name: String, file: File): UploadResult.Saved {
             failWith?.let { throw it }

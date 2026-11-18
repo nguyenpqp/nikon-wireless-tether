@@ -1,5 +1,6 @@
 package app.nikontether.ftp
 
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -22,11 +23,7 @@ data class FtpConfig(
 /** One STOR as the server received it. [complete] is false when the data connection failed mid-transfer. */
 class Upload(val name: String, val file: File, val complete: Boolean)
 
-/**
- * A minimal FTP server for one job: a camera logs in and STORs files over passive mode.
- * Every upload goes to a fresh file in [incomingDir]; [onUpload] decides whether it was kept and
- * the camera hears 226 or 451 accordingly. The temp file is deleted after [onUpload] returns.
- */
+/** The camera hears 226 when [onUpload] returns true, else 451. The upload's file is deleted once [onUpload] returns. */
 class FtpServer(
     private val config: FtpConfig,
     private val incomingDir: File,
@@ -34,13 +31,19 @@ class FtpServer(
     private val log: (String) -> Unit,
 ) {
     private val listener = ServerSocket()
-    private val sessions = ConcurrentHashMap.newKeySet<Socket>()
+    /** Control, passive and data sockets of every session, so [stop] also cuts transfers in progress. */
+    private val open = ConcurrentHashMap.newKeySet<Closeable>()
     private val nextPassivePort = AtomicInteger(0)
 
-    /** Binds the control port; throws if it is taken. */
+    @Throws(IOException::class)
     fun start() {
         listener.reuseAddress = true
-        listener.bind(InetSocketAddress(config.port))
+        try {
+            listener.bind(InetSocketAddress(config.port))
+        } catch (e: IOException) {
+            listener.close()
+            throw e
+        }
         thread(name = "ftp-accept", isDaemon = true) {
             while (!listener.isClosed) {
                 val socket = try {
@@ -48,15 +51,14 @@ class FtpServer(
                 } catch (e: IOException) {
                     break
                 }
-                sessions += socket
+                open += socket
                 thread(name = "ftp-session", isDaemon = true) {
                     try {
                         Session(socket).run()
                     } catch (e: Exception) {
                         log("session ${socket.remoteSocketAddress} ended: $e")
                     } finally {
-                        sessions -= socket
-                        socket.close()
+                        closeTracked(socket)
                     }
                 }
             }
@@ -65,7 +67,15 @@ class FtpServer(
 
     fun stop() {
         listener.close()
-        sessions.forEach { it.close() }
+        open.forEach { it.close() }
+    }
+
+    private fun <T : Closeable> track(closeable: T): T = closeable.also { open += it }
+
+    private fun closeTracked(closeable: Closeable?) {
+        if (closeable == null) return
+        open -= closeable
+        closeable.close()
     }
 
     private inner class Session(private val control: Socket) {
@@ -89,7 +99,7 @@ class FtpServer(
                     if (!handle(verb, arg)) return
                 }
             } finally {
-                passive?.close()
+                closeTracked(passive)
             }
         }
 
@@ -129,13 +139,15 @@ class FtpServer(
                 "TYPE" -> reply(if (arg.uppercase().firstOrNull()?.let { it in "AI" } == true) "200 Type set" else "504 Type not supported")
                 "MODE" -> reply(if (arg.uppercase() == "S") "200 OK" else "504 Mode not supported")
                 "STRU" -> reply(if (arg.uppercase() == "F") "200 OK" else "504 Structure not supported")
-                "PASV" -> openPassive()?.let { port ->
+                "PASV" -> {
                     val address = control.localAddress
-                    if (address is Inet4Address) {
-                        val host = address.hostAddress!!.replace('.', ',')
-                        reply("227 Entering Passive Mode ($host,${port shr 8},${port and 0xff})")
-                    } else {
+                    if (address !is Inet4Address) {
                         reply("425 Use EPSV on IPv6")
+                    } else {
+                        openPassive()?.let { port ->
+                            val host = address.hostAddress!!.replace('.', ',')
+                            reply("227 Entering Passive Mode ($host,${port shr 8},${port and 0xff})")
+                        }
                     }
                 }
                 "EPSV" -> openPassive()?.let { reply("229 Entering Extended Passive Mode (|||$it|)") }
@@ -151,7 +163,7 @@ class FtpServer(
         }
 
         private fun openPassive(): Int? {
-            passive?.close()
+            closeTracked(passive)
             passive = null
             val range = config.passivePorts
             val count = range.last - range.first + 1
@@ -160,10 +172,9 @@ class FtpServer(
                 val port = range.first + Math.floorMod(start + i, count)
                 val socket = ServerSocket()
                 try {
-                    // Bound to the address the camera reached us on, so the PASV reply names the right network.
                     socket.bind(InetSocketAddress(control.localAddress, port))
                     socket.soTimeout = DATA_TIMEOUT_MS
-                    passive = socket
+                    passive = track(socket)
                     return port
                 } catch (e: IOException) {
                     socket.close()
@@ -173,19 +184,32 @@ class FtpServer(
             return null
         }
 
-        private fun acceptData(): Socket? {
+        private fun takePassive(): ServerSocket? {
             val listener = passive ?: run {
                 reply("425 Use PASV first")
                 return null
             }
             passive = null
-            return try {
-                listener.accept().also { it.soTimeout = DATA_TIMEOUT_MS }
+            return listener
+        }
+
+        /** Only the camera's own address may connect, or anyone on the network could slip in a file without the password. */
+        private fun acceptData(listener: ServerSocket): Socket? {
+            try {
+                while (true) {
+                    val socket = listener.accept()
+                    if (socket.inetAddress == control.inetAddress) {
+                        socket.soTimeout = DATA_TIMEOUT_MS
+                        return track(socket)
+                    }
+                    log("refused data connection from ${socket.inetAddress}")
+                    socket.close()
+                }
             } catch (e: SocketTimeoutException) {
                 reply("425 Data connection timed out")
-                null
+                return null
             } finally {
-                listener.close()
+                closeTracked(listener)
             }
         }
 
@@ -195,14 +219,19 @@ class FtpServer(
                 reply("501 File name required")
                 return
             }
+            val listener = takePassive() ?: return
             reply("150 Ready to receive $name")
-            val data = acceptData() ?: return
+            val data = acceptData(listener) ?: return
             val file = File.createTempFile("upload", ".part", incomingDir)
             try {
-                val (bytes, complete) = data.use { receive(it.getInputStream(), file) }
-                sizes[name] = bytes
+                val (bytes, complete) = try {
+                    receive(data.getInputStream(), file)
+                } finally {
+                    closeTracked(data)
+                }
                 log("received $name: $bytes bytes${if (complete) "" else ", connection failed"}")
                 val kept = onUpload(Upload(name, file, complete))
+                if (kept) sizes[name] = bytes
                 reply(if (kept) "226 Transfer complete" else "451 Upload discarded")
             } finally {
                 file.delete()
@@ -228,9 +257,9 @@ class FtpServer(
         }
 
         private fun list() {
+            val listener = takePassive() ?: return
             reply("150 Listing")
-            val data = acceptData() ?: return
-            data.close()
+            closeTracked(acceptData(listener) ?: return)
             reply("226 Listing complete")
         }
 

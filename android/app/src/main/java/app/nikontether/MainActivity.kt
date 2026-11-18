@@ -37,6 +37,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -81,11 +84,14 @@ private fun MainScreen() {
         if (missing.isNotEmpty()) request.launch(missing.toTypedArray())
     }
     // Hotspots, Wi-Fi and permissions change while the app is open, and no callback reports a hotspot starting.
-    LaunchedEffect(Unit) {
-        while (true) {
-            addresses = withContext(Dispatchers.IO) { localAddresses(context) }
-            if (denied.isNotEmpty()) denied = missingPermissions()
-            delay(3_000)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                addresses = withContext(Dispatchers.IO) { localAddresses(context) }
+                if (denied.isNotEmpty()) denied = missingPermissions()
+                delay(3_000)
+            }
         }
     }
 

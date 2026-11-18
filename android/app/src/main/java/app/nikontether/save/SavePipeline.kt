@@ -3,9 +3,10 @@ package app.nikontether.save
 import app.nikontether.ftp.Upload
 import java.io.File
 
-/** Where finished photos go. [names] lists every display name the album already holds. */
+/** Where finished photos go. */
 interface Album {
-    fun names(): Set<String>
+    /** Display names in the album that start with [prefix], ignoring case; may include others. */
+    fun namesStartingWith(prefix: String): Set<String>
 
     /** Stores [file] as [name]; the result carries the display name the album actually gave it. */
     fun add(name: String, file: File): UploadResult.Saved
@@ -22,7 +23,7 @@ class SavePipeline(private val album: Album) {
                 !upload.complete -> UploadResult.Truncated(name)
                 !startsWithJpegMarker(upload.file) -> UploadResult.NotJpeg(name)
                 !endsWithJpegMarker(upload.file) -> UploadResult.Truncated(name)
-                else -> album.add(uniqueName(name, album.names()), upload.file)
+                else -> album.add(uniqueName(name, album.namesStartingWith(name.substringBeforeLast('.'))), upload.file)
             }
         } catch (e: Exception) {
             UploadResult.Failed(name, e)

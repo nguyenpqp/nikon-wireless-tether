@@ -1,6 +1,5 @@
 package app.nikontether.save
 
-/** What became of one upload. Only [Saved] reached the Gallery. */
 sealed interface UploadResult {
     val name: String
 

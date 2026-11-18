@@ -722,6 +722,8 @@ function grow(total, entries) {
 
 // A listed photo whose file changed keeps its index, and its URLs carry received_at, so its tiles and view are built anew.
 function replacePhoto(p) {
+  // Kept until the new details arrive, so the photo on screen keeps its size meanwhile.
+  p.details = state.photos[p.index].details;
   state.photos[p.index] = p;
   for (const list of lists) list.rebuild(p.index);
   if (state.current === p.index) showImage(p);
@@ -1964,8 +1966,8 @@ function connect() {
     const p = JSON.parse(e.data);
     useEpoch(p.epoch);
     const known = state.photos[p.index];
-    if (known?.name === p.name && known.received_at !== p.received_at) replacePhoto(p);
-    else grow(Math.max(state.total, p.index + 1), [p]);
+    if (known?.name === p.name && known.received_at !== p.received_at) return replacePhoto(p);
+    grow(Math.max(state.total, p.index + 1), [p]);
     // The card opened by itself only because nothing had arrived yet, so the first test shot takes its place.
     if (admin.autoOpened && !$("edit").open) closeSetup();
     else {

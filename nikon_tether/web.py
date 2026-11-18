@@ -284,8 +284,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _client_gone(self) -> bool:
         # A browser cancels an image it no longer shows by closing the connection, so the socket reads as ended.
         timeout = self.connection.gettimeout()
-        self.connection.settimeout(0)
         try:
+            self.connection.settimeout(0)
             return not self.connection.recv(1, socket.MSG_PEEK)
         except BlockingIOError:
             return False

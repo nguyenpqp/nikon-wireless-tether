@@ -62,6 +62,16 @@ Trình xem có hai kiểu, đổi bằng hai nút ở đầu trang hoặc phím 
 
 Đầu trình xem hiện thư mục đang dùng. Trên chính máy tính chạy chương trình (mở bằng `http://localhost:8080`) thấy đường dẫn đầy đủ và nút **Đổi thư mục**. Bấm vào đường dẫn thì thư mục đó mở trong Explorer (Mac: Finder), kể cả ở chế độ `--no-ftp`. Bấm nút thì hộp thoại chọn thư mục hiện trên máy tính đó. Chọn xong, mọi trình xem đang mở chuyển sang ảnh của thư mục mới mà không cần tải lại trang, ảnh tiếp theo từ máy ảnh vào thư mục mới (kể cả khi máy ảnh vẫn giữ kết nối FTP cũ), và thư mục này được nhớ cho lần khởi động sau. Điện thoại hoặc máy khác trong mạng chỉ thấy tên thư mục, không thấy đường dẫn và không có nút đổi. Chế độ `--no-ftp` không cho đổi thư mục, vì FTP server bên ngoài vẫn ghi vào thư mục cũ.
 
+Hàng đầu của trình xem có hai chấm trạng thái. Chấm nhỏ đầu tiên là kết nối của trang tới chương trình trên máy tính (rê chuột vào để xem tên): xanh là đang nối; mất kết nối thì chấm chuyển vàng, chữ **Mất kết nối, đang thử lại…** hiện ngay dưới hàng đầu và trạng thái máy ảnh mờ đi vì có thể đã cũ. Chấm thứ hai kèm chữ là máy ảnh:
+
+- **Máy ảnh đang gửi**: máy ảnh đang có phiên FTP mở.
+- **Gửi lần cuối HH:MM**: máy ảnh đã đóng phiên; giờ là lúc ảnh cuối cùng tới. Z5II mở phiên khi có ảnh cần gửi và đóng ngay sau loạt ảnh đó, nên đây là trạng thái bình thường giữa các loạt chụp. Máy ảnh đã đăng nhập mà chưa gửi ảnh nào thì là **Chưa gửi ảnh**.
+- **Chưa kết nối**: máy ảnh chưa đăng nhập lần nào từ khi server FTP khởi động, hoặc khởi động lại vì cài đặt FTP vừa đổi.
+- **FTP tắt**: chạy với `--no-ftp`, hoặc server FTP đang dừng.
+- **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. Chỉ trang quản trị thấy dòng này; máy khác vẫn thấy trạng thái trước đó. IP của máy ảnh chỉ hiện trong thẻ **Cài máy ảnh**.
+
+Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Khi xem từng ảnh trên màn hình ngang, cột bên phải bỏ chữ NIKON TETHER để hai chấm nằm ngay hàng đầu. Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).
+
 ## Trang trên máy tính chạy chương trình
 
 Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Mọi máy khác trong mạng chỉ xem ảnh: không thấy nút, không thấy mật khẩu, và khi thư mục còn trống chỉ hiện "Đang chờ ảnh từ máy ảnh…". Không cần đăng nhập.
@@ -69,7 +79,7 @@ Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://l
 Thẻ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở phần sửa cài đặt). Khi đã có ảnh, nút **Cài máy ảnh** (hình máy ảnh trên màn hình hẹp) ở đầu trang mở lại thẻ. Thẻ có:
 
 - Các bước trong menu Z5II, với hai tab: **Cùng router Wi-Fi** (mặc định) và **Máy ảnh phát Wi-Fi (Access point)**; trình duyệt nhớ tab đã chọn. Cả hai tab dùng chung đúng các giá trị cần nhập vào profile FTP: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi thẻ đang mở, danh sách IPv4 và mã QR tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
-- Trạng thái máy ảnh, cập nhật mỗi 2 giây: chưa kết nối, đã đăng nhập từ IP nào lúc mấy giờ, hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.
+- Trạng thái máy ảnh, cập nhật ngay khi đổi: chưa kết nối, đang kết nối hay đã ngắt (kèm IP và giờ đăng nhập), hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.
 - Một mã QR cho mỗi địa chỉ trình xem trong mạng LAN, để điện thoại quét. Mã được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
 - **Sửa cài đặt**: User (1 đến 32 ký tự: chữ không dấu, số, `.` `_` `-`; không dùng `anonymous`, vì pyftpdlib cho tên đó vào với mật khẩu bất kỳ), Password (4 đến 32 ký tự ASCII, không dấu cách), cổng FTP, dải cổng PASV (1024 đến 65535), cổng trình xem. Giới hạn ký tự của bàn phím Z5II chưa được kiểm tra, nên các quy tắc này cố ý chặt.
 
@@ -188,7 +198,7 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
 
   `received_at` là giây Unix: giờ sửa file với ảnh có sẵn, giờ nhận với ảnh mới. Trang thêm nó vào URL ảnh (`?v=`) để trình duyệt giữ ảnh trong cache. Danh sách không mở file ảnh nên không có EXIF.
 - `GET /api/photos/<tên>`: các trường trên, cộng `width` và `height` (đã xoay theo EXIF Orientation) và `exif` gồm `model`, `lens`, `shutter` (như `"1/250"`), `aperture` (như `"f/2.8"`), `iso` (số nguyên), `focal_length` (như `"50mm"`). Trường nào không đọc được thì là `null`. Các trường này nằm ở đầu file, nên ảnh bị cắt ngắn vẫn có chúng; file không mở được như JPEG thì mọi trường đó `null`. Tên không có trong danh sách thì `404`. Trang gọi route này khi hiện một ảnh, và cho hai ảnh hai bên.
-- `GET /events` (Server-Sent Events): `photo-added` có data là một mục của danh sách như trên cộng `epoch` của danh sách đó, với `index` bằng `total` trước đó, hoặc bằng index của một ảnh đã có khi file của nó đổi cỡ (với `--no-ftp`, lúc server FTP kia tải tiếp một ảnh bị ngắt từ trước khi khởi động): trang thay mục đó, giữ nguyên chỗ của nó; `folder-changed` có data `{"name": "<tên thư mục>", "epoch": "<epoch mới>"}`; `photos-deleted` có data `{"epoch": "<epoch cũ>", "next_epoch": "<epoch mới>", "indexes": [3, 7, 8], "total": 97}`, với `indexes` (tăng dần) là index trong `epoch` cũ của các ảnh vừa bị xóa và `total` là số ảnh còn lại. Ảnh có index `i` không bị xóa có index mới `i - (số phần tử của indexes nhỏ hơn i)`. Trang đang ở `epoch` cũ thì đánh số lại các ảnh, lựa chọn và chỗ cuộn của nó theo cách đó rồi dùng `next_epoch`; trang đã ở `next_epoch` thì bỏ qua; trang ở `epoch` khác thì tải lại từ đầu. Trang thấy `index` lớn hơn số ảnh nó biết thì tự tải phần thiếu.
+- `GET /events` (Server-Sent Events): `photo-added` có data là một mục của danh sách như trên cộng `epoch` của danh sách đó, với `index` bằng `total` trước đó, hoặc bằng index của một ảnh đã có khi file của nó đổi cỡ (với `--no-ftp`, lúc server FTP kia tải tiếp một ảnh bị ngắt từ trước khi khởi động): trang thay mục đó, giữ nguyên chỗ của nó; `folder-changed` có data `{"name": "<tên thư mục>", "epoch": "<epoch mới>"}`; `photos-deleted` có data `{"epoch": "<epoch cũ>", "next_epoch": "<epoch mới>", "indexes": [3, 7, 8], "total": 97}`, với `indexes` (tăng dần) là index trong `epoch` cũ của các ảnh vừa bị xóa và `total` là số ảnh còn lại. Ảnh có index `i` không bị xóa có index mới `i - (số phần tử của indexes nhỏ hơn i)`. Trang đang ở `epoch` cũ thì đánh số lại các ảnh, lựa chọn và chỗ cuộn của nó theo cách đó rồi dùng `next_epoch`; trang đã ở `next_epoch` thì bỏ qua; trang ở `epoch` khác thì tải lại từ đầu. Trang thấy `index` lớn hơn số ảnh nó biết thì tự tải phần thiếu. `camera` có data là trạng thái máy ảnh, gửi ngay khi luồng mở và mỗi khi trạng thái đổi: `{"state": "connected", "last_sent": 1763441300.2}`. `state` là `connected` (máy ảnh đang có phiên FTP đã đăng nhập), `idle` (đã đăng nhập ít nhất một lần, giờ không còn phiên nào), `none` (chưa đăng nhập lần nào từ khi server FTP khởi động), `ftp_down` (server FTP đang dừng, xem mã `ftp_down` ở [API của trang quản trị](#api-của-trang-quản-trị)) hoặc `ftp_off` (`--no-ftp`). `last_sent` là giây Unix lúc ảnh cuối cùng từ máy ảnh được nhận, hoặc `null`. Cả hai về `none` và `null` mỗi khi server FTP khởi động lại. Luồng mở từ loopback nhận thêm các trường của `GET /api/admin/status`; luồng từ máy khác không bao giờ có IP hay lần đăng nhập sai. Trang ẩn chấm máy ảnh cho tới khi nhận sự kiện này, nên server không gửi nó thì trang vẫn chạy.
 - `GET /thumbs/<tên>` (cạnh dài 320px), `GET /previews/<tên>` (1500px), `GET /photos/<tên>` (file gốc): JPEG, `Cache-Control: private, max-age=21600` (trình duyệt giữ tối đa 6 giờ, để dùng lâu với nhiều ảnh không dồn cache). Ảnh thu nhỏ và ảnh xem trước được làm khi được hỏi lần đầu (ảnh mới tới thì làm ngay), nên lần hỏi đầu có thể chậm. Ảnh hỏng trả `500`.
 
 ## API của trang quản trị
@@ -222,13 +232,15 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 
 `addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address và mã QR `http://<ip>:<http_port>`. `saved` là `false` khi lần lưu gần nhất đã áp dụng nhưng không ghi được vào file cấu hình.
 
-`GET /api/admin/status` trả `200` với lần đăng nhập FTP gần nhất. Mật khẩu đã thử không bao giờ có trong đây. `at` là số giây Unix. Trạng thái về `none` mỗi khi cài đặt FTP đổi, và là `ftp_down` khi server FTP đang dừng (xem mã `ftp_down` bên dưới).
+`GET /api/admin/status` trả `200` với trạng thái máy ảnh: các trường của sự kiện `camera` trên `/events`, cộng `ip` và `at` (giây Unix) của lần đăng nhập thành công gần nhất khi `state` là `connected` hoặc `idle`. Có thêm trạng thái `login_failed` khi không còn phiên nào mà lần đăng nhập gần nhất bị từ chối, với `ip`, `at` và `wrong` của lần đó; trạng thái này còn tới lần đăng nhập thành công sau. Mật khẩu đã thử không bao giờ có trong đây. Trạng thái về `none` mỗi khi cài đặt FTP đổi, và là `ftp_down` khi server FTP đang dừng (xem mã `ftp_down` bên dưới). Trang quản trị không gọi route này mà đọc cùng dữ liệu đó từ `/events`.
 
 ```json
-{"camera": {"state": "none"}}
-{"camera": {"state": "ftp_down"}}
-{"camera": {"state": "logged_in", "ip": "192.168.1.31", "at": 1763441234.5}}
-{"camera": {"state": "login_failed", "ip": "192.168.1.31", "at": 1763441230.1, "wrong": "password"}}
+{"camera": {"state": "none", "last_sent": null}}
+{"camera": {"state": "ftp_down", "last_sent": null}}
+{"camera": {"state": "ftp_off", "last_sent": null}}
+{"camera": {"state": "connected", "last_sent": null, "ip": "192.168.1.31", "at": 1763441234.5}}
+{"camera": {"state": "idle", "last_sent": 1763441300.2, "ip": "192.168.1.31", "at": 1763441234.5}}
+{"camera": {"state": "login_failed", "last_sent": null, "ip": "192.168.1.31", "at": 1763441230.1, "wrong": "password"}}
 ```
 
 `wrong` là `"user"` khi tên đăng nhập không khớp, ngược lại là `"password"`.

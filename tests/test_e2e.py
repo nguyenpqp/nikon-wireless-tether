@@ -1096,6 +1096,7 @@ class AdminCase(unittest.TestCase):
             ConfigFile(self.config_path),
             lambda: ["192.168.1.20"],
             host=self.host,
+            on_folder_changed=mock.Mock(),
             on_applied=self.applied,
             auth_failed_timeout=0.05,
         )
@@ -1428,6 +1429,34 @@ class AdminHttpPortTests(AdminCase):
         self.assertEqual(status, 400)
         self.assertTrue(refused(new_http), "the new web port must be released again")
         self.assertEqual(self.http_get(self.http_port, "/")[0], 200)
+
+    def test_folder_dialog_still_open_from_the_old_port_blocks_a_second_one(self):
+        """Two stacked dialogs on the PC would race to decide the folder, whichever port the page is on now."""
+        opened, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        def slow_dialog(initial):
+            opened.set()
+            release.wait(10)
+            return None
+
+        def choose_on_the_old_port():
+            try:
+                post_from_viewer(old_port, "/api/folder/choose")
+            except OSError:
+                pass  # the port change closes this connection while the dialog stays open
+
+        old_port, new_port = self.http_port, free_port()
+        with mock.patch("nikon_tether.folder_dialog.choose_folder", side_effect=slow_dialog) as chooser:
+            worker = threading.Thread(target=choose_on_the_old_port)
+            worker.start()
+            self.assertTrue(opened.wait(5))
+            self.assertEqual(self.save({"http_port": new_port})[0], 200)
+
+            self.assertEqual(post_from_viewer(new_port, "/api/folder/choose")[0], 409)
+            release.set()
+            worker.join(5)
+        self.assertEqual(chooser.call_count, 1)
 
     @staticmethod
     def http_get(port: int, path: str) -> tuple[int, bytes]:

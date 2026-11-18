@@ -56,6 +56,7 @@ class Station:
         self.ftp: FtpService | None = None
         self.viewer: ViewerServer | None = None
         self._applying = threading.Lock()
+        self._dialog_lock = threading.Lock()
         # Config keys whose running value the last save could not write.
         self._unsaved: set[str] = set()
 
@@ -192,7 +193,9 @@ class Station:
         )
 
     def _new_viewer(self, port: int) -> ViewerServer:
-        return ViewerServer(self.library, self.host, port, on_folder_changed=self.on_folder_changed, station=self)
+        return ViewerServer(
+            self.library, self.host, port, on_folder_changed=self.on_folder_changed, station=self, dialog_lock=self._dialog_lock
+        )
 
 
 def _refuse_ports_held_by_the_other_server(old: Settings, new: Settings) -> None:

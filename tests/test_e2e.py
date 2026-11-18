@@ -25,7 +25,7 @@ from PIL.TiffImagePlugin import IFDRational
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from nikon_tether.ftp import FtpService  # noqa: E402
-from nikon_tether.library import PREVIEW, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
+from nikon_tether.library import RENDITIONS, FolderWatcher, PhotoLibrary, Prerenderer  # noqa: E402
 from nikon_tether.web import IMMUTABLE, ViewerServer, is_loopback  # noqa: E402
 import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
@@ -331,56 +331,35 @@ class FtpIntegrityTests(AppCase):
         self.assertTrue(wait_until(lambda: self.library.has(name)))
         return payload
 
-    def test_thumbnail_cache_cannot_be_written_or_entered(self):
-        """The viewer serves a cached thumb whenever it is newer than its photo, so a planted one would replace the picture."""
+    def test_cache_folders_cannot_be_written_or_entered(self):
+        """The viewer serves a cached thumb or preview whenever it is newer than its photo, so a planted one would replace the picture."""
         ftp = self.connect_ftp()
         self.add_photo(ftp)
-        status, _, thumb = self.http_get("/thumbs/DSC_0001.JPG")
-        self.assertEqual(status, 200)
-
-        targets = [".thumbs/DSC_0001.JPG", "/.thumbs/DSC_0001.JPG", "sub/../.thumbs/DSC_0001.JPG"]
-        if os.name == "nt":
-            targets += [".THUMBS/DSC_0001.JPG", ".thumbs./DSC_0001.JPG"]
-        for target in targets:
-            with self.subTest(target):
-                with self.assertRaises(ftplib.error_perm) as ctx:
-                    self.upload(ftp, target, b"planted")
-                self.assertTrue(str(ctx.exception).startswith("550"))
-        with self.assertRaises(ftplib.error_perm):
-            ftp.sendcmd("STOU .thumbs/x")
-        with self.assertRaises(ftplib.error_perm):
-            ftp.cwd(".thumbs")
-        self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[2], thumb)
-        self.assertEqual(sorted(p.name for p in (self.photos_dir / ".thumbs").iterdir()), ["DSC_0001.JPG"])
-
-    def test_preview_cache_cannot_be_written_or_entered(self):
-        """The large view shows a cached preview before the photo itself, so a planted one would be what the user sees first."""
-        ftp = self.connect_ftp()
-        self.add_photo(ftp)
-        preview = self.library.rendition("DSC_0001.JPG", PREVIEW).read_bytes()
-
-        targets = [".previews/DSC_0001.JPG", "/.previews/DSC_0001.JPG", "sub/../.previews/DSC_0001.JPG"]
-        if os.name == "nt":
-            targets += [".PREVIEWS/DSC_0001.JPG", ".previews./DSC_0001.JPG"]
-        for target in targets:
-            with self.subTest(target):
-                with self.assertRaises(ftplib.error_perm) as ctx:
-                    self.upload(ftp, target, b"planted")
-                self.assertTrue(str(ctx.exception).startswith("550"))
-        with self.assertRaises(ftplib.error_perm):
-            ftp.sendcmd("STOU .previews/x")
-        with self.assertRaises(ftplib.error_perm):
-            ftp.cwd(".previews")
-        self.assertEqual(self.library.rendition("DSC_0001.JPG", PREVIEW).read_bytes(), preview)
-        self.assertEqual(sorted(p.name for p in (self.photos_dir / ".previews").iterdir()), ["DSC_0001.JPG"])
+        for kind in RENDITIONS:
+            with self.subTest(kind.dir):
+                cached = self.library.rendition("DSC_0001.JPG", kind).read_bytes()
+                targets = [f"{kind.dir}/DSC_0001.JPG", f"/{kind.dir}/DSC_0001.JPG", f"sub/../{kind.dir}/DSC_0001.JPG"]
+                if os.name == "nt":
+                    targets += [f"{kind.dir.upper()}/DSC_0001.JPG", f"{kind.dir}./DSC_0001.JPG"]
+                for target in targets:
+                    with self.subTest(target):
+                        with self.assertRaises(ftplib.error_perm) as ctx:
+                            self.upload(ftp, target, b"planted")
+                        self.assertTrue(str(ctx.exception).startswith("550"))
+                with self.assertRaises(ftplib.error_perm):
+                    ftp.sendcmd(f"STOU {kind.dir}/x")
+                with self.assertRaises(ftplib.error_perm):
+                    ftp.cwd(kind.dir)
+                self.assertEqual(self.library.rendition("DSC_0001.JPG", kind).read_bytes(), cached)
+                self.assertEqual(sorted(p.name for p in (self.photos_dir / kind.dir).iterdir()), ["DSC_0001.JPG"])
 
     def test_cache_folders_cannot_be_created(self):
         ftp = self.connect_ftp()
-        for folder in (".thumbs", ".previews"):
-            with self.subTest(folder):
+        for kind in RENDITIONS:
+            with self.subTest(kind.dir):
                 with self.assertRaises(ftplib.error_perm):
-                    ftp.mkd(folder)
-                self.assertFalse((self.photos_dir / folder).exists())
+                    ftp.mkd(kind.dir)
+                self.assertFalse((self.photos_dir / kind.dir).exists())
 
     def test_resume_never_rewrites_a_photo_already_in_the_library(self):
         """REST + STOR overwrites bytes in place, which would swap a shot the viewer already shows."""

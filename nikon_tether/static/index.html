@@ -106,12 +106,12 @@ header h1, #status { flex: none; white-space: nowrap; }
   min-height: 0;
   overflow: hidden;
   touch-action: none;
-  cursor: zoom-in;
   pointer-events: auto;
 }
+#scroller.can-step { cursor: pointer; }
 #scroller.zoomed { cursor: grab; }
 #scroller.dragging { cursor: grabbing; }
-#photo {
+#photo, #peek {
   position: absolute;
   left: 0;
   top: 0;
@@ -120,6 +120,28 @@ header h1, #status { flex: none; white-space: nowrap; }
   user-select: none;
   -webkit-user-drag: none;
 }
+#peek { pointer-events: none; }
+.hint {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease-out;
+}
+#hint-prev { left: 12px; transform: scaleX(-1); }
+#hint-next { right: 12px; }
+.hint.hover { opacity: 0.8; }
+#scroller.zoomed .hint { opacity: 0; }
+#scroller.dragging > img { will-change: translate; }
+#ghost { position: fixed; left: 0; top: 0; z-index: 12; max-width: none; transform-origin: 0 0; pointer-events: none; }
 /* iOS saves whatever src the image shows at the moment of the long-press, so only the full photo offers that menu. */
 body.ios #photo:not(.full) { -webkit-touch-callout: none; }
 #empty {
@@ -209,7 +231,12 @@ body:not([data-view="opened"]) #close, body:not([data-view="opened"]) #live-lb {
 #meta div { overflow-wrap: anywhere; }
 .live:disabled { opacity: 0.35; cursor: default; }
 /* The lightbox covers the grid without hiding it, so the grid keeps its layout and scroll position underneath. */
-[data-view="opened"] #stage::after { content: ""; position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.85); }
+#veil { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.85); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 220ms ease-out, visibility 0s 220ms; }
+[data-view="opened"] #veil { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 220ms ease-out; }
+#veil.held { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  #veil { transition: none !important; }
+}
 [data-view="opened"] #frame {
   position: fixed;
   z-index: 11;
@@ -637,6 +664,7 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
       </div>
     </div>
   </section>
+  <div id="veil"></div>
   <div id="frame">
     <div id="bar" class="blank">
       <button id="close" class="barbtn" title="Về lưới ảnh" aria-label="Đóng, về lưới ảnh"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M13.5 8h-11M7 3.5L2.5 8 7 12.5"/></svg></button>
@@ -650,8 +678,14 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
       <div id="loading" role="progressbar" aria-label="Đang tải ảnh gốc" hidden></div>
       <div id="details" hidden><div id="exposure"></div><div id="meta"></div></div>
     </div>
-    <div id="scroller"><img id="photo" alt="" draggable="false" hidden></div>
+    <div id="scroller">
+      <img id="photo" alt="" draggable="false" hidden>
+      <img id="peek" alt="" draggable="false" hidden>
+      <div id="hint-prev" class="hint" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg></div>
+      <div id="hint-next" class="hint" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg></div>
+    </div>
   </div>
+  <img id="ghost" alt="" hidden>
 </main>
 <nav id="strip" aria-label="Danh sách ảnh"></nav>
 <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
@@ -739,7 +773,7 @@ const sel = { on: false, picked: new Set(), last: null };
 // 100% means one image pixel per device pixel, as the camera's own 1:1 view does.
 const oneToOne = () => 1 / (window.devicePixelRatio || 1);
 const isZoomed = () => view.scale > view.fit;
-const fitScale = (cw, ch) => Math.min(cw / view.w, ch / view.h, oneToOne());
+const fitScale = (cw, ch, w = view.w, h = view.h) => Math.min(cw / w, ch / h, oneToOne());
 
 const fullUrl = (p) => `/photos/${encodeURIComponent(p.name)}?v=${p.received_at}`;
 const thumbUrl = (p) => `/thumbs/${encodeURIComponent(p.name)}?v=${p.received_at}`;
@@ -1114,6 +1148,7 @@ function pickOnceKnown(i, show) {
 }
 
 function select(i) {
+  cut();
   wanted = i;
   const p = state.photos[i];
   if (!p) return pickOnceKnown(i, select);
@@ -1124,13 +1159,15 @@ function select(i) {
   for (const list of lists) list.mark();
   stripList.reveal(i, false);
   renderChrome();
+  hover(hoverX);
 }
 
 // by > 0 moves toward older photos.
+const target = (by) => Math.min(Math.max(wanted - by, 0), state.total - 1);
+const canStep = (by) => wanted !== null && target(by) !== wanted;
+
 function step(by) {
-  if (wanted === null) return;
-  const next = Math.min(Math.max(wanted - by, 0), state.total - 1);
-  if (next !== wanted) select(next);
+  if (canStep(by)) select(target(by));
 }
 
 // The side column lays the strip out as a grid of two per row, where Up and Down move a whole row.
@@ -1241,12 +1278,24 @@ function wantFull() {
 
 img.addEventListener("load", () => {
   if (!view.w) guessSize(img.naturalWidth, img.naturalHeight);
+  if (stand?.hold && (showing?.sharpness ?? 0) >= stand.sharp) hidePeek();
 });
 
 // Until its details arrive a photo is taken to be larger than the screen, as a camera's are, so it already fills the frame.
-function guessSize(w, h) {
+function guessed(w, h) {
   const k = (Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1)) / Math.max(w, h);
-  setSize(w * k, h * k);
+  return [w * k, h * k];
+}
+
+function guessSize(w, h) {
+  setSize(...guessed(w, h));
+}
+
+// The size showImage would give the photo, for drawing it beside the one on screen.
+function sizeOf(p) {
+  if (p.details?.width) return [p.details.width, p.details.height];
+  const thumb = lists.map((list) => list.tile(p.index)?.firstChild).find((t) => t?.naturalWidth);
+  return thumb ? guessed(thumb.naturalWidth, thumb.naturalHeight) : null;
 }
 
 function setSize(w, h) {
@@ -1264,7 +1313,7 @@ function layoutFrame() {
   frame.style.width = frame.style.height = frame.style.transform = "";
   const W = frame.clientWidth;
   const H = frame.clientHeight;
-  view.rotated = TOUCH && state.autoRotate && viewName() !== "grid" && fitsLargerTurned(W, H);
+  view.rotated = turns(W, H);
   if (!view.rotated) return;
   frame.style.width = `${H}px`;
   frame.style.height = `${W}px`;
@@ -1272,11 +1321,13 @@ function layoutFrame() {
 }
 
 // A nearly square photo never turns, since the photo bar alone would make it fit a little larger turned on a landscape screen.
-function fitsLargerTurned(W, H) {
-  if (!view.w || !view.h || Math.max(view.w, view.h) < 1.1 * Math.min(view.w, view.h)) return false;
+function fitsLargerTurned(W, H, w, h) {
+  if (!w || !h || Math.max(w, h) < 1.1 * Math.min(w, h)) return false;
   const bar = $("bar").offsetHeight;
-  return fitScale(H, W - bar) > fitScale(W, H - bar);
+  return fitScale(H, W - bar, w, h) > fitScale(W, H - bar, w, h);
 }
+
+const turns = (W, H, w = view.w, h = view.h) => TOUCH && state.autoRotate && viewName() !== "grid" && fitsLargerTurned(W, H, w, h);
 
 function refit(reset) {
   const cw = scroller.clientWidth;
@@ -1506,12 +1557,15 @@ function choose(mode) {
   state.preferred = mode;
   store("mode", mode);
   if (mode === "grid") closeOpened();
-  applyMode();
+  if (mode === "grid" && state.mode === "single") intoTile(applyMode);
+  else applyMode();
 }
 
 function openFromGrid(i) {
   // Opened at once, the view would show the photo opened before until this tile's page arrives.
   if (!state.photos[i]) return pickOnceKnown(i, () => state.openedFromGrid || openFromGrid(i));
+  cut();
+  const from = tileBox(i);
   state.openedFromGrid = true;
   history.pushState({ opened: true }, "");
   // A focused tile under the lightbox would reopen on Space and scroll the grid on Page Down.
@@ -1519,14 +1573,17 @@ function openFromGrid(i) {
   renderView();
   select(i);
   refit(true);
+  outOfTile(from);
 }
 
 function closeOpened() {
   if (!state.openedFromGrid) return;
-  dropOpened();
-  renderView();
-  revealTile();
-  renderChrome();
+  intoTile(() => {
+    dropOpened();
+    renderView();
+    revealTile();
+    renderChrome();
+  });
   gridList.tile(state.current)?.focus({ preventScroll: true });
 }
 
@@ -1591,28 +1648,318 @@ scroller.addEventListener(
   { passive: false },
 );
 
+const MOTION_MS = 220;
+const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+const GAP = 24;
+const END_GIVE = 1 / 3;
+const DOUBLE_TAP_MS = 300;
+// A tap this close to either side of the stage steps at once; only taps nearer the middle wait to see if a second tap zooms.
+const STEP_BAND = 0.25;
+const waitsForSecondTap = (x, y) => onPhoto(x, y) && Math.abs(x / scroller.clientWidth - 0.5) < 0.5 - STEP_BAND;
+const peek = $("peek");
+const ghost = $("ghost");
+const veil = $("veil");
+const hints = { [-1]: $("hint-prev"), [1]: $("hint-next") };
+const calmQuery = matchMedia("(prefers-reduced-motion: reduce)");
+const calm = () => calmQuery.matches;
+const tween = (el, keyframes) => el.animate(keyframes, { duration: MOTION_MS, easing: EASE });
+const glide = (el, from, to) => (calm() ? [] : [tween(el, { translate: [from, to] })]);
+const sideOf = (x) => (x < scroller.clientWidth / 2 ? -1 : 1);
+
+// The slide, settle or zoom on screen. Each element already holds its end state, so cutting it short only drops the animations.
+let moving = null;
+function run(anims, done) {
+  cut();
+  if (!anims.length) return done?.();
+  const m = (moving = { anims, done });
+  Promise.all(anims.map((a) => a.finished)).then(() => moving === m && cut(), () => {});
+}
+
+function cut() {
+  const m = moving;
+  if (!m) return;
+  moving = null;
+  for (const a of m.anims) a.cancel();
+  m.done?.();
+}
+
+// #peek stands in for a photo the main image is not showing: the neighbour a drag pulls in, the photo a step leaves,
+// or, held over the photo just landed on, its sharper look until the main image has caught up.
+let stand = null;
+function setPeek(src, w, h, transform) {
+  clearTimeout(stand?.hold);
+  stand = { sharp: 0, hold: 0, index: null };
+  peek.src = src;
+  peek.style.width = `${w}px`;
+  peek.style.height = `${h}px`;
+  peek.style.transform = transform;
+  peek.hidden = false;
+}
+
+// What draws, in this frame's scroller, what `t` draws in the scroller of the frame turned the other way.
+function acrossTurn(t) {
+  const bar = scroller.offsetTop;
+  const turn = view.rotated ? `rotate(-90deg) translateX(${-frame.clientHeight}px)` : `translateX(${frame.clientWidth}px) rotate(90deg)`;
+  return `translate(0px, ${-bar}px) ${turn} translate(0px, ${bar}px) ${t}`;
+}
+
+function hidePeek() {
+  clearTimeout(stand?.hold);
+  stand = null;
+  peek.hidden = true;
+  peek.removeAttribute("src");
+  peek.style.translate = peek.style.opacity = "";
+}
+
+function peekAt(by) {
+  const q = canStep(by) && state.photos[target(by)];
+  if (q && stand?.index === q.index) return true;
+  const size = q && sizeOf(q);
+  if (!size) return false;
+  const [w, h] = size;
+  const [W, H] = view.rotated ? [frame.clientHeight, frame.clientWidth] : [frame.clientWidth, frame.clientHeight];
+  // A neighbour that turns the other way is drawn as it will land, in the frame it will turn to.
+  const across = turns(W, H, w, h) !== view.rotated;
+  const bar = scroller.offsetTop;
+  const [cw, ch] = !across ? [scroller.clientWidth, scroller.clientHeight] : view.rotated ? [W, H - bar] : [H, W - bar];
+  const s = fitScale(cw, ch, w, h);
+  const t = `translate(${(cw - w * s) / 2}px, ${(ch - h * s) / 2}px) scale(${s})`;
+  setPeek(thumbUrl(q), w, h, across ? acrossTurn(t) : t);
+  Object.assign(stand, { across, flat: t });
+  const mine = (stand.index = q.index);
+  const sharp = new Image();
+  sharp.src = previewUrl(q);
+  sharp.decode().then(() => {
+    if (stand?.index !== mine) return;
+    peek.src = sharp.src;
+    stand.sharp = 1;
+  }, () => {});
+  return true;
+}
+
+// Only the leaving photo fades, on top, so the grid under the lightbox never shows through both.
+function slide(by, { tap = false, quick = false } = {}) {
+  if (!canStep(by)) return;
+  cut();
+  if (tap) flashHint(Math.sign(by));
+  const flipping = performance.now() - shownAt < MOTION_MS;
+  const animate = !quick && !flipping && !calm() && !img.hidden && view.w && state.photos[target(by)];
+  const turned = view.rotated;
+  if (animate) setPeek(img.src, view.w, view.h, img.style.transform);
+  step(by);
+  if (!animate || !view.w) return hidePeek();
+  peek.style.opacity = "0";
+  // Across a turn, left and right change meaning on screen, so the step only crossfades.
+  if (view.rotated !== turned) {
+    peek.style.transform = acrossTurn(peek.style.transform);
+    return run([tween(peek, { opacity: [1, 0] })], hidePeek);
+  }
+  const off = Math.sign(by) * scroller.clientWidth * 0.12;
+  peek.style.translate = `${-off}px 0px`;
+  run([tween(peek, { translate: ["0px 0px", `${-off}px 0px`], opacity: [1, 0] }), tween(img, { translate: [`${off}px 0px`, "0px 0px"] })], hidePeek);
+}
+
+function flashHint(side) {
+  const h = hints[side];
+  h.flash?.cancel();
+  const base = getComputedStyle(h).opacity;
+  const frames = calm() ? [{ opacity: 1 }, { opacity: 1 }] : [{ opacity: base }, { opacity: 0.9, offset: 0.25 }, { opacity: base }];
+  h.flash = h.animate(frames, { duration: 350, easing: "ease-out" });
+}
+
+let hoverX = null;
+function hover(x) {
+  const side = x === null || pointers.size ? 0 : sideOf(x);
+  const ok = side !== 0 && canStep(side);
+  hints[-1].classList.toggle("hover", ok && side < 0);
+  hints[1].classList.toggle("hover", ok && side > 0);
+  scroller.classList.toggle("can-step", ok);
+}
+
+let dragOffset = 0;
+function dragX(dx) {
+  const by = dx < 0 ? 1 : -1;
+  if (peekAt(by)) peek.style.translate = `${dx + by * (scroller.clientWidth + GAP)}px 0px`;
+  else {
+    if (stand) hidePeek();
+    if (!canStep(by)) dx *= END_GIVE;
+  }
+  dragOffset = dx;
+  img.style.translate = `${dx}px 0px`;
+}
+
+function releaseX(dx, v) {
+  const from = dragOffset;
+  const by = (dx || from) < 0 ? 1 : -1;
+  const span = scroller.clientWidth + GAP;
+  const go = canStep(by) && (Math.abs(dx) > scroller.clientWidth * 0.3 || (Math.abs(v) > 0.4 && Math.sign(v) === Math.sign(dx)));
+  // Fixed now, since a new photo or a strip click during the glide would move what a step counts from.
+  const to = target(by);
+  const q = state.photos[to];
+  const end = go ? -by * span : 0;
+  img.style.translate = `${end}px 0px`;
+  const anims = go && peek.hidden ? [] : glide(img, `${from}px 0px`, `${end}px 0px`);
+  if (!peek.hidden) {
+    peek.style.translate = `${end + by * span}px 0px`;
+    anims.push(...glide(peek, `${from + by * span}px 0px`, `${end + by * span}px 0px`));
+  }
+  run(anims, () => {
+    img.style.translate = "";
+    if (!go) return hidePeek();
+    // showImage starts the photo from its thumbnail, so the sharper stand-in stays on top until the photo is as sharp.
+    const s = stand;
+    const turned = view.rotated;
+    if (!q) return select(to);
+    if (state.photos[q.index] !== q) return hidePeek();
+    select(q.index);
+    if (!s) return;
+    if ((view.rotated !== turned) !== !!s.across) return hidePeek();
+    if (s.across) peek.style.transform = s.flat;
+    s.hold = setTimeout(hidePeek, 600);
+  });
+}
+
+function dragY(dy) {
+  dragOffset = dy;
+  img.style.translate = `0px ${dy}px`;
+  if (viewName() !== "opened") return;
+  veil.classList.add("held");
+  veil.style.opacity = String(Math.max(0, 1 - Math.abs(dy) / (scroller.clientHeight * 0.6)));
+}
+
+function unveil() {
+  veil.classList.remove("held");
+  veil.style.opacity = "";
+}
+
+function releaseY(dy, v) {
+  unveil();
+  if (Math.abs(dy) > scroller.clientHeight * 0.15 || (Math.abs(v) > 0.5 && Math.sign(v) === Math.sign(dy))) {
+    if (viewName() === "opened") closeOpened();
+    else choose("grid");
+    return;
+  }
+  img.style.translate = "";
+  run(glide(img, `0px ${dragOffset}px`, "0px 0px"));
+}
+
+function dropDrag() {
+  img.style.translate = "";
+  hidePeek();
+  unveil();
+}
+
+// Where a photo is drawn on screen: its centre, its width along its own x-axis and its turn.
+function photoBox() {
+  if (img.hidden || !view.w || viewName() === "grid") return null;
+  const r = img.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: view.w * view.scale, deg: view.rotated ? 90 : 0, size: [view.w * view.fit, view.h * view.fit], src: img.src };
+}
+
+function tileBox(i) {
+  const t = gridList.tile(i)?.firstChild;
+  if (!t?.naturalWidth || getComputedStyle(grid).display === "none") return null;
+  const r = t.getBoundingClientRect();
+  const g = grid.getBoundingClientRect();
+  if (r.bottom <= g.top || r.top >= g.bottom) return null;
+  const k = Math.min(r.width / t.naturalWidth, r.height / t.naturalHeight);
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: t.naturalWidth * k, deg: 0, src: t.src };
+}
+
+// The photo and its tile live in different layers, so a fixed stand-in makes the trip between them.
+const place = (b, w) => `translate(${b.x}px, ${b.y}px) rotate(${b.deg}deg) scale(${b.w / w}) translate(-50%, -50%)`;
+function fly(from, to, src, [w, h], fade) {
+  ghost.src = src;
+  ghost.style.width = `${w}px`;
+  ghost.style.height = `${h}px`;
+  ghost.style.transform = place(to, w);
+  ghost.style.opacity = fade ? "0" : "";
+  ghost.hidden = false;
+  return tween(ghost, { transform: [place(from, w), place(to, w)], opacity: [1, fade ? 0 : 1] });
+}
+
+function hideGhost() {
+  ghost.hidden = true;
+  ghost.removeAttribute("src");
+}
+
+function outOfTile(from) {
+  const to = photoBox();
+  if (calm() || !to) return;
+  if (!from) return run([tween(frame, { opacity: [0, 1] })]);
+  img.style.visibility = "hidden";
+  run([fly(from, to, from.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
+    img.style.visibility = "";
+    hideGhost();
+  });
+}
+
+function intoTile(showGrid) {
+  cut();
+  dropTap();
+  hoverX = null;
+  const veiled = viewName() === "opened";
+  const from = photoBox();
+  dropDrag();
+  showGrid();
+  if (calm() || !from) return;
+  const to = tileBox(state.current);
+  const anims = [fly(from, to ?? from, from.src, from.size, !to)];
+  if (!veiled) anims.push(tween(grid, { opacity: [0, 1] }));
+  run(anims, hideGhost);
+}
+
 const pointers = new Map();
 let press = null;
 let dismissing = false;
 let lastTap = null;
+function dropTap() {
+  if (!lastTap) return;
+  clearTimeout(lastTap.timer);
+  lastTap.dropped = true;
+  lastTap = null;
+}
+
 scroller.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "mouse" && e.button !== 0) return;
+  cut();
+  if (stand?.hold) hidePeek();
   scroller.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, local(e));
-  if (pointers.size === 1) press = { at: local(e), t: e.timeStamp, moved: false, pinched: false, zoomed: isZoomed(), dismissed: dismissing };
-  else press.moved = press.pinched = true;
+  if (pointers.size === 1) press = { at: local(e), t: e.timeStamp, moved: false, pinched: false, zoomed: isZoomed(), dismissed: dismissing, axis: null, trail: [[...local(e), e.timeStamp]] };
+  else {
+    press.moved = press.pinched = true;
+    dropTap();
+    if (press.axis) dropDrag();
+    press.axis = null;
+  }
   dismissing = false;
+  hover(null);
 });
 scroller.addEventListener("pointermove", (e) => {
   const prev = pointers.get(e.pointerId);
-  if (!prev) return;
+  if (!prev) {
+    if (e.pointerType === "mouse" && !pointers.size) hover((hoverX = local(e)[0]));
+    return;
+  }
   const cur = local(e);
+  if (e.pointerType === "mouse") hoverX = cur[0];
   if (pointers.size === 1) {
-    if (!press.moved && Math.hypot(cur[0] - press.at[0], cur[1] - press.at[1]) > 6) {
+    const dx = cur[0] - press.at[0];
+    const dy = cur[1] - press.at[1];
+    if (!press.moved && Math.hypot(dx, dy) > (press.zoomed ? 6 : 10)) {
       press.moved = true;
       scroller.classList.add("dragging");
+      cut();
+      dropTap();
+      // The first few pixels pick the axis for the whole drag, so a diagonal swipe either steps or closes, never both.
+      if (!press.zoomed && !press.dismissed) press.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : e.pointerType === "mouse" ? null : "y";
     }
-    if (press.moved) {
+    press.trail.push([...cur, e.timeStamp]);
+    while (press.trail.length > 2 && e.timeStamp - press.trail[0][2] > 100) press.trail.shift();
+    if (press.axis === "x") dragX(dx);
+    else if (press.axis === "y") dragY(dy);
+    else if (press.moved) {
       view.x += cur[0] - prev[0];
       view.y += cur[1] - prev[1];
       apply();
@@ -1625,33 +1972,52 @@ scroller.addEventListener("pointermove", (e) => {
   }
   pointers.set(e.pointerId, cur);
 });
+scroller.addEventListener("pointerleave", (e) => {
+  if (e.pointerType === "mouse") hover((hoverX = null));
+});
 const endPointer = (e) => {
+  const due = lastTap?.due && lastTap;
+  endPress(e);
+  if (!due || pointers.size) return;
+  if (!due.dropped && e.type === "pointerup") due.due();
+  else if (lastTap === due) lastTap = null;
+};
+const endPress = (e) => {
   const last = pointers.get(e.pointerId);
   if (!pointers.delete(e.pointerId) || pointers.size > 0) return;
   scroller.classList.remove("dragging");
-  if (e.type !== "pointerup") return;
   const [x, y] = press.at;
-  if (press.dismissed) return;
-  if (press.moved) {
-    // A zoomed drag pans, so only a flat, mostly horizontal drag on the fitted photo turns the page.
-    const dx = last[0] - x;
-    const dy = last[1] - y;
-    if (!press.pinched && !press.zoomed && Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  const up = e.type === "pointerup";
+  if (press.axis) {
+    const [x0, y0, t0] = press.trail[0];
+    const dt = Math.max(1, e.timeStamp - t0);
+    // A cancelled drag springs back, as one released where it started would.
+    const [dx, dy, vx, vy] = up ? [last[0] - x, last[1] - y, (last[0] - x0) / dt, (last[1] - y0) / dt] : [0, 0, 0, 0];
+    if (press.axis === "x") releaseX(dx, vx);
+    else releaseY(dy, vy);
     return;
   }
-  // A long-press is how iOS saves the photo, so it never closes the lightbox or counts toward a double tap.
+  if (!up || press.dismissed || press.moved) return;
+  // A long-press is how iOS saves the photo, so it never steps or counts toward a double tap.
   if (e.timeStamp - press.t > 500) return;
   // A double tap is detected here for mouse and touch alike, because touch browsers do not reliably send dblclick.
-  // Only the photo zooms on a double tap, so a tap on the backdrop closes at once instead of waiting out the double-tap window.
-  if (viewName() === "opened" && !onPhoto(x, y)) {
+  if (lastTap && e.timeStamp - lastTap.t < DOUBLE_TAP_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+    clearTimeout(lastTap.timer);
     lastTap = null;
-    closeOpened();
-  } else if (lastTap && e.timeStamp - lastTap.t < 350 && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
-    toggleZoom(x, y);
-    lastTap = null;
-  } else {
-    lastTap = { x, y, t: e.timeStamp };
+    return toggleZoom(x, y);
   }
+  const tap = (lastTap = { x, y, t: e.timeStamp, timer: 0 });
+  // Kept even while zoomed, where a single tap does nothing, so that a second one zooms back out.
+  if (press.zoomed) return;
+  const side = sideOf(x);
+  // A step that comes due while a finger is down waits for it to lift, since it could turn the frame under it.
+  const go = () => {
+    if (pointers.size) return void (tap.due = go);
+    if (lastTap === tap) lastTap = null;
+    slide(side, { tap: true });
+  };
+  if (waitsForSecondTap(x, y)) tap.timer = setTimeout(go, DOUBLE_TAP_MS);
+  else go();
 };
 scroller.addEventListener("pointerup", endPointer);
 scroller.addEventListener("pointercancel", endPointer);
@@ -1668,6 +2034,7 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeSetup();
     return;
   }
+  if (pointers.size) return;
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (plain && e.key === "g" && !cramped()) return choose(state.mode === "grid" ? "single" : "grid");
   if (viewName() === "grid") {
@@ -1685,10 +2052,10 @@ document.addEventListener("keydown", (e) => {
     else zoomAtCenter(view.fit);
   }
   // The list shows newest first, so Left and Up move toward newer photos.
-  else if (e.key === "ArrowLeft") step(-1);
-  else if (e.key === "ArrowRight") step(1);
-  else if (e.key === "ArrowUp") step(-stripRow());
-  else if (e.key === "ArrowDown") step(stripRow());
+  else if (e.key === "ArrowLeft") slide(-1, { quick: e.repeat });
+  else if (e.key === "ArrowRight") slide(1, { quick: e.repeat });
+  else if (e.key === "ArrowUp") slide(-stripRow(), { quick: e.repeat });
+  else if (e.key === "ArrowDown") slide(stripRow(), { quick: e.repeat });
   else if (e.key === "End") goLive();
   else if (!plain) return;
   else if (e.key === "+" || e.key === "=") zoomAtCenter(view.scale * 1.25);

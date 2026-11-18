@@ -316,15 +316,19 @@ class PhotoLibrary:
     def _drop_renditions(self, source: Path) -> None:
         for kind in RENDITIONS:
             target = source.parent / kind.dir / source.name
-            with self._lock:
-                render_lock = self._render_locks.setdefault(target, threading.Lock())
             # A render already under way would write the file back after it was removed.
-            with render_lock:
-                for leftover in (target, target.with_name(target.name + ".tmp")):
+            with self._render_lock(target):
+                for leftover in (target, _partial(target)):
                     try:
                         leftover.unlink(missing_ok=True)
                     except OSError as err:
                         log.warning("cannot remove %s: %s", leftover, err)
+            with self._lock:
+                self._render_locks.pop(target, None)
+
+    def _render_lock(self, target: Path) -> threading.Lock:
+        with self._lock:
+            return self._render_locks.setdefault(target, threading.Lock())
 
     def _unlist(self, epoch: str, deleted: list[Photo]) -> None:
         with self._lock:
@@ -336,7 +340,7 @@ class PhotoLibrary:
             for name in gone:
                 self._details.pop(name, None)
             self.epoch = uuid.uuid4().hex[:12]
-            event = Deleted(epoch, self.epoch, tuple(sorted(p.index for p in deleted)), len(self._photos))
+            event = Deleted(epoch, self.epoch, tuple(p.index for p in deleted), len(self._photos))
             for q in self._subscribers:
                 q.put(event)
 
@@ -392,13 +396,11 @@ class PhotoLibrary:
         if _is_fresh(target, source):
             return target
         # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
-        with self._lock:
-            render_lock = self._render_locks.setdefault(target, threading.Lock())
-        with _acquired(render_lock, abandoned):
+        with _acquired(self._render_lock(target), abandoned):
             if _is_fresh(target, source):
                 return target
             target.parent.mkdir(exist_ok=True)
-            partial = target.with_name(target.name + ".tmp")
+            partial = _partial(target)
             with _acquired(self._render_slots[kind], abandoned), Image.open(source) as image:
                 # draft() makes the decoder scale by DCT, about 10x faster on 24 MP files.
                 image.draft("RGB", (kind.size, kind.size))
@@ -423,6 +425,10 @@ def _acquired(lock, abandoned: Callable[[], bool] | None):
         yield
     finally:
         lock.release()
+
+
+def _partial(target: Path) -> Path:
+    return target.with_name(target.name + ".tmp")
 
 
 def _is_fresh(target: Path, source: Path) -> bool:

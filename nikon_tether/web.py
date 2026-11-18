@@ -30,8 +30,9 @@ INDEX = STATIC / "index.html"
 QR_SCRIPT = STATIC / "qrcode.js"
 HEARTBEAT_SECONDS = 15
 PAGE_DEFAULT, PAGE_MAX = 200, 1000
+BODY_MAX = 65536
 # Deleting every photo of a large folder at once lists each index.
-BODY_MAX = 1 << 20
+DELETE_BODY_MAX = 1 << 20
 # Photo names are unique (uploads never overwrite) and the page adds ?v=<received_at>, so caching is safe.
 # Long shoots on phones: a browser may keep a photo for a few hours of stepping back and forth, not for good.
 IMAGE_CACHE = "private, max-age=21600"
@@ -97,6 +98,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_file(QR_SCRIPT, "text/javascript; charset=utf-8", "no-cache")
         elif path == "/api/folder":
             self._send_json(200, self._folder_info())
+        elif path == "/api/folder/trash":
+            self._send_trash()
         elif path in ("/api/admin/settings", "/api/admin/status"):
             self._send_admin(path)
         elif path == "/api/photos":
@@ -121,9 +124,9 @@ class _Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
-        body = self.rfile.read(min(max(length, 0), BODY_MAX))
-        self.close_connection = True
         path = urlsplit(self.path).path
+        body = self.rfile.read(min(max(length, 0), DELETE_BODY_MAX if path == "/api/photos/delete" else BODY_MAX))
+        self.close_connection = True
         routes = ["/api/folder/choose", "/api/folder/open", "/api/photos/delete"]
         routes += ["/api/admin/settings"] if self.server.station else []
         if not host_allowed(self.headers.get("Host")):
@@ -147,6 +150,12 @@ class _Handler(BaseHTTPRequestHandler):
                 self._choose_folder()
             finally:
                 self.server.dialog_lock.release()
+
+    def _send_trash(self):
+        if self._is_local():
+            self._send_json(200, {"trash": trash.available(self.server.library.directory)})
+        else:
+            self._send(403, b"only the viewer on this computer can see this", "text/plain")
 
     def _send_admin(self, path: str):
         station = self.server.station
@@ -255,7 +264,6 @@ class _Handler(BaseHTTPRequestHandler):
             "path": str(directory) if self._is_local() else None,
             "can_change": self._can_change_folder(),
             "local": self._is_local(),
-            "trash": trash.available(directory) if self._is_local() else None,
         }
 
     def _send_json(self, status: int, data: dict):

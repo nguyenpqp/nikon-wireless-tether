@@ -69,7 +69,7 @@ header h1, #status { flex: none; white-space: nowrap; }
 #folder-name { overflow: hidden; text-overflow: ellipsis; }
 #folder.local #folder-name { display: none; }
 #folder:not(.local) #folder-path { display: none; }
-#setup-open[aria-expanded="true"] { background: var(--text); border-color: transparent; color: var(--bg); }
+#setup-open[aria-expanded="true"], #select-open[aria-pressed="true"] { background: var(--text); border-color: transparent; color: var(--bg); }
 #change-folder:disabled { color: var(--warn); cursor: wait; }
 #modes { display: flex; flex: none; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 #modes button {
@@ -300,9 +300,8 @@ body.client .thumb.got::after {
   box-shadow: inset 0 -1px var(--line);
 }
 #sel-count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#select-delete { display: flex; gap: 6px; padding: 0 14px 0 12px; border-color: transparent; background: var(--accent); color: #1a0b05; font-weight: 700; }
+#select-delete { display: flex; gap: 6px; padding: 0 14px 0 12px; }
 #select-delete:disabled { opacity: 0.35; cursor: default; }
-#select-open[aria-pressed="true"] { background: var(--text); border-color: transparent; color: var(--bg); }
 body:not([data-view="grid"]) #select-open { display: none; }
 body.selecting #grid { top: var(--bar); }
 body.selecting #grid .thumb::before {
@@ -339,11 +338,8 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 #confirm p { margin: 0 0 10px; color: var(--dim); white-space: pre-line; overflow-wrap: anywhere; }
 #confirm #confirm-warn { padding: 10px 12px; border: 1px solid var(--danger); border-radius: 8px; color: var(--text); }
 .confirm-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
-.confirm-end button { min-height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: transparent; cursor: pointer; }
-.confirm-end button:hover { background: rgba(255, 255, 255, 0.08); }
-#confirm-ok { border-color: transparent; background: var(--accent); color: #1a0b05; font-weight: 700; }
+.confirm-end .barbtn { padding: 0 16px; }
 #confirm-ok.permanent { background: var(--danger); color: #fff; }
-#confirm-ok:disabled { opacity: 0.6; cursor: wait; }
 #setup {
   position: absolute;
   inset: 0;
@@ -416,8 +412,9 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 .err { color: var(--warn); font-size: 12px; }
 .err:empty { display: none; }
 .form-end { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-#settings-save { padding: 8px 16px; border: 0; border-radius: 999px; background: var(--accent); color: #1a0b05; font-weight: 700; cursor: pointer; }
-#settings-save:disabled { opacity: 0.5; cursor: wait; }
+#settings-save { padding: 8px 16px; border: 0; border-radius: 999px; cursor: pointer; }
+#settings-save, #select-delete, #confirm-ok { border-color: transparent; background: var(--accent); color: #1a0b05; font-weight: 700; }
+#settings-save:disabled, #confirm-ok:disabled { opacity: 0.5; cursor: wait; }
 #settings-note { color: var(--dim); font-size: 13px; }
 #settings-note.error { color: var(--warn); }
 #settings-note.done { color: var(--ok); }
@@ -456,7 +453,7 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
   .barbtn { min-width: 44px; height: 44px; }
   /* 40px still fits the 44px header without making it taller. */
   header .barbtn, #folder.local #folder-label { min-width: 40px; height: 40px; }
-  .seg button, .os-pick button, #settings-save, #edit summary, .confirm-end button { min-height: 40px; }
+  .seg button, .os-pick button, #settings-save, #edit summary { min-height: 40px; }
 }
 @media (max-height: 500px) {
   header h1 { display: none; }
@@ -634,8 +631,8 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
   <p id="confirm-text"></p>
   <p id="confirm-warn" hidden>Thư mục này nằm trên ổ không có Thùng rác (ví dụ ổ mạng), nên ảnh bị xóa hẳn và không lấy lại được.</p>
   <div class="confirm-end">
-    <button id="confirm-cancel" type="button" autofocus>Hủy</button>
-    <button id="confirm-ok" type="button"></button>
+    <button id="confirm-cancel" class="barbtn" type="button" autofocus>Hủy</button>
+    <button id="confirm-ok" class="barbtn" type="button"></button>
   </div>
 </dialog>
 <script>
@@ -1715,7 +1712,10 @@ function removePhotos({ indexes, next_epoch, total }) {
   };
   const moved = (i) => (gone.has(i) ? null : i - below(i));
   // A deleted photo's place goes to the next older photo left, or to the oldest when none is older.
-  const near = (i) => (gone.has(i) ? (i > below(i) ? i - below(i) - 1 : total > 0 ? 0 : null) : moved(i));
+  const near = (i) => {
+    const older = i - below(i);
+    return !gone.has(i) ? older : older > 0 ? older - 1 : total > 0 ? 0 : null;
+  };
   const anchors = lists.map((list) => list.anchor());
   const photos = [];
   state.photos.forEach((p, i) => {
@@ -1814,9 +1814,8 @@ function renderSel() {
 // Shift gives every photo between the last one clicked and this one the state this one takes.
 function pickTile(i, range) {
   const add = !sel.picked.has(i);
-  const from = range && sel.last !== null ? Math.min(i, sel.last) : i;
-  const to = range && sel.last !== null ? Math.max(i, sel.last) : i;
-  for (let j = from; j <= to; j++) add ? sel.picked.add(j) : sel.picked.delete(j);
+  const other = range && sel.last !== null ? sel.last : i;
+  for (let j = Math.min(i, other); j <= Math.max(i, other); j++) add ? sel.picked.add(j) : sel.picked.delete(j);
   sel.last = i;
   renderSel();
 }
@@ -1832,48 +1831,52 @@ const FAILED_TEXT = { receiving: "đang được nhận, thử lại sau", faile
 // The epoch and indexes are fixed when the popup opens, so a photo that moved into their place meanwhile is never the one deleted.
 let asking = null;
 
+function renderConfirm() {
+  const { phase, permanent, what, report } = asking;
+  const n = asking.indexes.length;
+  const ok = $("confirm-ok");
+  $("confirm-title").textContent = report?.title ?? (permanent ? `Xóa vĩnh viễn ${n} ảnh?` : `Chuyển ${n} ảnh vào Thùng rác?`);
+  $("confirm-text").textContent =
+    report?.text ??
+    (permanent
+      ? `${what} sẽ bị xóa khỏi thư mục và khỏi mọi máy đang xem.`
+      : `${what} sẽ rời khỏi thư mục và khỏi mọi máy đang xem. Vẫn lấy lại được từ Thùng rác của máy tính này.`);
+  $("confirm-warn").hidden = !!report || !permanent;
+  ok.hidden = !!report;
+  ok.disabled = phase === "deleting";
+  ok.textContent = phase === "deleting" ? "Đang xóa…" : permanent ? "Xóa vĩnh viễn" : "Chuyển vào Thùng rác";
+  ok.classList.toggle("permanent", permanent);
+  $("confirm-cancel").textContent = report ? "Đóng" : "Hủy";
+}
+
 async function askDelete(indexes) {
   if (indexes.length === 0 || asking) return;
-  asking = { epoch: state.epoch, indexes, permanent: false };
-  let folder;
+  const n = indexes.length;
+  const what = n === 1 && state.photos[indexes[0]] ? state.photos[indexes[0]].name : `${n} ảnh`;
+  asking = { epoch: state.epoch, indexes, what, phase: "ask", permanent: false, report: null };
   try {
-    folder = await getJson("/api/folder");
+    asking.permanent = !(await getJson("/api/folder/trash")).trash;
   } catch {
     asking = null;
     return alert("Mất kết nối tới máy chủ.");
   }
-  asking.permanent = !folder.trash;
-  const n = indexes.length;
-  const what = n === 1 && state.photos[indexes[0]] ? state.photos[indexes[0]].name : `${n} ảnh`;
-  $("confirm-title").textContent = asking.permanent ? `Xóa vĩnh viễn ${n} ảnh?` : `Chuyển ${n} ảnh vào Thùng rác?`;
-  $("confirm-text").textContent = asking.permanent
-    ? `${what} sẽ bị xóa khỏi thư mục và khỏi mọi máy đang xem.`
-    : `${what} sẽ rời khỏi thư mục và khỏi mọi máy đang xem. Vẫn lấy lại được từ Thùng rác của máy tính này.`;
-  $("confirm-warn").hidden = !asking.permanent;
-  const ok = $("confirm-ok");
-  ok.hidden = ok.disabled = false;
-  ok.textContent = asking.permanent ? "Xóa vĩnh viễn" : "Chuyển vào Thùng rác";
-  ok.classList.toggle("permanent", asking.permanent);
-  $("confirm-cancel").textContent = "Hủy";
+  renderConfirm();
   confirmBox.showModal();
 }
 
 function reportDelete(title, text) {
-  $("confirm-title").textContent = title;
-  $("confirm-text").textContent = text;
-  $("confirm-warn").hidden = true;
-  $("confirm-ok").hidden = true;
-  $("confirm-cancel").textContent = "Đóng";
+  asking.phase = "report";
+  asking.report = { title, text };
+  renderConfirm();
   $("confirm-cancel").focus();
 }
 
 $("confirm-ok").onclick = async () => {
-  const ok = $("confirm-ok");
-  ok.disabled = true;
-  ok.textContent = "Đang xóa…";
-  const { permanent } = asking;
+  asking.phase = "deleting";
+  renderConfirm();
+  const { epoch, indexes, permanent } = asking;
   try {
-    const r = await fetch("/api/photos/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(asking) });
+    const r = await fetch("/api/photos/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ epoch, indexes, permanent }) });
     if (r.status === 409) {
       const changed = (await r.json()).error === "trash" ? "Thùng rác của ổ chứa thư mục vừa thay đổi" : "Danh sách ảnh vừa thay đổi (đổi thư mục, hoặc trang khác vừa xóa ảnh)";
       return reportDelete("Chưa xóa ảnh nào", `${changed}. Chọn lại rồi xóa lần nữa.`);
@@ -1894,7 +1897,7 @@ $("confirm-ok").onclick = async () => {
 };
 $("confirm-cancel").onclick = () => confirmBox.close();
 // Closing in the middle of a delete would lose its report.
-confirmBox.addEventListener("cancel", (e) => $("confirm-ok").disabled && !$("confirm-ok").hidden && e.preventDefault());
+confirmBox.addEventListener("cancel", (e) => asking?.phase === "deleting" && e.preventDefault());
 confirmBox.addEventListener("close", () => (asking = null));
 
 // The PC running tether is the admin: it sets up the camera and changes settings. Every other device only views.

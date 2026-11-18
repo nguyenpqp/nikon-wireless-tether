@@ -41,14 +41,14 @@ def _trash_dir(directory: Path) -> tuple[Path, Path | None]:
 
 def _freedesktop_available(directory: Path) -> bool:
     try:
-        _trash_dir(Path(directory).resolve())
+        _trash_dir(directory.resolve())
         return True
     except OSError:
         return False
 
 
 def _freedesktop_move(path: Path) -> None:
-    path = Path(path).resolve()
+    path = path.resolve()
     trash, top = _trash_dir(path.parent)
     original = path if top is None else path.relative_to(top)
     info = f"[Trash Info]\nPath={quote(os.fsencode(original))}\nDeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n"
@@ -107,9 +107,8 @@ if sys.platform == "darwin":
     def available(directory: Path) -> bool:
         pool = _objc.objc_autoreleasePoolPush()
         try:
-            error = _id()
             found = _directory(_manager(), b"URLForDirectory:inDomain:appropriateForURL:create:error:",
-                               _NS_TRASH_DIRECTORY, _NS_USER_DOMAIN, _file_url(directory), True, ctypes.byref(error))
+                               _NS_TRASH_DIRECTORY, _NS_USER_DOMAIN, _file_url(directory), True, None)
             return bool(found)
         finally:
             _objc.objc_autoreleasePoolPop(pool)
@@ -153,7 +152,7 @@ elif sys.platform == "win32":
         return ctypes.windll.kernel32.GetDriveTypeW(root.value) == _DRIVE_FIXED
 
     def move(path: Path) -> None:
-        op = _FileOp(wFunc=_FO_DELETE, pFrom=str(Path(path).resolve()) + "\0", fFlags=_FLAGS)
+        op = _FileOp(wFunc=_FO_DELETE, pFrom=str(path.resolve()) + "\0", fFlags=_FLAGS)
         code = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
         if code:
             raise OSError(f"SHFileOperationW failed with code {code:#x}")

@@ -193,7 +193,7 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
 
 ## API của trang quản trị
 
-Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; trường `trash` là `true` khi ổ chứa thư mục có Thùng rác, `false` khi không, `null` với máy khác trong mạng) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải). Một server khác (ví dụ app Android) phục vụ cùng trang đó cần làm đúng các route này, ngoài các route xem ảnh ở [API danh sách ảnh](#api-danh-sách-ảnh) và `/`.
+Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải). Một server khác (ví dụ app Android) phục vụ cùng trang đó cần làm đúng các route này, ngoài các route xem ảnh ở [API danh sách ảnh](#api-danh-sách-ảnh) và `/`.
 
 Mọi route quản trị chỉ trả lời khi kết nối đến từ loopback (`127.0.0.0/8`, `::1`); máy khác nhận `403`. Route ghi còn yêu cầu header `Origin` là `http://localhost:<cổng>`, `http://127.0.0.1:<cổng>` hoặc `http://[::1]:<cổng>` với đúng cổng trình xem, và `Content-Type: application/json`; thiếu thì `403`. Header `Host` phải là `localhost` hoặc một địa chỉ IP (chặn DNS rebinding), như mọi route khác. Thứ tự kiểm tra: `Host`, route có tồn tại (`404`), nguồn gửi (`403`), rồi mới phân tích body JSON.
 
@@ -242,13 +242,15 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 
 Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200` với `"saved": false`; lỗi được ghi vào log ở Terminal. Lần lưu sau, kể cả lưu lại đúng các giá trị đó, ghi lại những giá trị chưa ghi được.
 
+`GET /api/folder/trash` trả `200` với `{"trash": true}` khi ổ chứa thư mục đang dùng có Thùng rác, `{"trash": false}` khi không. Trang hỏi route này mỗi lần mở hộp thoại xóa.
+
 `POST /api/photos/delete` (là route ghi, cùng điều kiện loopback, `Origin` và `Content-Type` như trên; có cả khi chạy `--no-ftp`) với body:
 
 ```json
 {"epoch": "3f9c1a2b7d4e", "indexes": [3, 7, 8], "permanent": false}
 ```
 
-`epoch` và `indexes` là những gì trang thấy khi mở hộp thoại hỏi lại; `permanent` là `true` khi hộp thoại đã nói ảnh sẽ bị xóa vĩnh viễn (tức `GET /api/folder` trả `trash: false`). Body tới 1 MiB.
+`epoch` và `indexes` là những gì trang thấy khi mở hộp thoại hỏi lại; `permanent` là `true` khi hộp thoại đã nói ảnh sẽ bị xóa vĩnh viễn (tức `GET /api/folder/trash` trả `false`). Body tới 1 MiB; các route ghi khác nhận tới 64 KiB.
 
 - `200` với `{"deleted": ["DSC_0003.JPG"], "failed": [{"name": "DSC_0007.JPG", "reason": "receiving"}]}`. Mỗi ảnh được chuyển vào Thùng rác (hoặc xóa hẳn khi `permanent`), ảnh thu nhỏ và ảnh xem trước của nó bị xóa, rồi danh sách được đánh số lại dưới `epoch` mới và mọi luồng `/events` nhận `photos-deleted` (chỉ khi có ít nhất một ảnh bị xóa). Ảnh mà file đã không còn trong thư mục cũng tính là đã xóa. `reason` là `receiving` (cỡ file khác với danh sách, tức còn đang được ghi) hoặc `failed` (Thùng rác hay ổ đĩa từ chối; chi tiết trong log ở Terminal). Ảnh không xóa được vẫn ở trong danh sách.
 - `409` với `{"error": "stale"}` khi `epoch` không còn là danh sách hiện tại (ảnh vừa bị xóa từ trang khác, hoặc đã đổi thư mục): index lúc đó có thể trỏ tới ảnh khác, nên không ảnh nào bị xóa. `{"error": "trash"}` khi `permanent` không khớp với việc ổ có Thùng rác hay không.

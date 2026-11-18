@@ -41,16 +41,19 @@ logging.basicConfig(level=logging.ERROR)
 USER, PASSWORD = "nikon", "secret-pw"
 
 
+def patch_trash(move, available, add_cleanup) -> None:
+    patcher = mock.patch.multiple("nikon_tether.trash", move=move, available=available)
+    patcher.start()
+    add_cleanup(patcher.stop)
+
+
 def setUpModule():
     """No test may move a file into the Trash of the machine running it; DeleteTests swaps in a scratch folder."""
 
     def real_trash(path):
         raise AssertionError(f"a test reached the real Trash with {path}")
 
-    for name, fake in (("move", real_trash), ("available", lambda directory: True)):
-        patcher = mock.patch(f"nikon_tether.trash.{name}", fake)
-        patcher.start()
-        unittest.addModuleCleanup(patcher.stop)
+    patch_trash(real_trash, lambda directory: True, unittest.addModuleCleanup)
 
 
 def make_jpeg(seed: int = 0, size=(1200, 800), orientation: int | None = None) -> bytes:
@@ -1063,12 +1066,12 @@ class FolderSwitchTests(AppCase):
         return [p["name"] for p in self.json_get("/api/photos")["photos"]]
 
     def test_viewer_on_this_computer_sees_the_full_path_and_may_change_it(self):
-        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True, "trash": True})
+        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True})
 
     def test_lan_viewer_sees_only_the_folder_name_and_cannot_change_it(self):
         """Anyone on the shoot's Wi-Fi can open the viewer; they must not learn the PC's paths or move the shoot."""
         with mock.patch("nikon_tether.web.is_loopback", return_value=False):
-            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False, "local": False, "trash": None})
+            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False, "local": False})
             self.assertEqual(self.choose()[0], 403)
         self.chooser.assert_not_called()
 
@@ -1102,7 +1105,7 @@ class FolderSwitchTests(AppCase):
         status, body = self.choose()
 
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True, "trash": True})
+        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True})
         self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2", "epoch": self.json_get("/api/photos")["epoch"]}))
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])
         self.assertEqual(self.http_get("/photos/DSC_0100.JPG")[2], (self.other / "DSC_0100.JPG").read_bytes())
@@ -1228,10 +1231,7 @@ class DeleteTests(AppCase):
         self.trash_dir.mkdir()
         self.has_trash = True
         self.trash_move = mock.Mock(side_effect=lambda path: shutil.move(path, self.trash_dir / path.name))
-        for name, fake in (("move", self.trash_move), ("available", lambda directory: self.has_trash)):
-            patcher = mock.patch(f"nikon_tether.trash.{name}", fake)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        patch_trash(self.trash_move, lambda directory: self.has_trash, self.addCleanup)
         self.originals = {}
         now = time.time()
         for i in range(4):
@@ -1262,6 +1262,7 @@ class DeleteTests(AppCase):
         """Anyone on the shoot's Wi-Fi can open the viewer; only the PC's own browser may throw photos away."""
         with mock.patch("nikon_tether.web.is_loopback", return_value=False):
             self.assertEqual(self.delete([0])[0], 403)
+            self.assertEqual(self.http_get("/api/folder/trash")[0], 403)
         self.assertEqual(len(self.on_disk()), 4)
         self.trash_move.assert_not_called()
 
@@ -1324,13 +1325,11 @@ class DeleteTests(AppCase):
 
     def test_delete_happens_only_the_way_the_popup_said(self):
         """The popup tells the admin whether photos go to the Trash or are gone for good, and the server must not do the other."""
-        status, _, body = self.http_get("/api/folder")
-        self.assertIs(json.loads(body)["trash"], True)
+        self.assertEqual(self.json_get("/api/folder/trash"), {"trash": True})
         self.assertEqual(self.delete([0], permanent=True), (409, {"error": "trash"}))
 
         self.has_trash = False
-        status, _, body = self.http_get("/api/folder")
-        self.assertIs(json.loads(body)["trash"], False)
+        self.assertEqual(self.json_get("/api/folder/trash"), {"trash": False})
         self.assertEqual(self.delete([0], permanent=False), (409, {"error": "trash"}))
         self.assertEqual(len(self.on_disk()), 4)
 

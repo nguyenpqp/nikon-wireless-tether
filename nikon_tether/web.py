@@ -305,10 +305,7 @@ class ViewerServer(ThreadingHTTPServer):
         station: "Station | None" = None,
         dialog_lock: threading.Lock | None = None,
     ):
-        """on_folder_changed=None turns off changing the folder from the viewer; station=None turns off the admin API.
-
-        dialog_lock is shared by every viewer that can open the folder dialog, so a port change cannot stack a second one.
-        """
+        """on_folder_changed=None turns off changing the folder from the viewer; station=None turns off the admin API."""
         super().__init__((host, port), _Handler)
         self.library = library
         self.on_folder_changed = on_folder_changed

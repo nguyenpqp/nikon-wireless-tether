@@ -1284,6 +1284,7 @@ class AdminFtpSettingsTests(AdminCase):
 
     def test_unexpected_failure_while_switching_keeps_the_old_servers(self):
         ftp_port, old_http, new_http = self.raw["ftp"]["port"], self.http_port, free_port()
+        self.login(ftp_port)
         real, calls = self.station._new_ftp, []
 
         def fails_once(ftp):
@@ -1295,6 +1296,7 @@ class AdminFtpSettingsTests(AdminCase):
         with mock.patch.object(self.station, "_new_ftp", side_effect=fails_once):
             status, _ = self.save({"http_port": new_http}, {"password": "other-pw"})
         self.assertEqual(status, 500)
+        self.assertEqual(get_json(old_http, "/api/admin/status")[1]["camera"], {"state": "none"}, "the restart cut the camera's session")
         self.login(ftp_port).voidcmd("NOOP")
         self.assertTrue(refused(new_http), "the new web port must not stay bound")
         self.assertEqual(get_json(old_http, "/api/admin/settings")[1]["settings"], self.raw)
@@ -1323,6 +1325,7 @@ class AdminFtpSettingsTests(AdminCase):
         status, body = self.save({}, {"password": "other-pw"})
         self.assertEqual((status, body["saved"]), (200, True))
         self.assertEqual(self.saved()["password"], "other-pw")
+        self.applied.assert_called_once()  # the retry changed nothing, so the Terminal must not announce new settings
 
     def test_ports_cannot_move_onto_the_other_servers_port_in_one_save(self):
         """The new port is bound before the old server lets go, so the page must say why instead of blaming another program."""

@@ -82,7 +82,8 @@ class Station:
         return {"settings": settings_to_json(self.settings), "addresses": self.addresses(), "saved": not self._unsaved}
 
     def camera_status(self) -> dict:
-        if self._ftp_down():
+        # A same-port save has no FTP server for a moment while it swaps.
+        if self._ftp_down() and not self._applying.locked():
             return {"camera": {"state": "ftp_down"}}
         event = self.camera
         if event is None:
@@ -102,7 +103,8 @@ class Station:
         try:
             old = self.settings
             restart_ftp = new.ftp != old.ftp or self._ftp_down()
-            if new == old and not restart_ftp and not self._unsaved:
+            changed = new != old or restart_ftp
+            if not changed and not self._unsaved:
                 return None
             _refuse_ports_held_by_the_other_server(old, new)
             # Checked before anything stops, because the old FTP server cannot come back without the folder either.
@@ -125,7 +127,8 @@ class Station:
             self.settings = new
             self._save(old, new)
             try:
-                self.on_applied(new)
+                if changed:
+                    self.on_applied(new)
             except Exception:
                 # The servers already switched, so the reply must still go out and the retired viewer still stop.
                 log.exception("the new settings run but could not be announced")
@@ -175,6 +178,7 @@ class Station:
             log.exception("FTP is down: the old settings could not be restored either")
             errors = cause.errors if isinstance(cause, InvalidSettings) else {}
             raise InvalidSettings({**errors, "": FTP_DOWN}) from cause
+        self.camera = None
         ftp.start()
         self.ftp = ftp
 
@@ -221,7 +225,8 @@ def _listening_on_loopback(port: int) -> bool:
     """
     for host in ("127.0.0.1", "::1"):
         try:
-            socket.create_connection((host, port), timeout=1).close()
+            # A listener answers at once; Windows takes about 2 s to refuse a closed loopback port.
+            socket.create_connection((host, port), timeout=0.2).close()
             return True
         except OSError:
             pass

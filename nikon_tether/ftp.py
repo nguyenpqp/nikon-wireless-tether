@@ -10,12 +10,13 @@ from pyftpdlib.handlers import FTPHandler
 from pyftpdlib.ioloop import IOLoop
 from pyftpdlib.servers import FTPServer
 
-from .library import THUMB, IncompleteJpeg, PhotoLibrary, is_jpeg_name, unused_path
+from .library import RENDITIONS, IncompleteJpeg, PhotoLibrary, is_jpeg_name, unused_path
 
 log = logging.getLogger(__name__)
 
 # e: cwd, l: list/size, w: store. No delete, rename, append or retrieve.
 _PERMISSIONS = "elw"
+_CACHE_DIRS = {r.dir for r in RENDITIONS}
 
 
 class _LibraryAuthorizer(DummyAuthorizer):
@@ -32,25 +33,25 @@ class _LibraryAuthorizer(DummyAuthorizer):
 class _TetherHandler(FTPHandler):
     library: PhotoLibrary
 
-    def _in_thumbs(self, path) -> bool:
+    def _in_cache(self, path) -> bool:
         # Relative to the session's own root, not the library's current folder: a camera still logged in from
-        # before a folder switch could otherwise plant thumbnails in the old folder, served again on switching back.
+        # before a folder switch could otherwise plant thumbnails or previews in the old folder, served again on switching back.
         # realpath expands short names; Windows also ignores case and trailing dots or spaces, macOS ignores case.
         try:
             relative = os.path.relpath(os.path.realpath(path), os.path.realpath(self.fs.root))
         except ValueError:
             return False
-        return any(part.lower().rstrip(". ") == THUMB.dir for part in relative.split(os.sep))
+        return any(part.lower().rstrip(". ") in _CACHE_DIRS for part in relative.split(os.sep))
 
-    def _refuse_thumbs(self, path) -> bool:
-        if not self._in_thumbs(path):
+    def _refuse_cache(self, path) -> bool:
+        if not self._in_cache(path):
             return False
         self._restart_position = 0
-        self.respond("550 Thumbnail cache is read-only.")
+        self.respond("550 Cache folder is read-only.")
         return True
 
     def ftp_STOR(self, file, mode="w"):
-        if self._refuse_thumbs(file):
+        if self._refuse_cache(file):
             return None
         if self._restart_position:
             # A dropped upload is deleted, so there is never a partial to resume, and REST would rewrite a served photo in place.
@@ -67,17 +68,17 @@ class _TetherHandler(FTPHandler):
 
     def ftp_STOU(self, line):
         target = self.fs.ftp2fs(line or self.fs.cwd)
-        if self._refuse_thumbs(target):
+        if self._refuse_cache(target):
             return None
         return super().ftp_STOU(line)
 
     def ftp_MKD(self, path):
-        if self._refuse_thumbs(path):
+        if self._refuse_cache(path):
             return None
         return super().ftp_MKD(path)
 
     def ftp_CWD(self, path):
-        if self._refuse_thumbs(path):
+        if self._refuse_cache(path):
             return None
         return super().ftp_CWD(path)
 

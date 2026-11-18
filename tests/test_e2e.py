@@ -329,11 +329,34 @@ class FtpIntegrityTests(AppCase):
         self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[2], thumb)
         self.assertEqual(sorted(p.name for p in (self.photos_dir / ".thumbs").iterdir()), ["DSC_0001.JPG"])
 
-    def test_thumbnail_cache_folder_cannot_be_created(self):
+    def test_preview_cache_cannot_be_written_or_entered(self):
+        """The large view shows a cached preview before the photo itself, so a planted one would be what the user sees first."""
         ftp = self.connect_ftp()
+        self.add_photo(ftp)
+        preview = self.library.rendition("DSC_0001.JPG", PREVIEW).read_bytes()
+
+        targets = [".previews/DSC_0001.JPG", "/.previews/DSC_0001.JPG", "sub/../.previews/DSC_0001.JPG"]
+        if os.name == "nt":
+            targets += [".PREVIEWS/DSC_0001.JPG", ".previews./DSC_0001.JPG"]
+        for target in targets:
+            with self.subTest(target):
+                with self.assertRaises(ftplib.error_perm) as ctx:
+                    self.upload(ftp, target, b"planted")
+                self.assertTrue(str(ctx.exception).startswith("550"))
         with self.assertRaises(ftplib.error_perm):
-            ftp.mkd(".thumbs")
-        self.assertFalse((self.photos_dir / ".thumbs").exists())
+            ftp.sendcmd("STOU .previews/x")
+        with self.assertRaises(ftplib.error_perm):
+            ftp.cwd(".previews")
+        self.assertEqual(self.library.rendition("DSC_0001.JPG", PREVIEW).read_bytes(), preview)
+        self.assertEqual(sorted(p.name for p in (self.photos_dir / ".previews").iterdir()), ["DSC_0001.JPG"])
+
+    def test_cache_folders_cannot_be_created(self):
+        ftp = self.connect_ftp()
+        for folder in (".thumbs", ".previews"):
+            with self.subTest(folder):
+                with self.assertRaises(ftplib.error_perm):
+                    ftp.mkd(folder)
+                self.assertFalse((self.photos_dir / folder).exists())
 
     def test_resume_never_rewrites_a_photo_already_in_the_library(self):
         """REST + STOR overwrites bytes in place, which would swap a shot the viewer already shows."""

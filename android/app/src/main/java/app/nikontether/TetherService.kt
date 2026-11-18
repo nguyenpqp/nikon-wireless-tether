@@ -22,6 +22,7 @@ import app.nikontether.save.MediaStoreAlbum
 import app.nikontether.save.SavePipeline
 import app.nikontether.save.UploadResult
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import java.io.File
 import java.io.IOException
 
@@ -36,13 +37,16 @@ class TetherService : Service() {
         if (intent?.action == ACTION_STOP) {
             stopSelf()
         } else if (server == null) {
-            start()
+            startServer()
         }
         return START_NOT_STICKY
     }
 
-    private fun start() {
+    private fun startServer() {
         TetherState.current.value = TetherState.Running()
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW),
+        )
         // connectedDevice, not dataSync: dataSync stops after 6 hours a day on Android 15+, too short for a shoot.
         ServiceCompat.startForeground(
             this, NOTIFICATION_ID, notification(TetherState.Running()),
@@ -81,11 +85,11 @@ class TetherService : Service() {
             else -> Log.w(TAG, "discarded ${upload.name}: $result")
         }
         if (result is UploadResult.Saved) {
-            TetherState.current.update { state ->
-                if (state is TetherState.Running) state.copy(received = state.received + 1, last = result.name) else state
+            val state = TetherState.current.updateAndGet {
+                if (it is TetherState.Running) it.copy(received = it.received + 1, last = result.name) else it
             }
-            (TetherState.current.value as? TetherState.Running)?.let {
-                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(it))
+            if (state is TetherState.Running) {
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(state))
             }
         }
         return result is UploadResult.Saved
@@ -99,10 +103,6 @@ class TetherService : Service() {
     }
 
     private fun notification(state: TetherState.Running): Notification {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW),
-        )
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )

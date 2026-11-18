@@ -20,7 +20,7 @@
     <string name="password">Mật khẩu</string>
     <string name="pasv">PASV</string>
     <string name="network_wifi">Wi-Fi</string>
-    <string name="network_hotspot">Điểm phát Wi-Fi</string>
+    <string name="network_unjoined">Điểm phát Wi-Fi hoặc chia sẻ mạng</string>
     <string name="network_ethernet">Ethernet</string>
     <string name="network_cellular">Dữ liệu di động</string>
     <string name="network_vpn">VPN</string>

@@ -3,10 +3,11 @@ package app.nikontether
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import androidx.annotation.StringRes
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
-data class LocalAddress(val address: String, val interfaceName: String, val network: Int)
+data class LocalAddress(val address: String, val interfaceName: String, @StringRes val network: Int)
 
 fun localAddresses(context: Context): List<LocalAddress> {
     val kinds = networkKinds(context)
@@ -14,18 +15,15 @@ fun localAddresses(context: Context): List<LocalAddress> {
         .filter { it.isUp && !it.isLoopback }
         .flatMap { iface ->
             iface.inetAddresses.toList().filterIsInstance<Inet4Address>().map {
-                LocalAddress(it.hostAddress!!, iface.name, kinds[iface.name] ?: unjoinedKind(iface.name))
+                LocalAddress(it.hostAddress!!, iface.name, kinds[iface.name] ?: R.string.network_unjoined)
             }
         }
 }
 
-/** A hotspot belongs to no network the phone joined; its interface names vary by maker (ap0, swlan0, wlan1). */
-private fun unjoinedKind(name: String) =
-    if (HOTSPOT_PREFIXES.any { name.startsWith(it) }) R.string.network_hotspot else R.string.network_other
-
-private val HOTSPOT_PREFIXES = listOf("ap", "swlan", "softap", "wlan")
-
-/** Interfaces of networks the phone joined, by transport. */
+/**
+ * Interfaces of networks the phone joined, by transport. The phone's own hotspot or tethering is not
+ * a joined network, and its interface names vary by maker, so it has no entry here.
+ */
 @Suppress("DEPRECATION")
 private fun networkKinds(context: Context): Map<String, Int> {
     val manager = context.getSystemService(ConnectivityManager::class.java)

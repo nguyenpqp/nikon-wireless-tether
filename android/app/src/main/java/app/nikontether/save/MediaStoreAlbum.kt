@@ -42,7 +42,7 @@ class MediaStoreAlbum(private val resolver: ContentResolver) : Album {
         val uri = resolver.insert(collection, values) ?: throw IOException("MediaStore refused $name")
         try {
             val out = resolver.openOutputStream(uri) ?: throw IOException("cannot write $uri")
-            out.use { file.inputStream().use { input -> input.copyTo(it) } }
+            out.use { file.inputStream().use { input -> input.copyTo(it, 256 * 1024) } }
             resolver.update(uri, ContentValues().apply { put(Media.IS_PENDING, 0) }, null, null)
         } catch (e: Exception) {
             resolver.delete(uri, null, null)

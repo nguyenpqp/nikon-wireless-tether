@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import argparse
 import ftplib
-import re
+import io
 import sys
 from pathlib import Path
 
@@ -24,16 +24,9 @@ def log(line: str) -> None:
     print(line, flush=True)
 
 
-def pasv_address(ftp: ftplib.FTP) -> tuple[str, int]:
-    reply = ftp.sendcmd("PASV")
-    log(f"PASV -> {reply}")
-    numbers = [int(n) for n in re.search(r"\((\d+(?:,\d+){5})\)", reply).group(1).split(",")]
-    return ".".join(map(str, numbers[:4])), numbers[4] * 256 + numbers[5]
-
-
 def store(ftp: ftplib.FTP, name: str, data: bytes) -> str:
     try:
-        reply = ftp.storbinary(f"STOR {name}", _Reader(data))
+        reply = ftp.storbinary(f"STOR {name}", io.BytesIO(data))
     except ftplib.Error as e:
         reply = str(e)
     log(f"STOR {name} ({len(data)} bytes) -> {reply}")
@@ -52,16 +45,6 @@ def store_truncated(ftp: ftplib.FTP, name: str, data: bytes) -> str:
     return reply
 
 
-class _Reader:
-    def __init__(self, data: bytes):
-        self.data, self.pos = data, 0
-
-    def read(self, size: int = -1) -> bytes:
-        end = len(self.data) if size < 0 else self.pos + size
-        chunk, self.pos = self.data[self.pos:end], min(end, len(self.data))
-        return chunk
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="127.0.0.1")
@@ -77,7 +60,7 @@ def main() -> int:
     log(f"login -> {ftp.login(args.user, args.password)}")
     for command in ("SYST", "FEAT", "PWD", "CWD /", "TYPE I", "NOOP"):
         log(f"{command} -> {ftp.sendcmd(command)!r}")
-    pasv_address(ftp)
+    log(f"PASV -> {ftp.sendcmd('PASV')}")
 
     full = make_jpeg(seed=1, size=(6048, 4032))
     name = f"DSC_{args.stem}.JPG"

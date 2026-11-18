@@ -72,8 +72,7 @@ class FtpServer(
 
     private fun <T : Closeable> track(closeable: T): T = closeable.also { open += it }
 
-    private fun closeTracked(closeable: Closeable?) {
-        if (closeable == null) return
+    private fun closeTracked(closeable: Closeable) {
         open -= closeable
         closeable.close()
     }
@@ -99,7 +98,7 @@ class FtpServer(
                     if (!handle(verb, arg)) return
                 }
             } finally {
-                closeTracked(passive)
+                passive?.let(::closeTracked)
             }
         }
 
@@ -136,20 +135,10 @@ class FtpServer(
                     cwd = cwd.trimEnd('/').substringBeforeLast('/').ifEmpty { "/" }
                     reply("250 OK")
                 }
-                "TYPE" -> reply(if (arg.uppercase().firstOrNull()?.let { it in "AI" } == true) "200 Type set" else "504 Type not supported")
+                "TYPE" -> reply(if (arg.firstOrNull()?.uppercaseChar() in setOf('A', 'I')) "200 Type set" else "504 Type not supported")
                 "MODE" -> reply(if (arg.uppercase() == "S") "200 OK" else "504 Mode not supported")
                 "STRU" -> reply(if (arg.uppercase() == "F") "200 OK" else "504 Structure not supported")
-                "PASV" -> {
-                    val address = control.localAddress
-                    if (address !is Inet4Address) {
-                        reply("425 Use EPSV on IPv6")
-                    } else {
-                        openPassive()?.let { port ->
-                            val host = address.hostAddress!!.replace('.', ',')
-                            reply("227 Entering Passive Mode ($host,${port shr 8},${port and 0xff})")
-                        }
-                    }
-                }
+                "PASV" -> passiveMode()
                 "EPSV" -> openPassive()?.let { reply("229 Entering Extended Passive Mode (|||$it|)") }
                 "STOR" -> store(arg)
                 "SIZE" -> {
@@ -162,8 +151,15 @@ class FtpServer(
             return true
         }
 
+        private fun passiveMode() {
+            val address = control.localAddress as? Inet4Address ?: return reply("425 Use EPSV on IPv6")
+            val port = openPassive() ?: return
+            val host = address.hostAddress!!.replace('.', ',')
+            reply("227 Entering Passive Mode ($host,${port shr 8},${port and 0xff})")
+        }
+
         private fun openPassive(): Int? {
-            closeTracked(passive)
+            passive?.let(::closeTracked)
             passive = null
             val range = config.passivePorts
             val count = range.last - range.first + 1

@@ -4,9 +4,10 @@ import java.io.File
 import java.io.RandomAccessFile
 
 private const val TAIL_BYTES = 64
+private val JPEG_EXTENSIONS = setOf("jpg", "jpeg")
 
 fun isJpegName(name: String): Boolean =
-    name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg")
+    name.substringAfterLast('.', "").lowercase() in JPEG_EXTENSIONS
 
 fun startsWithJpegMarker(file: File): Boolean {
     val head = ByteArray(2)

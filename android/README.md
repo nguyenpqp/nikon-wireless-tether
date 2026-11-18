@@ -64,7 +64,7 @@ Menu thực tế có thể khác nhẹ tùy phiên bản firmware, hãy đối c
 Ba cách nối máy ảnh với điện thoại:
 
 - **Điện thoại vào Wi-Fi của máy ảnh** (máy ảnh ở chế độ Access point). Trên điện thoại, nối Wi-Fi vào SSID của máy ảnh. Địa chỉ cần nhập là dòng ghi **Wi-Fi (wlan0)**. Xem thêm mục Wi-Fi không có Internet bên dưới.
-- **Máy ảnh vào điểm phát Wi-Fi của điện thoại.** Bật điểm phát Wi-Fi (hotspot) trên điện thoại, cho máy ảnh nối vào. Địa chỉ cần nhập là dòng ghi **Điểm phát Wi-Fi**. Dòng này có thể hiện sau vài giây kể từ lúc bật điểm phát.
+- **Máy ảnh vào điểm phát Wi-Fi của điện thoại.** Bật điểm phát Wi-Fi (hotspot) trên điện thoại, cho máy ảnh nối vào. Địa chỉ cần nhập là dòng ghi **Điểm phát Wi-Fi hoặc chia sẻ mạng**. Dòng này có thể hiện sau vài giây kể từ lúc bật điểm phát.
 - **Cả hai cùng nối một router Wi-Fi.** Địa chỉ cần nhập là dòng ghi **Wi-Fi**, thường dạng `192.168.x.x`.
 
 Dòng **Dữ liệu di động** là mạng 4G/5G, máy ảnh không tới được địa chỉ đó.

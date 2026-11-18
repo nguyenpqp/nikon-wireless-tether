@@ -349,6 +349,11 @@ body.client .thumb.got::after {
   font-weight: 700;
 }
 .menu { color: var(--text); font-weight: 600; }
+.seg { display: flex; gap: 4px; margin-bottom: 16px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--stage); }
+.seg button { flex: 1; padding: 6px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
+.seg button[aria-selected="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
+#setup-ftp[data-setup="router"] [data-mode="ap"], #setup-ftp[data-setup="ap"] [data-mode="router"] { display: none; }
+#setup-ftp .setup-note { margin: 14px 0 0; font-size: 12px; }
 .values { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 10px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--stage); }
 .values dt { color: var(--dim); }
 .values dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font: 600 15px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
@@ -475,9 +480,17 @@ body.client .thumb.got::after {
         <div class="setup-col">
           <div class="setup-card" id="setup-ftp">
             <h3>Nikon Z5II gửi ảnh qua FTP</h3>
-            <ol class="steps">
-              <li>Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile</span>. Chọn Wi-Fi chung với máy tính này, hoặc chế độ Access point rồi nối máy tính vào Wi-Fi của máy ảnh.</li>
-              <li>Nhập thông tin FTP server:
+            <div class="seg" role="tablist" aria-label="Cách nối máy ảnh với máy tính">
+              <button id="mode-router" type="button" role="tab" aria-selected="true" aria-controls="setup-steps">Cùng router Wi-Fi</button>
+              <button id="mode-ap" type="button" role="tab" aria-selected="false" aria-controls="setup-steps">Máy ảnh phát Wi-Fi (Access point)</button>
+            </div>
+            <ol class="steps" id="setup-steps" role="tabpanel">
+              <li data-mode="router">Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile</span>. Chọn Wi-Fi chung với máy tính này.</li>
+              <li data-mode="ap">Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile › Connection wizard</span>. Đặt tên profile, chọn <span class="menu">Direct connection to computer</span>. Máy ảnh hiện SSID và encryption key.</li>
+              <li data-mode="ap">Trên máy tính này: mở danh sách Wi-Fi (macOS: biểu tượng Wi-Fi trên thanh menu; Windows: biểu tượng mạng trên taskbar), chọn SSID của máy ảnh và nhập encryption key. Máy tính sẽ mất Internet trong lúc nối, trừ khi còn có kết nối mạng dây.</li>
+              <li>
+                <span data-mode="router">Nhập thông tin FTP server:</span>
+                <span data-mode="ap">Nhập thông tin FTP server vào máy ảnh. Address là IP mới của máy tính trong Wi-Fi của máy ảnh; bảng dưới đây tự cập nhật IP sau khi máy tính nối xong.</span>
                 <dl class="values">
                   <dt>Server type</dt><dd>FTP</dd>
                   <dt>Address</dt><dd id="v-address"></dd>
@@ -491,7 +504,9 @@ body.client .thumb.got::after {
               </li>
               <li>Lưu profile và kết nối. Rồi <span class="menu">Options › Auto upload: ON</span> và <span class="menu">Upload RAW + JPEG as: JPEG only</span>.</li>
               <li>Chụp thử. Ảnh hiện ở đây khoảng một giây sau khi máy ảnh gửi xong.</li>
+              <li data-mode="ap">Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR ở mục Xem trên điện thoại, iPad đã dùng địa chỉ mới.</li>
             </ol>
+            <p class="setup-note">Tên menu theo sách hướng dẫn Nikon Z5II, có thể khác nhẹ theo firmware.</p>
             <div id="camera-status" data-state="none" aria-live="polite"><span class="dot"></span><span id="camera-text">Chưa thấy máy ảnh kết nối.</span><span id="camera-photo" hidden></span></div>
           </div>
           <div class="setup-card" id="setup-noftp" hidden>
@@ -1298,7 +1313,7 @@ $("folder-label").onclick = async () => {
 };
 
 // The PC running tether is the admin: it sets up the camera and changes settings. Every other device only views.
-const admin = { on: false, settings: null, addresses: [], camera: null, autoOpened: false, poll: 0, qr: null };
+const admin = { on: false, settings: null, addresses: [], camera: null, autoOpened: false, poll: 0, ticks: 0, qr: null, mode: stored("setup-mode") === "ap" ? "ap" : "router" };
 const ERROR_TEXT = {
   conflict: "Trùng với một cổng khác trong cài đặt.",
   held: "Chương trình đang dùng cổng này cho phần còn lại. Đổi cổng kia trước, lưu, rồi đổi cổng này.",
@@ -1320,6 +1335,19 @@ function startAdmin() {
     openSetup(false);
   } else if (state.photos.length === 0) openSetup(true);
 }
+
+function setSetupMode(mode) {
+  admin.mode = mode;
+  store("setup-mode", mode);
+  $("setup-ftp").dataset.setup = mode;
+  $("mode-router").setAttribute("aria-selected", String(mode === "router"));
+  $("mode-ap").setAttribute("aria-selected", String(mode === "ap"));
+  if (admin.settings?.ftp) renderAddresses();
+}
+
+$("mode-router").onclick = () => setSetupMode("router");
+$("mode-ap").onclick = () => setSetupMode("ap");
+setSetupMode(admin.mode);
 
 function openSetup(auto) {
   admin.autoOpened = auto;
@@ -1368,12 +1396,35 @@ async function refreshSettings(withForm) {
     setNote(UNSAVED_TEXT, "error");
   }
   clearInterval(admin.poll);
-  if (admin.settings.ftp && !$("setup").hidden) {
-    pollStatus();
-    admin.poll = setInterval(pollStatus, 2000);
+  if (!$("setup").hidden) {
+    if (admin.settings.ftp) pollStatus();
+    admin.ticks = 0;
+    admin.poll = setInterval(pollSetup, 2000);
   }
 }
 
+// A computer that joins the camera's Wi-Fi gets a new IP while this card is open.
+function pollSetup() {
+  if (admin.settings.ftp) pollStatus();
+  if (++admin.ticks % 2 === 0) pollAddresses();
+}
+
+async function pollAddresses() {
+  let addresses;
+  try {
+    const r = await fetch("/api/admin/settings", { cache: "no-store" });
+    if (!r.ok) return;
+    addresses = (await r.json()).addresses;
+  } catch {
+    return;
+  }
+  if (JSON.stringify(addresses) === JSON.stringify(admin.addresses)) return;
+  admin.addresses = addresses;
+  renderAddresses();
+  renderQr();
+}
+
+const NO_LAN_HINT = "Chưa thấy mạng LAN nào. Nối máy tính vào Wi-Fi, địa chỉ sẽ hiện ở đây sau vài giây.";
 const viewerUrl = (ip) => `http://${ip}:${admin.settings.http_port}`;
 
 function renderSetup() {
@@ -1382,19 +1433,24 @@ function renderSetup() {
   $("setup-noftp").hidden = !!ftp;
   for (const el of document.querySelectorAll(".ftp-only")) el.hidden = !ftp;
   if (ftp) {
-    const address = $("v-address");
-    address.replaceChildren();
-    if (admin.addresses.length === 0) address.append("<IP của máy tính này>", hint("Chưa thấy mạng LAN nào. Nối máy tính vào Wi-Fi rồi mở lại thẻ này."));
-    else {
-      address.append(admin.addresses.join(", "));
-      if (admin.addresses.length > 1) address.append(hint("Chọn một IP cùng mạng với máy ảnh."));
-    }
+    renderAddresses();
     $("v-port").textContent = ftp.port;
     $("v-user").textContent = ftp.user;
     $("v-password").textContent = ftp.password;
     renderCameraStatus();
   }
   renderQr();
+}
+
+function renderAddresses() {
+  const address = $("v-address");
+  address.replaceChildren();
+  if (admin.addresses.length === 0) address.append("<IP của máy tính này>", hint(NO_LAN_HINT));
+  else {
+    address.append(admin.addresses.join(", "));
+    if (admin.mode === "ap") address.append(hint("Chọn IP mới hiện ra sau khi máy tính nối vào Wi-Fi của máy ảnh."));
+    else if (admin.addresses.length > 1) address.append(hint("Chọn một IP cùng mạng với máy ảnh."));
+  }
 }
 
 function hint(text) {
@@ -1407,7 +1463,7 @@ async function renderQr() {
   const list = $("qr-list");
   const urls = admin.addresses.map(viewerUrl);
   if (urls.length === 0) {
-    list.replaceChildren(hint("Chưa thấy mạng LAN nào. Nối máy tính vào Wi-Fi rồi mở lại thẻ này."));
+    list.replaceChildren(hint(NO_LAN_HINT));
     return;
   }
   try {

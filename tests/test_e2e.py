@@ -1613,6 +1613,12 @@ class AdminAccessTests(AdminCase):
         status, body = get_json(self.http_port, "/api/admin/settings")
         self.assertEqual((status, body), (200, {"settings": self.raw, "addresses": ["192.168.1.20"], "saved": True}))
 
+    def test_addresses_follow_the_network_without_a_restart(self):
+        """The card re-reads them while open, so a PC that joins the camera's Wi-Fi shows its new IP."""
+        self.station.addresses = lambda: ["192.168.1.20", "192.168.8.2"]
+        status, body = get_json(self.http_port, "/api/admin/settings")
+        self.assertEqual((status, body["addresses"]), (200, ["192.168.1.20", "192.168.8.2"]))
+
     def test_body_that_is_not_settings_is_refused(self):
         for body in (b"not json", b"[]", b"null"):
             with self.subTest(body):

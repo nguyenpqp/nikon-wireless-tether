@@ -986,9 +986,9 @@ function select(i) {
 
 // by > 0 moves toward older photos.
 function step(by) {
-  if (state.current === null) return;
-  const next = Math.min(Math.max(state.current - by, 0), state.total - 1);
-  if (next !== state.current) select(next);
+  if (wanted === null) return;
+  const next = Math.min(Math.max(wanted - by, 0), state.total - 1);
+  if (next !== wanted) select(next);
 }
 
 // The side column lays the strip out as a grid of two per row, where Up and Down move a whole row.

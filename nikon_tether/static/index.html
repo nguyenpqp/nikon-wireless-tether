@@ -16,6 +16,7 @@
   --ok: #4ade80;
   --warn: #fbbf24;
   --accent: #ff6a3d;
+  --danger: #f05252;
   --bar: 44px;
   /* Wide enough that a 3:2 photo filling the height below the photo bar still fits beside it. */
   --col: clamp(180px, calc(100vw - 1.5 * (100vh - var(--bar))), min(300px, 30vw));
@@ -286,6 +287,63 @@ body.client .thumb.got::after {
   font-weight: 700;
 }
 .thumb.sel .name { color: var(--text); }
+#selbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--bar);
+  padding: 0 8px;
+  background: var(--bg);
+  box-shadow: inset 0 -1px var(--line);
+}
+#sel-count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#select-delete { display: flex; gap: 6px; padding: 0 14px 0 12px; border-color: transparent; background: var(--accent); color: #1a0b05; font-weight: 700; }
+#select-delete:disabled { opacity: 0.35; cursor: default; }
+#select-open[aria-pressed="true"] { background: var(--text); border-color: transparent; color: var(--bg); }
+body:not([data-view="grid"]) #select-open { display: none; }
+body.selecting #grid { top: var(--bar); }
+body.selecting #grid .thumb::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  color: #1a0b05;
+  font-size: 13px;
+  font-weight: 700;
+}
+body.selecting #grid .thumb.sel:not(.picked) { border-color: transparent; }
+body.selecting #grid .thumb.picked { border-color: var(--accent); }
+body.selecting #grid .thumb.picked::before { content: "✓"; border-color: var(--accent); background: var(--accent); }
+body.selecting #grid .thumb.picked img { opacity: 0.7; }
+#confirm {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #16161a;
+  color: var(--text);
+}
+#confirm::backdrop { background: rgba(0, 0, 0, 0.6); }
+#confirm h2 { margin: 0 0 8px; font-size: 17px; font-weight: 650; }
+#confirm p { margin: 0 0 10px; color: var(--dim); white-space: pre-line; overflow-wrap: anywhere; }
+#confirm #confirm-warn { padding: 10px 12px; border: 1px solid var(--danger); border-radius: 8px; color: var(--text); }
+.confirm-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+.confirm-end button { min-height: 36px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: transparent; cursor: pointer; }
+.confirm-end button:hover { background: rgba(255, 255, 255, 0.08); }
+#confirm-ok { border-color: transparent; background: var(--accent); color: #1a0b05; font-weight: 700; }
+#confirm-ok.permanent { background: var(--danger); color: #fff; }
+#confirm-ok:disabled { opacity: 0.6; cursor: wait; }
 #setup {
   position: absolute;
   inset: 0;
@@ -398,7 +456,7 @@ body.client .thumb.got::after {
   .barbtn { min-width: 44px; height: 44px; }
   /* 40px still fits the 44px header without making it taller. */
   header .barbtn, #folder.local #folder-label { min-width: 40px; height: 40px; }
-  .seg button, .os-pick button, #settings-save, #edit summary { min-height: 40px; }
+  .seg button, .os-pick button, #settings-save, #edit summary, .confirm-end button { min-height: 40px; }
 }
 @media (max-height: 500px) {
   header h1 { display: none; }
@@ -435,12 +493,18 @@ body.client .thumb.got::after {
   <button id="setup-open" class="barbtn" type="button" title="Cài máy ảnh" aria-label="Cài máy ảnh" aria-expanded="false" aria-controls="setup" hidden><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.75 5.25a1 1 0 0 1 1-1h2l1.25-1.75h4l1.25 1.75h2a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/><circle cx="8" cy="8.75" r="2.6"/></svg></button>
   <button id="live" class="barbtn live" data-state="live" title="Đang ở ảnh mới nhất" aria-label="Đang ở ảnh mới nhất" disabled><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8l4-4 4 4M4 12.5l4-4 4 4"/></svg></button>
   <span id="count"></span>
+  <button id="select-open" class="barbtn" type="button" title="Chọn ảnh để xóa" aria-label="Chọn ảnh để xóa" aria-pressed="false" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="12.5" height="12.5" rx="2.5"/><path d="M4.75 8.25l2.25 2.25 4.25-4.5"/></svg></button>
   <div id="modes" role="group" aria-label="Kiểu xem">
     <button id="mode-single" title="Xem từng ảnh" aria-label="Xem từng ảnh" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="12.5" height="9" rx="1"/><path d="M2 14.25h3M6.5 14.25h3M11 14.25h3"/></svg></button>
     <button id="mode-grid" title="Lưới ảnh" aria-label="Lưới ảnh" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="5" height="5" rx="1"/><rect x="9.25" y="1.75" width="5" height="5" rx="1"/><rect x="1.75" y="9.25" width="5" height="5" rx="1"/><rect x="9.25" y="9.25" width="5" height="5" rx="1"/></svg></button>
   </div>
 </header>
 <main id="stage">
+  <div id="selbar" hidden>
+    <button id="select-close" class="barbtn" type="button" title="Thoát chế độ chọn" aria-label="Thoát chế độ chọn"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+    <span id="sel-count" aria-live="polite"></span>
+    <button id="select-delete" class="barbtn" type="button" title="Xóa các ảnh đã chọn" aria-label="Xóa các ảnh đã chọn" disabled><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 4h11M6.25 4V2.5h3.5V4M4 4l.75 9.5h6.5L12 4M6.75 6.75v4.5M9.25 6.75v4.5"/></svg><span>Xóa</span></button>
+  </div>
   <div id="grid" aria-label="Lưới ảnh"></div>
   <div id="empty">Đang chờ ảnh từ máy ảnh…</div>
   <section id="setup" aria-labelledby="setup-title" hidden>
@@ -555,6 +619,7 @@ body.client .thumb.got::after {
       <span id="offline" hidden><span>Mất kết nối</span></span>
       <button id="info-toggle" class="barbtn" title="Thông tin ảnh" aria-label="Thông tin ảnh" aria-expanded="false" aria-controls="details"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="6.25"/><path d="M8 7v4.5"/><circle cx="8" cy="4.75" r="0.9" fill="currentColor" stroke="none"/></svg></button>
       <a id="download" class="barbtn" data-state="new" title="Tải ảnh về" aria-label="Tải ảnh về"><svg class="dl-new" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M9 2.5v9M5 8l4 4 4-4M3 15.5h12"/></svg><svg class="dl-done" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3.5 9.5l3.5 3.5 7.5-8"/></svg><span class="dl-armed" aria-hidden="true">Tải lại?</span></a>
+      <button id="delete" class="barbtn" type="button" title="Xóa ảnh này" aria-label="Xóa ảnh này" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 4h11M6.25 4V2.5h3.5V4M4 4l.75 9.5h6.5L12 4M6.75 6.75v4.5M9.25 6.75v4.5"/></svg></button>
       <button id="rotate" class="barbtn" title="Xoay ảnh" aria-label="Xoay ảnh" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="6" y="2.5" width="8" height="15" rx="1.5"/><path d="M2.5 9a7.5 7.5 0 0 1 3-5.5M2 5.5l3.5-2 .5 3.8"/></svg></button>
       <button id="live-lb" class="barbtn live" data-state="live" title="Đang ở ảnh mới nhất" aria-label="Đang ở ảnh mới nhất" disabled><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 8l4-4 4 4M4 12.5l4-4 4 4"/></svg></button>
       <div id="loading" role="progressbar" aria-label="Đang tải ảnh gốc" hidden></div>
@@ -564,6 +629,15 @@ body.client .thumb.got::after {
   </div>
 </main>
 <nav id="strip" aria-label="Danh sách ảnh"></nav>
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <p id="confirm-warn" hidden>Thư mục này nằm trên ổ không có Thùng rác (ví dụ ổ mạng), nên ảnh bị xóa hẳn và không lấy lại được.</p>
+  <div class="confirm-end">
+    <button id="confirm-cancel" type="button" autofocus>Hủy</button>
+    <button id="confirm-ok" type="button"></button>
+  </div>
+</dialog>
 <script>
 const $ = (id) => document.getElementById(id);
 const stage = $("stage");
@@ -633,6 +707,8 @@ const viewName = () => (state.mode !== "grid" ? "single" : state.openedFromGrid 
 // scale is CSS px per image px, x/y is the image's top-left corner inside the scroller, w/h the image's size.
 // cw/ch is the scroller size the view was last fitted to, rotated whether the frame is turned for the rotation lock.
 const view = { scale: 1, fit: 1, x: 0, y: 0, w: 0, h: 0, cw: 0, ch: 0, rotated: false };
+// Indexes in state.epoch, like state.current, so a delete renumbers them the same way.
+const sel = { on: false, picked: new Set(), last: null };
 // 100% means one image pixel per device pixel, as the camera's own 1:1 view does.
 const oneToOne = () => 1 / (window.devicePixelRatio || 1);
 const isZoomed = () => view.scale > view.fit;
@@ -797,10 +873,17 @@ function tileList(el, pick) {
       t.dataset.src = thumbUrl(p);
       if (downloaded.has(downloadKey(p))) b.classList.add("got");
     } else b.dataset.placeholder = "";
-    b.classList.toggle("sel", i === state.current);
+    paint(b, i);
     b.append(t, name);
-    b.onclick = () => pick(i);
+    b.onclick = (e) => pick(i, e);
     return b;
+  }
+
+  function paint(b, i) {
+    b.classList.toggle("sel", i === state.current);
+    b.classList.toggle("picked", sel.picked.has(i));
+    if (sel.on) b.setAttribute("aria-pressed", String(sel.picked.has(i)));
+    else b.removeAttribute("aria-pressed");
   }
 
   function drop(b) {
@@ -951,7 +1034,20 @@ function tileList(el, pick) {
     reset,
     anchor: anchorNow,
     mark: () => {
-      for (const [i, b] of tiles) b.classList.toggle("sel", i === state.current);
+      for (const [i, b] of tiles) paint(b, i);
+    },
+    remap: (moved) => {
+      const kept = [...tiles];
+      tiles.clear();
+      anchor = null;
+      for (const [i, b] of kept) {
+        const j = moved(i);
+        if (j === null) drop(b);
+        else {
+          b.onclick = (e) => pick(j, e);
+          tiles.set(j, b);
+        }
+      }
     },
     tile: (i) => tiles.get(i),
     rebuild: (i) => {
@@ -971,7 +1067,7 @@ function spacer() {
   return s;
 }
 
-const gridList = tileList(grid, (i) => openFromGrid(i));
+const gridList = tileList(grid, (i, e) => (sel.on ? pickTile(i, e.shiftKey) : openFromGrid(i)));
 const stripList = tileList($("strip"), (i) => select(i));
 const lists = [gridList, stripList];
 
@@ -1356,6 +1452,7 @@ function applyMode() {
   const mode = effectiveMode();
   const changed = mode !== state.mode;
   if (changed && state.openedFromGrid) dropOpened();
+  if (changed && sel.on) setSelecting(false);
   state.mode = mode;
   renderView();
   if (!changed) return;
@@ -1528,6 +1625,7 @@ new ResizeObserver(() => {
 }).observe(stage);
 
 document.addEventListener("keydown", (e) => {
+  if (confirmBox.open) return;
   // The card holds text fields, and the photo shortcuts would act on the photo hidden behind it.
   if (!$("setup").hidden) {
     if (e.key === "Escape") closeSetup();
@@ -1535,7 +1633,12 @@ document.addEventListener("keydown", (e) => {
   }
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (plain && e.key === "g" && !cramped()) return choose(state.mode === "grid" ? "single" : "grid");
-  if (viewName() === "grid") return;
+  if (viewName() === "grid") {
+    if (sel.on && e.key === "Escape") setSelecting(false);
+    else if (sel.on && DELETE_KEYS.has(e.key)) $("select-delete").click();
+    return;
+  }
+  if (admin.on && DELETE_KEYS.has(e.key)) return $("delete").click();
   if (e.key === "Escape") {
     if (!$("details").hidden) setDetails(false);
     else if (viewName() === "opened" && !isZoomed()) closeOpened();
@@ -1583,11 +1686,65 @@ function resetPhotos() {
   state.unseenNew = false;
   pages.clear();
   for (const list of lists) list.reset();
+  sel.picked.clear();
+  sel.last = null;
+  renderSel();
+  clearPhoto();
+  closeOpened();
+}
+
+function clearPhoto() {
   dropShowing();
   img.hidden = true;
   img.removeAttribute("src");
   view.w = view.h = 0;
-  closeOpened();
+}
+
+// indexes is ascending and in state.epoch; the photos left keep their order, renumbered from 0.
+function removePhotos({ indexes, next_epoch, total }) {
+  const gone = new Set(indexes);
+  const below = (i) => {
+    let lo = 0;
+    let hi = indexes.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (indexes[mid] < i) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const moved = (i) => (gone.has(i) ? null : i - below(i));
+  // A deleted photo's place goes to the next older photo left, or to the oldest when none is older.
+  const near = (i) => (gone.has(i) ? (i > below(i) ? i - below(i) - 1 : total > 0 ? 0 : null) : moved(i));
+  const anchors = lists.map((list) => list.anchor());
+  const photos = [];
+  state.photos.forEach((p, i) => {
+    const j = moved(i);
+    if (j === null) return;
+    p.index = j;
+    photos[j] = p;
+  });
+  const shown = state.current;
+  state.photos = photos;
+  state.total = total;
+  state.epoch = next_epoch;
+  pages.clear();
+  state.current = shown === null ? null : moved(shown);
+  wanted = state.current;
+  sel.picked = new Set([...sel.picked].map(moved).filter((j) => j !== null));
+  sel.last = sel.last === null ? null : near(sel.last);
+  lists.forEach((list, k) => {
+    list.remap(moved);
+    const a = anchors[k];
+    list.restore(a && !a.top && total > 0 ? { ...a, index: near(a.index) } : null);
+  });
+  if (shown !== null && gone.has(shown)) {
+    clearPhoto();
+    if (total > 0) select(near(shown));
+    else closeOpened();
+  }
+  renderSel();
+  renderChrome();
 }
 
 function useEpoch(epoch) {
@@ -1637,6 +1794,109 @@ $("folder-label").onclick = async () => {
   }
 };
 
+function setSelecting(on) {
+  sel.on = on;
+  sel.picked.clear();
+  sel.last = null;
+  document.body.classList.toggle("selecting", on);
+  $("selbar").hidden = !on;
+  $("select-open").setAttribute("aria-pressed", String(on));
+  renderSel();
+}
+
+function renderSel() {
+  const n = sel.picked.size;
+  $("sel-count").textContent = n ? `Đã chọn ${n} ảnh` : "Bấm vào ảnh để chọn";
+  $("select-delete").disabled = n === 0;
+  for (const list of lists) list.mark();
+}
+
+// Shift gives every photo between the last one clicked and this one the state this one takes.
+function pickTile(i, range) {
+  const add = !sel.picked.has(i);
+  const from = range && sel.last !== null ? Math.min(i, sel.last) : i;
+  const to = range && sel.last !== null ? Math.max(i, sel.last) : i;
+  for (let j = from; j <= to; j++) add ? sel.picked.add(j) : sel.picked.delete(j);
+  sel.last = i;
+  renderSel();
+}
+
+$("select-open").onclick = () => setSelecting(!sel.on);
+$("select-close").onclick = () => setSelecting(false);
+$("select-delete").onclick = () => askDelete([...sel.picked].sort((a, b) => a - b));
+$("delete").onclick = () => state.current !== null && askDelete([state.current]);
+
+const confirmBox = $("confirm");
+const DELETE_KEYS = new Set(["Delete", "Backspace"]);
+const FAILED_TEXT = { receiving: "đang được nhận, thử lại sau", failed: "máy tính không cho xóa (xem Terminal)" };
+// The epoch and indexes are fixed when the popup opens, so a photo that moved into their place meanwhile is never the one deleted.
+let asking = null;
+
+async function askDelete(indexes) {
+  if (indexes.length === 0 || asking) return;
+  asking = { epoch: state.epoch, indexes, permanent: false };
+  let folder;
+  try {
+    folder = await getJson("/api/folder");
+  } catch {
+    asking = null;
+    return alert("Mất kết nối tới máy chủ.");
+  }
+  asking.permanent = !folder.trash;
+  const n = indexes.length;
+  const what = n === 1 && state.photos[indexes[0]] ? state.photos[indexes[0]].name : `${n} ảnh`;
+  $("confirm-title").textContent = asking.permanent ? `Xóa vĩnh viễn ${n} ảnh?` : `Chuyển ${n} ảnh vào Thùng rác?`;
+  $("confirm-text").textContent = asking.permanent
+    ? `${what} sẽ bị xóa khỏi thư mục và khỏi mọi máy đang xem.`
+    : `${what} sẽ rời khỏi thư mục và khỏi mọi máy đang xem. Vẫn lấy lại được từ Thùng rác của máy tính này.`;
+  $("confirm-warn").hidden = !asking.permanent;
+  const ok = $("confirm-ok");
+  ok.hidden = ok.disabled = false;
+  ok.textContent = asking.permanent ? "Xóa vĩnh viễn" : "Chuyển vào Thùng rác";
+  ok.classList.toggle("permanent", asking.permanent);
+  $("confirm-cancel").textContent = "Hủy";
+  confirmBox.showModal();
+}
+
+function reportDelete(title, text) {
+  $("confirm-title").textContent = title;
+  $("confirm-text").textContent = text;
+  $("confirm-warn").hidden = true;
+  $("confirm-ok").hidden = true;
+  $("confirm-cancel").textContent = "Đóng";
+  $("confirm-cancel").focus();
+}
+
+$("confirm-ok").onclick = async () => {
+  const ok = $("confirm-ok");
+  ok.disabled = true;
+  ok.textContent = "Đang xóa…";
+  const { permanent } = asking;
+  try {
+    const r = await fetch("/api/photos/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(asking) });
+    if (r.status === 409) {
+      const changed = (await r.json()).error === "trash" ? "Thùng rác của ổ chứa thư mục vừa thay đổi" : "Danh sách ảnh vừa thay đổi (đổi thư mục, hoặc trang khác vừa xóa ảnh)";
+      return reportDelete("Chưa xóa ảnh nào", `${changed}. Chọn lại rồi xóa lần nữa.`);
+    }
+    if (!r.ok) return reportDelete("Chưa xóa ảnh nào", await r.text());
+    const { deleted, failed } = await r.json();
+    if (failed.length === 0) {
+      confirmBox.close();
+      if (sel.on) setSelecting(false);
+      return;
+    }
+    const done = deleted.length ? `Đã ${permanent ? "xóa" : "chuyển vào Thùng rác"} ${deleted.length} ảnh. ` : "";
+    const lines = failed.map((f) => `${f.name}: ${FAILED_TEXT[f.reason]}`);
+    reportDelete(`Chưa xóa được ${failed.length} ảnh`, `${done}Những ảnh này vẫn ở trong thư mục:\n${lines.join("\n")}`);
+  } catch {
+    reportDelete("Mất kết nối tới máy chủ", "Không biết ảnh đã được xóa hay chưa. Xem lại lưới ảnh khi trang kết nối lại.");
+  }
+};
+$("confirm-cancel").onclick = () => confirmBox.close();
+// Closing in the middle of a delete would lose its report.
+confirmBox.addEventListener("cancel", (e) => $("confirm-ok").disabled && !$("confirm-ok").hidden && e.preventDefault());
+confirmBox.addEventListener("close", () => (asking = null));
+
 // The PC running tether is the admin: it sets up the camera and changes settings. Every other device only views.
 const admin = { on: false, settings: null, addresses: [], camera: null, autoOpened: false, poll: 0, ticks: 0, qr: null };
 const ERROR_TEXT = {
@@ -1655,6 +1915,7 @@ const UNSAVED_TEXT = "Đã áp dụng nhưng chưa ghi được vào file cài �
 function startAdmin() {
   admin.on = true;
   $("setup-open").hidden = false;
+  $("select-open").hidden = $("delete").hidden = false;
   if (location.hash === "#setup") {
     history.replaceState(history.state, "", location.pathname);
     openSetup(false);
@@ -1982,6 +2243,13 @@ function connect() {
       admin.autoOpened = false;
       renderCameraStatus();
     }
+  });
+  es.addEventListener("photos-deleted", (e) => {
+    const d = JSON.parse(e.data);
+    if (d.next_epoch === state.epoch) return;
+    if (d.epoch === state.epoch) return removePhotos(d);
+    useEpoch(d.next_epoch);
+    sync();
   });
   es.addEventListener("folder-changed", (e) => {
     useEpoch(JSON.parse(e.data).epoch);

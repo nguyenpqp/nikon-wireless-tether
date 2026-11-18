@@ -40,7 +40,6 @@ READY = {
 
 
 def setUpModule():
-    """No test may open a folder dialog, open a folder on screen, or move a file into the Trash."""
     for target in ("nikon_tether.folder_dialog.choose_folder", "nikon_tether.folder_dialog.open_folder", "nikon_tether.trash.move"):
         patcher = mock.patch(target, side_effect=AssertionError(f"a test reached the real {target}"))
         patcher.start()
@@ -67,8 +66,6 @@ def request(port: int, path: str, method: str = "GET", headers: dict | None = No
 
 
 class Stream:
-    """An open /events stream; closed is set once the server ends it."""
-
     def __init__(self, port: int, path: str):
         self.events: queue.Queue = queue.Queue()
         self.closed = threading.Event()
@@ -102,8 +99,6 @@ class Stream:
 
 
 class AlbumCase(unittest.TestCase):
-    """A camera folder and two albums on other folders, behind the album listener."""
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -151,8 +146,6 @@ def paths_of(route: web.Route) -> str:
 
 
 class NeverAdminTests(AlbumCase):
-    """Funnel and the LAN reach the album listener; whatever the peer, the Host or the headers, it is never the admin."""
-
     def setUp(self):
         super().setUp()
         # Give the listener a station and a share, so only the role, not a missing object, can refuse their routes.
@@ -172,7 +165,6 @@ class NeverAdminTests(AlbumCase):
         return {"Host": "localhost", "Origin": f"http://localhost:{port}", "Content-Type": "application/json"}
 
     def test_every_lan_route_and_method_from_loopback_with_localhost_headers(self):
-        """The full route tables, bare and inside a valid album link, with every method an admin request could use."""
         visitor_ok = {r.path for r in web._GET_ROUTES if web.Role.VISITOR in r.roles}
         forbidden_text = [str(self.camera_dir).encode(), self.b.secret.encode(), b'"local": true', b"192.0.2.7", PASSWORD.encode()]
         for origin_port in (self.server.port, 8080):
@@ -205,14 +197,12 @@ class NeverAdminTests(AlbumCase):
         )
 
     def test_role_ignores_the_peer_address(self):
-        """A LAN visitor and Funnel's loopback connection are the same visitor."""
         with mock.patch("nikon_tether.web.is_loopback", return_value=False):
             self.assertEqual(self.get_json(self.link(self.a, "api/folder"))["local"], False)
             status, _, _ = self.get(self.link(self.a, "api/admin/settings"), headers=self.admin_like_headers(self.server.port))
             self.assertEqual(status, 404)
 
     def test_visitors_get_no_camera_event(self):
-        """Visitors are not on the camera's network, and the album may be a different folder."""
         album = self.albums.add(self.camera_dir)
         stream = self.stream(self.link(album, "events"))
         self.camera.notify(CameraChanged())
@@ -234,8 +224,6 @@ class NeverAdminTests(AlbumCase):
 
 
 class AlbumBoundaryTests(AlbumCase):
-    """An album link reaches its own folder and nothing else."""
-
     def test_album_page_and_its_photos(self):
         status, response, body = self.get(self.link(self.a))
         self.assertEqual((status, response.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
@@ -309,7 +297,6 @@ class AlbumBoundaryTests(AlbumCase):
         self.assertEqual(self.get(self.link(self.a, "photos/COPY.JPG"))[0], 200)
 
     def test_changed_and_removed_links_stop_at_once(self):
-        """The admin changes a link that leaked; open pages must lose it too, not only new ones."""
         old = self.link(self.a, "api/photos")
         stream = self.stream(self.link(self.a, "events"))
         self.albums.change_link(self.a.id)
@@ -333,8 +320,6 @@ class AlbumBoundaryTests(AlbumCase):
 
 
 class AlbumOnTheLanTests(AlbumCase):
-    """The same album link works on the LAN, at the album port of this PC's LAN address."""
-
     album_host = "0.0.0.0"
 
     def test_from_a_lan_address(self):
@@ -385,8 +370,6 @@ class RateLimitTests(AlbumCase):
 
 
 class LiveAlbumTests(AlbumCase):
-    """One folder, one live library: an album on the camera's folder hears the camera's uploads and the admin's deletes."""
-
     def setUp(self):
         super().setUp()
         self.ftp = FtpService(self.camera, USER, PASSWORD, host="127.0.0.1", port=0)
@@ -465,8 +448,6 @@ class LiveAlbumTests(AlbumCase):
 
 
 class ShareCase(unittest.TestCase):
-    """The admin page's sharing card, with a fake tailscale CLI."""
-
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -570,7 +551,6 @@ class FunnelTests(ShareCase):
         self.assertEqual(self.album_get(f"/a/{album['secret']}/api/folder"), 200)
         saved = json.loads(self.config_path.read_text())
         self.assertEqual((saved["share_on"], saved["share_port"]), (True, self.port))
-        # Turning on again changes nothing that is already right.
         calls = len(self.tailscale_calls())
         self.act("on")
         self.assertNotIn(["funnel", "--bg"], [c[:2] for c in self.tailscale_calls()[calls:]])

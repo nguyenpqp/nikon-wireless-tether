@@ -36,19 +36,15 @@ class CameraChanged:
 
 
 class ShareChanged:
-    """Queued to every event stream when the admin page's sharing card may be out of date; only the admin's stream passes it on."""
+    """Queued to every event stream when the admin page's sharing card may be out of date."""
 
 
 @dataclass(frozen=True)
 class EndStream:
-    """Queued to end one album's event streams, after its link changed or its folder moved to another library."""
-
     album: str
 
 
 class Role(enum.Enum):
-    """Who sent a request, decided once by the listener it reached; every gate reads this and nothing else."""
-
     ADMIN = "admin"
     VIEWER = "viewer"
     VISITOR = "visitor"
@@ -69,8 +65,6 @@ class Scope:
 
 @dataclass(frozen=True)
 class Reply:
-    """A listener's answer to a request it gives no scope."""
-
     status: int
     body: bytes
     content_type: str = "text/plain"
@@ -147,9 +141,7 @@ class Route:
     path: str
     roles: frozenset[Role]
     send: Callable
-    # A route ending in "/" also takes every path below it, which reaches send as its argument.
-    # needs names the server attribute without which the route does not exist.
-    needs: str | None = None
+    server_attr: str | None = None
 
     def match(self, path: str) -> str | None:
         if path == self.path:
@@ -214,7 +206,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _dispatch(self, routes: tuple[Route, ...], *body: bytes):
         for route in routes:
             tail = route.match(self.scope.path)
-            if tail is not None and (route.needs is None or getattr(self.server, route.needs) is not None):
+            if tail is not None and (route.server_attr is None or getattr(self.server, route.server_attr) is not None):
                 break
         else:
             self._send(404, b"not found", "text/plain")
@@ -380,8 +372,7 @@ class _Handler(BaseHTTPRequestHandler):
             "album": scope.album is not None,
         }
 
-    def _inside(self, path: Path) -> bool:
-        """An album link reaches only the files of its folder and their renditions, wherever a symlink there points."""
+    def _within_album(self, path: Path) -> bool:
         if self.scope.album is None:
             return True
         root = os.path.normcase(os.path.realpath(self.scope.library.directory))
@@ -422,7 +413,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_details(self, name: str):
         library = self.scope.library
         try:
-            if not self._inside(library.path(name)):
+            if not self._within_album(library.path(name)):
                 raise KeyError(name)
             photo, details = library.details(name)
         except KeyError:
@@ -435,10 +426,10 @@ class _Handler(BaseHTTPRequestHandler):
         with ExitStack() as serving:
             try:
                 # Checked before rendering too, or a rendition would copy what a symlink points at into the album's folder.
-                if not self._inside(library.path(name)):
+                if not self._within_album(library.path(name)):
                     raise KeyError(name)
                 path = library.path(name) if kind is None else serving.enter_context(library.rendition(name, kind, self._client_gone))
-                if not self._inside(path):
+                if not self._within_album(path):
                     raise KeyError(name)
             except Abandoned:
                 self.close_connection = True
@@ -532,9 +523,9 @@ _GET_ROUTES = (
     Route("/qrcode.js", LAN, _Handler._send_qr_script),
     Route("/api/folder", EVERYONE, _Handler._send_folder),
     Route("/api/folder/trash", ADMIN, _Handler._send_trash),
-    Route("/api/admin/settings", ADMIN, _Handler._send_settings, needs="station"),
-    Route("/api/admin/status", ADMIN, _Handler._send_camera, needs="station"),
-    Route("/api/admin/share", ADMIN, _Handler._send_share, needs="share"),
+    Route("/api/admin/settings", ADMIN, _Handler._send_settings, server_attr="station"),
+    Route("/api/admin/status", ADMIN, _Handler._send_camera, server_attr="station"),
+    Route("/api/admin/share", ADMIN, _Handler._send_share, server_attr="share"),
     Route("/api/photos", EVERYONE, _Handler._send_page),
     Route("/api/photos/", EVERYONE, _Handler._send_details),
     Route("/events", EVERYONE, _Handler._stream_events),
@@ -542,13 +533,12 @@ _GET_ROUTES = (
     Route("/thumbs/", EVERYONE, lambda handler, name: handler._send_photo(name, THUMB)),
     Route("/previews/", EVERYONE, lambda handler, name: handler._send_photo(name, PREVIEW)),
 )
-# Every change is the admin's, from the page that tether serves to this computer.
 _POST_ROUTES = (
     Route("/api/folder/choose", ADMIN, _Handler._choose_folder),
     Route("/api/folder/open", ADMIN, _Handler._open_folder),
     Route("/api/photos/delete", ADMIN, _Handler._delete_photos),
-    Route("/api/admin/settings", ADMIN, _Handler._apply_settings, needs="station"),
-    Route("/api/admin/share/", ADMIN, _Handler._act_on_share, needs="share"),
+    Route("/api/admin/settings", ADMIN, _Handler._apply_settings, server_attr="station"),
+    Route("/api/admin/share/", ADMIN, _Handler._act_on_share, server_attr="share"),
 )
 
 
@@ -663,11 +653,6 @@ class ViewerServer(ThreadingHTTPServer):
 
 
 class AlbumServer(ViewerServer):
-    """Serves album links, to the LAN and to Tailscale Funnel's loopback connections alike.
-
-    Every request here is an album visitor's, whatever its address or Host, and reaches only the album its link names.
-    """
-
     extra_headers = (("Referrer-Policy", "no-referrer"),)
 
     def __init__(self, albums: "Albums", host: str = "0.0.0.0", port: int = 8090):
@@ -692,8 +677,6 @@ class AlbumServer(ViewerServer):
 
 
 class RateLimit:
-    """A token bucket per client, so a leaked link cannot keep the PC busy."""
-
     def __init__(self, per_second: float, burst: int, clients: int = 1024, clock: Callable[[], float] = time.monotonic):
         self.per_second, self.burst, self.clients, self.clock = per_second, burst, clients, clock
         self._buckets: dict[str, tuple[float, float]] = {}

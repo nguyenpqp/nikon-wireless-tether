@@ -1,8 +1,4 @@
-"""Stands in for the tailscale CLI in tests: python fake_tailscale.py <state.json> <tailscale args>.
-
-The state file holds what `status --json` and `funnel status --json` print, and every call is appended to it,
-so a test sets up a node and then reads back exactly what the program asked tailscale to do.
-"""
+"""Stands in for the tailscale CLI in tests: python fake_tailscale.py <state.json> <tailscale args>."""
 
 import json
 import sys

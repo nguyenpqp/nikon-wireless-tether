@@ -13,6 +13,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
 from .config import ConfigFile
@@ -25,9 +26,7 @@ log = logging.getLogger(__name__)
 NAME_MAX = 80
 _SECRET = re.compile(r"[A-Za-z0-9_-]{22,64}")
 _ID = re.compile(r"[0-9a-f]{8}")
-# Funnel serves https on 443, so a link needs no port.
 FUNNEL_PORT = 443
-# A file copied in by hand shows up after two polls that see the same size.
 WATCH_SECONDS = 1.0
 CLI_TIMEOUT = 30
 _STOP = object()
@@ -72,12 +71,6 @@ def _album_to_config(album: Album) -> dict:
 
 
 class Albums:
-    """The folders the admin shares, each behind its own secret link.
-
-    One folder has one live library: an album on the camera's folder uses the camera's, so an FTP upload or an
-    admin delete reaches its visitors at once; any other album gets its own library, polled for files added by hand.
-    """
-
     def __init__(self, config: ConfigFile, camera: PhotoLibrary, on_change: Callable[[], None] = lambda: None,
                  watch_seconds: float = WATCH_SECONDS):
         self.config = config
@@ -119,7 +112,6 @@ class Albums:
         return found
 
     def library(self, album: Album) -> PhotoLibrary | None:
-        """None while the album's folder is missing, such as on an unplugged drive."""
         if same_dir(album.folder, self.camera.directory):
             return self.camera
         with self._lock:
@@ -144,7 +136,7 @@ class Albums:
             if any(same_dir(a.folder, folder) for a in self._albums.values()):
                 raise Refusal(409, "duplicate")
             album = Album(secrets.token_hex(4), folder_name(folder)[:NAME_MAX], folder, new_secret())
-            self._save({**self._albums, album.id: album})
+            self._save_locked({**self._albums, album.id: album})
         return album
 
     def rename(self, album_id: object, name: object) -> None:
@@ -153,18 +145,18 @@ class Albums:
             raise Refusal(400, "invalid_name")
         with self._lock:
             album = self._get(album_id)
-            self._save({**self._albums, album.id: replace(album, name=name)})
+            self._save_locked({**self._albums, album.id: replace(album, name=name)})
 
     def change_link(self, album_id: object) -> None:
         with self._lock:
             album = self._get(album_id)
-            self._save({**self._albums, album.id: replace(album, secret=new_secret())})
+            self._save_locked({**self._albums, album.id: replace(album, secret=new_secret())})
         self._end_streams(album.id)
 
     def remove(self, album_id: object) -> None:
         with self._lock:
             album = self._get(album_id)
-            self._save({k: v for k, v in self._albums.items() if k != album.id})
+            self._save_locked({k: v for k, v in self._albums.items() if k != album.id})
             own = self._own.pop(album.id, None)
         if own is not None:
             own[1].stop()
@@ -176,8 +168,7 @@ class Albums:
             raise Refusal(404, "no_album")
         return album
 
-    def _save(self, albums: dict[str, Album]) -> None:
-        """Called with self._lock held; the change stands only once it is in the settings file."""
+    def _save_locked(self, albums: dict[str, Album]) -> None:
         self.config.update(albums=[_album_to_config(a) for a in albums.values()])
         self._albums = albums
 
@@ -195,7 +186,6 @@ class Albums:
                 self._camera_moved()
 
     def _camera_moved(self) -> None:
-        """An album on the camera's new folder drops its own library; its pages reconnect and get the camera's."""
         directory = self.camera.directory
         with self._lock:
             moved = {k: own for k, own in self._own.items() if same_dir(self._albums[k].folder, directory)}
@@ -207,17 +197,17 @@ class Albums:
         self.on_change()
 
 
+RemoteState = Literal["missing", "failed", "needs_login", "stopped", "no_https", "no_funnel", "port_blocked", "busy", "off", "on"]
+
+
 @dataclass(frozen=True)
 class Remote:
-    """What Tailscale Funnel does for the album port; state is one of the codes the admin page explains."""
-
-    state: str
+    state: RemoteState
     url: str | None = None
     detail: str | None = None
 
 
 def find_tailscale() -> list[str] | None:
-    """Looked up on every check, so installing Tailscale needs no restart of this program."""
     candidates = [shutil.which("tailscale")]
     if sys.platform == "darwin":
         # The Mac app does not put its CLI on PATH unless the user asks it to.
@@ -228,8 +218,6 @@ def find_tailscale() -> list[str] | None:
 
 
 class Tailscale:
-    """Drives the tailscale CLI, touching only this node's Funnel on port 443 and only when it points at the album port."""
-
     def __init__(self, find: Callable[[], list[str] | None] = find_tailscale, timeout: float = CLI_TIMEOUT):
         self.find = find
         self.timeout = timeout
@@ -330,8 +318,7 @@ def _funnel_port_allowed(caps: dict) -> bool:
     return True
 
 
-def _serving(serve: dict, host: str, port: int) -> str:
-    """on when Funnel sends https://host/ to the album port; busy when 443 already serves something else."""
+def _serving(serve: dict, host: str, port: int) -> RemoteState:
     hostport = f"{host}:{FUNNEL_PORT}"
     handlers = ((serve.get("Web") or {}).get(hostport) or {}).get("Handlers") or {}
     tcp = (serve.get("TCP") or {}).get(str(FUNNEL_PORT)) or {}
@@ -342,11 +329,6 @@ def _serving(serve: dict, host: str, port: int) -> str:
 
 
 class Share:
-    """Album sharing: the album listener on the LAN and on loopback for Funnel, and Funnel itself.
-
-    Turning it on persists across launches; Funnel keeps its own setting in tailscaled, which survives a reboot.
-    """
-
     def __init__(self, config: ConfigFile, albums: Albums, port: int, addresses: Callable[[], list[str]],
                  tailscale: Tailscale, host: str = "0.0.0.0", on_change: Callable[[], None] = lambda: None):
         self.config = config
@@ -365,7 +347,7 @@ class Share:
         self.albums.start()
         if self.on:
             with self._lock:
-                self._listen()
+                self._listen_locked()
 
     def stop(self) -> None:
         """Funnel stays on, so the links work again as soon as the program runs."""
@@ -395,7 +377,6 @@ class Share:
         }
 
     def act(self, action: str, raw: dict) -> tuple[int, dict]:
-        """The admin page's changes; the status and the body to send back."""
         try:
             if action == "on":
                 self._turn_on()
@@ -421,7 +402,7 @@ class Share:
 
     def _turn_on(self) -> None:
         with self._lock:
-            self._listen()
+            self._listen_locked()
             if self.server is None:
                 return
             self.config.update(share_on=True, share_port=self.port)
@@ -439,8 +420,7 @@ class Share:
             self.error = None
         self.tailscale.disable(self.port)
 
-    def _listen(self) -> None:
-        """Called with self._lock held."""
+    def _listen_locked(self) -> None:
         if self.server is not None:
             return
         try:

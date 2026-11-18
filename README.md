@@ -69,13 +69,15 @@ Thẻ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng 
 - Các bước trong menu Z5II và đúng các giá trị cần nhập vào profile FTP: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`.
 - Trạng thái máy ảnh, cập nhật mỗi 2 giây: chưa kết nối, đã đăng nhập từ IP nào lúc mấy giờ, hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.
 - Một mã QR cho mỗi địa chỉ trình xem trong mạng LAN, để điện thoại quét. Mã được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
-- **Sửa cài đặt**: User (1 đến 32 ký tự: chữ không dấu, số, `.` `_` `-`), Password (4 đến 32 ký tự ASCII, không dấu cách), cổng FTP, dải cổng PASV (1024 đến 65535), cổng trình xem. Giới hạn ký tự của bàn phím Z5II chưa được kiểm tra, nên các quy tắc này cố ý chặt.
+- **Sửa cài đặt**: User (1 đến 32 ký tự: chữ không dấu, số, `.` `_` `-`; không dùng `anonymous`, vì pyftpdlib cho tên đó vào với mật khẩu bất kỳ), Password (4 đến 32 ký tự ASCII, không dấu cách), cổng FTP, dải cổng PASV (1024 đến 65535), cổng trình xem. Giới hạn ký tự của bàn phím Z5II chưa được kiểm tra, nên các quy tắc này cố ý chặt.
 
 Bấm **Lưu và áp dụng** thì FTP server khởi động lại với giá trị mới mà không cần tắt chương trình. Máy ảnh đang kết nối bị ngắt và phải đăng nhập lại bằng giá trị mới, nên hãy sửa profile trong máy ảnh. Giá trị sai, hoặc cổng đang có chương trình khác dùng, thì báo lỗi ngay dưới ô đó và server cũ vẫn chạy như trước. Chỉ những giá trị vừa đổi được lưu vào `~/.nikon-tether.json`, và Terminal in lại toàn bộ hướng dẫn với giá trị mới.
 
 Đổi cổng trình xem: cổng mới được mở trước, rồi trang quản trị tự chuyển sang `http://localhost:<cổng mới>`. Cổng cũ được đóng, nên điện thoại và iPad đang xem báo mất kết nối và phải mở lại bằng địa chỉ mới (mã QR đã đổi theo). Nhớ mở cổng mới trong tường lửa.
 
 Ở chế độ `--no-ftp`, thẻ chỉ nói rằng FTP đang tắt, hiện mã QR và cho đổi cổng trình xem.
+
+Giới hạn đã biết: một giá trị sửa trên trang mà chỉ hợp lệ khi đi cùng một cờ của lần chạy này (ví dụ cổng FTP 8080 khi đang chạy với `--http-port 9000`) vẫn được lưu, nên lần chạy sau không có cờ đó dừng ngay với thông báo cổng trùng; và nếu `~/.nikon-tether.json` là symlink thì lần ghi đầu tiên (lưu cài đặt hoặc đổi thư mục) thay symlink bằng một file thường, file đích giữ nguyên.
 
 ## Thiết lập máy ảnh Z5II
 

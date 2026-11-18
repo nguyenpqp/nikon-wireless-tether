@@ -324,7 +324,12 @@ body.client .thumb.got::after {
 .seg { display: flex; gap: 4px; margin-bottom: 16px; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--stage); }
 .seg button { flex: 1; padding: 6px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 600; }
-#setup-ftp[data-setup="router"] [data-mode="ap"], #setup-ftp[data-setup="ap"] [data-mode="router"] { display: none; }
+#setup-ftp[data-setup="router"] [data-mode]:not([data-mode~="router"]),
+#setup-ftp[data-setup="ap"] [data-mode]:not([data-mode~="ap"]),
+#setup-ftp[data-setup="hotspot"] [data-mode]:not([data-mode~="hotspot"]) { display: none; }
+.os-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; color: var(--dim); font-size: 12px; }
+.os-pick button { min-height: 28px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; font-size: 12px; cursor: pointer; }
+.os-pick button:hover { background: rgba(255, 255, 255, 0.08); }
 #setup-ftp .setup-note { margin: 14px 0 0; font-size: 12px; }
 .values { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 10px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--stage); }
 .values dt { color: var(--dim); }
@@ -368,6 +373,7 @@ body.client .thumb.got::after {
   .setup-card { padding: 16px; }
   .values { gap: 6px 12px; padding: 10px 12px; }
   .qr { width: 100%; }
+  .seg { flex-direction: column; border-radius: 18px; }
 }
 [hidden] { display: none !important; }
 @media (max-width: 600px) {
@@ -394,7 +400,7 @@ body.client .thumb.got::after {
   .barbtn { min-width: 44px; height: 44px; }
   /* 40px still fits the 44px header without making it taller. */
   header .barbtn, #folder.local #folder-label { min-width: 40px; height: 40px; }
-  #settings-save, #edit summary { min-height: 40px; }
+  .os-pick button, #settings-save, #edit summary { min-height: 40px; }
 }
 @media (max-height: 500px) {
   header h1 { display: none; }
@@ -452,14 +458,23 @@ body.client .thumb.got::after {
             <div class="seg" role="group" aria-label="Cách nối máy ảnh với máy tính">
               <button id="mode-router" type="button" aria-pressed="true">Cùng router Wi-Fi</button>
               <button id="mode-ap" type="button" aria-pressed="false">Máy ảnh phát Wi-Fi (Access point)</button>
+              <button id="mode-hotspot" type="button" aria-pressed="false">Máy này phát Wi-Fi</button>
             </div>
             <ol class="steps">
               <li data-mode="router">Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile</span>. Chọn Wi-Fi chung với máy tính này.</li>
               <li data-mode="ap">Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile › Connection wizard</span>. Đặt tên profile, chọn <span class="menu">Direct connection to computer</span>. Máy ảnh hiện SSID và encryption key.</li>
               <li data-mode="ap">Trên máy tính này: mở danh sách Wi-Fi (macOS: biểu tượng Wi-Fi trên thanh menu; Windows: biểu tượng mạng trên taskbar), chọn SSID của máy ảnh và nhập encryption key. Máy tính sẽ mất Internet trong lúc nối, trừ khi còn có kết nối mạng dây.</li>
+              <li data-mode="hotspot">
+                <span data-os="windows">Trên máy tính này: <span class="menu">Settings › Network &amp; Internet › Mobile hotspot</span>. Bật Mobile hotspot; tên Wi-Fi (Network name) và mật khẩu (Network password) hiện ngay ở đó, bấm Edit để đổi. Nếu Windows hỏi cho Python qua tường lửa, cho phép cả mạng này; đã lỡ chặn thì mở <span class="menu">Windows Defender Firewall › Allow an app through firewall</span> và tích Python.</span>
+                <span data-os="mac">Trên máy Mac này: <span class="menu">System Settings › General › Sharing › Internet Sharing</span>, bấm (i). Ở <span class="menu">Share your connection from</span> chọn kết nối đang có Internet (dây mạng, iPhone qua USB…), ở <span class="menu">To devices using</span> chọn Wi-Fi, đặt tên và mật khẩu ở <span class="menu">Wi-Fi Options</span>, rồi bật Internet Sharing. Mac cần một kết nối khác ngoài Wi-Fi, vì Wi-Fi không chia sẻ được qua chính nó; Mac chỉ có Wi-Fi thì dùng một trong hai cách kia.</span>
+                <span data-os="android">Trên điện thoại này: <span class="menu">Cài đặt › Mạng và Internet › Điểm phát sóng và chia sẻ kết nối › Điểm phát sóng Wi-Fi</span> (tên mục khác nhau tùy hãng máy). Bật điểm phát sóng, xem tên Wi-Fi và mật khẩu ở đó. Phát Wi-Fi tốn pin, nên cắm sạc.</span>
+                <span class="os-pick">Máy khác: <button type="button" data-pick="windows">Windows</button><button type="button" data-pick="mac">macOS</button><button type="button" data-pick="android">Android</button></span>
+              </li>
+              <li data-mode="hotspot">Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile › Connection wizard</span>. Đặt tên profile, chọn <span class="menu">Search for Wi-Fi network</span>, chọn tên Wi-Fi máy này phát và nhập mật khẩu. Máy ảnh không hiện tên Wi-Fi có ký tự nó không gõ được, nên đặt tên chỉ gồm chữ không dấu và số.</li>
               <li>
                 <span data-mode="router">Nhập thông tin FTP server:</span>
                 <span data-mode="ap">Nhập thông tin FTP server vào máy ảnh. Address là IP mới của máy tính trong Wi-Fi của máy ảnh; bảng dưới đây tự cập nhật IP sau khi máy tính nối xong.</span>
+                <span data-mode="hotspot">Nhập thông tin FTP server vào máy ảnh. Address là IP của máy này trong Wi-Fi nó phát; bảng dưới đây tự cập nhật sau khi bật phát Wi-Fi. IP này thường giữ nguyên ở các lần bật sau; nếu đổi, sửa Address trong profile máy ảnh.</span>
                 <dl class="values">
                   <dt>Server type</dt><dd>FTP</dd>
                   <dt>Address</dt><dd id="v-address"></dd>
@@ -474,8 +489,9 @@ body.client .thumb.got::after {
               <li>Lưu profile và kết nối. Rồi <span class="menu">Options › Auto upload: ON</span> và <span class="menu">Upload RAW + JPEG as: JPEG only</span>.</li>
               <li>Chụp thử. Ảnh hiện ở đây khoảng một giây sau khi máy ảnh gửi xong.</li>
               <li data-mode="ap">Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR ở mục Xem trên điện thoại, iPad đã dùng địa chỉ mới.</li>
+              <li data-mode="hotspot">Điện thoại hoặc iPad xem ảnh qua Wi-Fi máy này phát, hoặc qua mạng máy này đang nối: quét mã QR có IP cùng mạng ở mục Xem trên điện thoại, iPad.</li>
             </ol>
-            <p class="setup-note">Tên menu theo sách hướng dẫn Nikon Z5II, có thể khác nhẹ theo firmware.</p>
+            <p class="setup-note">Tên menu theo sách hướng dẫn Nikon Z5II, có thể khác nhẹ theo firmware.<span data-mode="hotspot"> Tên mục trên máy tính theo Windows 10, 11 và macOS 13 trở lên.</span></p>
             <div id="camera-status" data-state="none" aria-live="polite"><span class="dot"></span><span id="camera-text">Chưa thấy máy ảnh kết nối.</span><span id="camera-photo" hidden></span></div>
           </div>
           <div class="setup-card" id="setup-noftp" hidden>
@@ -1647,18 +1663,29 @@ function startAdmin() {
   } else if (state.total === 0) openSetup(true);
 }
 
+const SETUP_MODES = ["router", "ap", "hotspot"];
+
 function setSetupMode(mode) {
   $("setup-ftp").dataset.setup = mode;
-  for (const m of ["router", "ap"]) $(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
+  for (const m of SETUP_MODES) $(`mode-${m}`).setAttribute("aria-pressed", String(m === mode));
 }
 
-for (const m of ["router", "ap"]) {
+for (const m of SETUP_MODES) {
   $(`mode-${m}`).onclick = () => {
     store("setup-mode", m);
     setSetupMode(m);
   };
 }
-setSetupMode(stored("setup-mode") === "ap" ? "ap" : "router");
+setSetupMode(SETUP_MODES.includes(stored("setup-mode")) ? stored("setup-mode") : "router");
+
+function setHotspotOs(os) {
+  for (const el of $("setup-ftp").querySelectorAll("[data-os]")) el.hidden = el.dataset.os !== os;
+  for (const b of $("setup-ftp").querySelectorAll("[data-pick]")) b.hidden = b.dataset.pick === os;
+}
+
+for (const b of $("setup-ftp").querySelectorAll("[data-pick]")) b.onclick = () => setHotspotOs(b.dataset.pick);
+// Only the machine running tether sees this card, so its browser names the OS that would host the Wi-Fi.
+setHotspotOs(/Android/.test(navigator.userAgent) ? "android" : /Macintosh|Mac OS X/.test(navigator.userAgent) ? "mac" : "windows");
 
 function openSetup(auto) {
   admin.autoOpened = auto;

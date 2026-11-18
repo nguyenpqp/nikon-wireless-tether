@@ -1377,6 +1377,26 @@ class AdminCameraStatusTests(AdminCase):
         camera = self.status()
         self.assertEqual((camera["state"], camera["ip"]), ("logged_in", "127.0.0.1"))
 
+    def test_status_during_a_save_neither_claims_the_old_login_nor_an_outage(self):
+        """The page polls while the server swaps; either answer would send the admin to the camera for nothing."""
+        self.login(self.raw["ftp"]["port"])
+        binding, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+        real = self.station._new_ftp
+
+        def slow_bind(ftp):
+            binding.set()
+            release.wait(10)
+            return real(ftp)
+
+        with mock.patch.object(self.station, "_new_ftp", side_effect=slow_bind):
+            worker = threading.Thread(target=lambda: self.save({}, {"password": "other-pw"}))
+            worker.start()
+            self.assertTrue(binding.wait(5))
+            self.assertEqual(self.status(), {"state": "none"})
+            release.set()
+            worker.join(5)
+
     def test_new_settings_clear_a_login_made_with_the_old_ones(self):
         """The restart logged the camera out, so "logged in" would claim the camera already has the new values."""
         self.login(self.raw["ftp"]["port"])

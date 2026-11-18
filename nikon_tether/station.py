@@ -54,6 +54,8 @@ class Station:
         self.auth_failed_timeout = auth_failed_timeout
         self.camera: CameraEvent | None = None
         self.ftp: FtpService | None = None
+        # Set only when a failed save could not bring any FTP server back.
+        self._ftp_down = False
         self.viewer: ViewerServer | None = None
         self._applying = threading.Lock()
         self._dialog_lock = threading.Lock()
@@ -82,8 +84,7 @@ class Station:
         return {"settings": settings_to_json(self.settings), "addresses": self.addresses(), "saved": not self._unsaved}
 
     def camera_status(self) -> dict:
-        # A same-port save has no FTP server for a moment while it swaps.
-        if self._ftp_down() and not self._applying.locked():
+        if self._ftp_down:
             return {"camera": {"state": "ftp_down"}}
         event = self.camera
         if event is None:
@@ -102,8 +103,8 @@ class Station:
             raise Busy
         try:
             old = self.settings
-            restart_ftp = new.ftp != old.ftp or self._ftp_down()
-            changed = new != old or restart_ftp
+            restart_ftp = new.ftp != old.ftp or self._ftp_down
+            changed = new != old or self._ftp_down
             if not changed and not self._unsaved:
                 return None
             _refuse_ports_held_by_the_other_server(old, new)
@@ -126,12 +127,12 @@ class Station:
                 retired, self.viewer = self.viewer, viewer
             self.settings = new
             self._save(old, new)
-            try:
-                if changed:
+            if changed:
+                try:
                     self.on_applied(new)
-            except Exception:
-                # The servers already switched, so the reply must still go out and the retired viewer still stop.
-                log.exception("the new settings run but could not be announced")
+                except Exception:
+                    # The servers already switched, so the reply must still go out and the retired viewer still stop.
+                    log.exception("the new settings run but could not be announced")
             return retired
         finally:
             self._applying.release()
@@ -150,37 +151,40 @@ class Station:
         else:
             self._unsaved = set()
 
-    def _ftp_down(self) -> bool:
-        return self.settings.ftp is not None and self.ftp is None
-
     def _swap_ftp(self, old: FtpSettings, new: FtpSettings) -> None:
-        if self.ftp is not None and new.port == old.port:
+        same_port = new.port == old.port
+        if same_port:
             # The same port cannot be bound twice, so the old server goes first and comes back if the new one fails.
-            self.ftp.stop()
-            self.ftp = None
+            self._stop_ftp()
         try:
             fresh = _bind("ftp.port", lambda: self._new_ftp(new))
         except Exception as err:
-            if self.ftp is None:
+            if same_port or self._ftp_down:
                 self._restore_ftp(old, err)
             raise
-        if self.ftp is not None:
-            self.ftp.stop()
-        # The restart logged the camera out, so its old login no longer says anything about the new settings.
-        self.camera = None
-        fresh.start()
-        self.ftp = fresh
+        if not same_port:
+            self._stop_ftp()
+        self._start_ftp(fresh)
 
     def _restore_ftp(self, old: FtpSettings, cause: Exception) -> None:
         try:
             ftp = self._new_ftp(old)
         except Exception:
             log.exception("FTP is down: the old settings could not be restored either")
+            self._ftp_down = True
             errors = cause.errors if isinstance(cause, InvalidSettings) else {}
             raise InvalidSettings({**errors, "": FTP_DOWN}) from cause
+        self._start_ftp(ftp)
+
+    def _stop_ftp(self) -> None:
+        self.ftp.stop()
+        # Stopping logged the camera out, so its login no longer says anything about the settings that run next.
         self.camera = None
+
+    def _start_ftp(self, ftp: FtpService) -> None:
         ftp.start()
         self.ftp = ftp
+        self._ftp_down = False
 
     def _record(self, event: CameraEvent) -> None:
         self.camera = event
@@ -225,8 +229,7 @@ def _listening_on_loopback(port: int) -> bool:
     """
     for host in ("127.0.0.1", "::1"):
         try:
-            # A listener answers at once; Windows takes about 2 s to refuse a closed loopback port.
-            socket.create_connection((host, port), timeout=0.2).close()
+            socket.create_connection((host, port), timeout=1).close()
             return True
         except OSError:
             pass

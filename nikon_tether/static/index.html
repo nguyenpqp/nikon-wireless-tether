@@ -1499,10 +1499,12 @@ $("settings-form").onsubmit = async (e) => {
     let text = SAVE_ERROR_TEXT[errors[""]];
     if (!text && (errors.ftp || errors[""])) text = "Trang cần tải lại để khớp với máy chủ.";
     setNote(text ?? "Chưa lưu. Sửa các ô báo lỗi.", "error");
-    if (errors[""] === "ftp_down") pollStatus();
+    // A failed save may have restarted the old FTP server, which logs the camera out.
+    pollStatus();
     return;
   }
   if (!r.ok) {
+    pollStatus();
     setNote(r.status === 409 ? "Đang áp dụng một thay đổi khác, thử lại sau giây lát." : `Không lưu được: ${await r.text()}`, "error");
     return;
   }

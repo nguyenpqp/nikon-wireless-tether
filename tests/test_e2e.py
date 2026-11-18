@@ -41,6 +41,18 @@ logging.basicConfig(level=logging.ERROR)
 USER, PASSWORD = "nikon", "secret-pw"
 
 
+def setUpModule():
+    """No test may move a file into the Trash of the machine running it; DeleteTests swaps in a scratch folder."""
+
+    def real_trash(path):
+        raise AssertionError(f"a test reached the real Trash with {path}")
+
+    for name, fake in (("move", real_trash), ("available", lambda directory: True)):
+        patcher = mock.patch(f"nikon_tether.trash.{name}", fake)
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
+
+
 def make_jpeg(seed: int = 0, size=(1200, 800), orientation: int | None = None) -> bytes:
     rng = random.Random(seed)
     base = Image.frombytes("RGB", (60, 40), rng.randbytes(60 * 40 * 3)).resize(size, Image.BICUBIC)
@@ -1051,12 +1063,12 @@ class FolderSwitchTests(AppCase):
         return [p["name"] for p in self.json_get("/api/photos")["photos"]]
 
     def test_viewer_on_this_computer_sees_the_full_path_and_may_change_it(self):
-        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True})
+        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True, "trash": True})
 
     def test_lan_viewer_sees_only_the_folder_name_and_cannot_change_it(self):
         """Anyone on the shoot's Wi-Fi can open the viewer; they must not learn the PC's paths or move the shoot."""
         with mock.patch("nikon_tether.web.is_loopback", return_value=False):
-            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False, "local": False})
+            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False, "local": False, "trash": None})
             self.assertEqual(self.choose()[0], 403)
         self.chooser.assert_not_called()
 
@@ -1090,7 +1102,7 @@ class FolderSwitchTests(AppCase):
         status, body = self.choose()
 
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True})
+        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True, "trash": True})
         self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2", "epoch": self.json_get("/api/photos")["epoch"]}))
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])
         self.assertEqual(self.http_get("/photos/DSC_0100.JPG")[2], (self.other / "DSC_0100.JPG").read_bytes())
@@ -1207,6 +1219,172 @@ class FolderSwitchTests(AppCase):
         worker.join(5)
         self.assertEqual(first, [(200, {"changed": False})])
         self.assertEqual(self.chooser.call_count, 1)
+
+
+class DeleteTests(AppCase):
+    def setUp(self):
+        super().setUp()
+        self.trash_dir = self.root / "Trash"
+        self.trash_dir.mkdir()
+        self.has_trash = True
+        self.trash_move = mock.Mock(side_effect=lambda path: shutil.move(path, self.trash_dir / path.name))
+        for name, fake in (("move", self.trash_move), ("available", lambda directory: self.has_trash)):
+            patcher = mock.patch(f"nikon_tether.trash.{name}", fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.originals = {}
+        now = time.time()
+        for i in range(4):
+            path = self.photos_dir / f"DSC_000{i}.JPG"
+            path.write_bytes(make_jpeg(seed=40 + i, size=(120, 80)))
+            os.utime(path, (now - 100 + i, now - 100 + i))
+            self.originals[path.name] = path.read_bytes()
+        self.library.scan()
+
+    def delete(self, indexes: list[int], epoch: str | None = None, permanent: bool = False, origin: str | None = "",
+               content_type: str | None = "application/json") -> tuple[int, dict | bytes]:
+        body = json.dumps({"epoch": epoch or self.epoch(), "indexes": indexes, "permanent": permanent}).encode()
+        return post_from_viewer(self.web.port, "/api/photos/delete", origin, content_type, body)
+
+    def epoch(self) -> str:
+        return self.json_get("/api/photos")["epoch"]
+
+    def listed(self) -> list[tuple[int, str]]:
+        return [(p["index"], p["name"]) for p in self.json_get("/api/photos")["photos"]]
+
+    def on_disk(self) -> list[str]:
+        return sorted(p.name for p in self.photos_dir.glob("*.JPG"))
+
+    def renditions(self, name: str) -> list[bool]:
+        return [(self.photos_dir / kind.dir / name).exists() for kind in RENDITIONS]
+
+    def test_lan_viewer_cannot_delete(self):
+        """Anyone on the shoot's Wi-Fi can open the viewer; only the PC's own browser may throw photos away."""
+        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+            self.assertEqual(self.delete([0])[0], 403)
+        self.assertEqual(len(self.on_disk()), 4)
+        self.trash_move.assert_not_called()
+
+    def test_delete_refuses_requests_not_sent_by_this_viewer(self):
+        """Any web page open in the PC's browser also connects from loopback, and must not be able to empty the folder."""
+        epoch = self.epoch()
+        for origin, content_type in not_from_this_viewer(self.web.port):
+            with self.subTest(origin=origin, content_type=content_type):
+                self.assertEqual(self.delete([0, 1, 2, 3], epoch, origin=origin, content_type=content_type)[0], 403)
+        self.assertEqual(len(self.on_disk()), 4)
+        self.trash_move.assert_not_called()
+
+    def test_deleted_photo_goes_to_the_trash_without_its_renditions_and_open_pages_hear_of_it(self):
+        """The admin culls a shot: it must be restorable from the Trash, its cached copies must not linger, and every viewer must drop it."""
+        for name in self.originals:
+            for route in ("/thumbs/", "/previews/"):
+                self.assertEqual(self.http_get(route + name)[0], 200)
+        before = self.epoch()
+        sse = SSEClient(self.web.port)
+        self.addCleanup(sse.close)
+
+        self.assertEqual(self.delete([1], before), (200, {"deleted": ["DSC_0001.JPG"], "failed": []}))
+
+        self.assertEqual((self.trash_dir / "DSC_0001.JPG").read_bytes(), self.originals["DSC_0001.JPG"])
+        self.assertEqual(self.on_disk(), ["DSC_0000.JPG", "DSC_0002.JPG", "DSC_0003.JPG"])
+        self.assertEqual(self.renditions("DSC_0001.JPG"), [False, False])
+        self.assertEqual(self.renditions("DSC_0002.JPG"), [True, True])
+        name, event, _ = sse.events.get(timeout=5)
+        after = self.epoch()
+        self.assertNotEqual(after, before, "indexes moved, so a page still asking by the old ones must be able to tell")
+        self.assertEqual((name, event), ("photos-deleted", {"epoch": before, "next_epoch": after, "indexes": [1], "total": 3}))
+        self.assertEqual(self.listed(), [(0, "DSC_0000.JPG"), (1, "DSC_0002.JPG"), (2, "DSC_0003.JPG")])
+        self.assertEqual(self.http_get("/photos/DSC_0001.JPG")[0], 404)
+
+    def test_many_photos_go_at_once_and_the_next_shot_takes_the_next_index(self):
+        """Pages append a new shot at index total, so the listing left after a delete must be dense again."""
+        self.assertEqual(self.delete([3, 0, 2]), (200, {"deleted": ["DSC_0000.JPG", "DSC_0002.JPG", "DSC_0003.JPG"], "failed": []}))
+        self.assertEqual(self.listed(), [(0, "DSC_0001.JPG")])
+        sse = SSEClient(self.web.port)
+        self.addCleanup(sse.close)
+        self.upload(self.connect_ftp(), "DSC_0004.JPG", make_jpeg(seed=50))
+        name, added, _ = sse.events.get(timeout=5)
+        self.assertEqual((name, added["index"], added["epoch"]), ("photo-added", 1, self.epoch()))
+
+    def test_delete_asked_from_a_listing_that_changed_is_refused(self):
+        """Indexes only mean something within one listing: after a folder switch they point at other photos with possibly the same names."""
+        before = self.epoch()
+        other = self.root / "shoot2"
+        other.mkdir()
+        (other / "DSC_0000.JPG").write_bytes(make_jpeg(seed=60))
+        self.library.switch(other)
+        self.assertEqual(self.delete([0], before), (409, {"error": "stale"}))
+        self.assertTrue((other / "DSC_0000.JPG").exists())
+
+        self.library.switch(self.photos_dir)
+        first = self.epoch()
+        self.assertEqual(self.delete([0], first)[0], 200)
+        self.assertEqual(self.delete([0], first), (409, {"error": "stale"}), "the photo at index 0 is now another one")
+        self.assertEqual(self.on_disk(), ["DSC_0001.JPG", "DSC_0002.JPG", "DSC_0003.JPG"])
+
+    def test_delete_happens_only_the_way_the_popup_said(self):
+        """The popup tells the admin whether photos go to the Trash or are gone for good, and the server must not do the other."""
+        status, _, body = self.http_get("/api/folder")
+        self.assertIs(json.loads(body)["trash"], True)
+        self.assertEqual(self.delete([0], permanent=True), (409, {"error": "trash"}))
+
+        self.has_trash = False
+        status, _, body = self.http_get("/api/folder")
+        self.assertIs(json.loads(body)["trash"], False)
+        self.assertEqual(self.delete([0], permanent=False), (409, {"error": "trash"}))
+        self.assertEqual(len(self.on_disk()), 4)
+
+        self.assertEqual(self.delete([0], permanent=True), (200, {"deleted": ["DSC_0000.JPG"], "failed": []}))
+        self.assertEqual(self.on_disk(), ["DSC_0001.JPG", "DSC_0002.JPG", "DSC_0003.JPG"])
+        self.trash_move.assert_not_called()
+
+    def test_photo_still_being_received_stays_and_the_others_still_go(self):
+        """With --no-ftp another server may still be writing a listed photo; moving it mid-write would split the shot."""
+        with (self.photos_dir / "DSC_0001.JPG").open("ab") as f:
+            f.write(b"more")
+        self.assertEqual(self.delete([0, 1]), (200, {"deleted": ["DSC_0000.JPG"], "failed": [{"name": "DSC_0001.JPG", "reason": "receiving"}]}))
+        self.assertEqual(self.listed()[0], (0, "DSC_0001.JPG"))
+
+    def test_photo_the_trash_refuses_is_reported_and_the_others_still_go(self):
+        def refuse_one(path):
+            if path.name == "DSC_0002.JPG":
+                raise PermissionError(13, "Permission denied")
+            shutil.move(path, self.trash_dir / path.name)
+
+        self.trash_move.side_effect = refuse_one
+        self.assertEqual(self.delete([1, 2]), (200, {"deleted": ["DSC_0001.JPG"], "failed": [{"name": "DSC_0002.JPG", "reason": "failed"}]}))
+        self.assertEqual(self.listed(), [(0, "DSC_0000.JPG"), (1, "DSC_0002.JPG"), (2, "DSC_0003.JPG")])
+        self.assertIn("DSC_0002.JPG", self.on_disk())
+
+    def test_photo_already_removed_by_hand_leaves_the_listing(self):
+        (self.photos_dir / "DSC_0000.JPG").unlink()
+        self.assertEqual(self.delete([0]), (200, {"deleted": ["DSC_0000.JPG"], "failed": []}))
+        self.assertEqual(len(self.listed()), 3)
+
+    def test_malformed_requests_delete_nothing(self):
+        epoch = self.epoch()
+        bodies = [b"not json", b"[]", b"{}"] + [
+            json.dumps({"epoch": epoch, "indexes": [0], "permanent": False, **change}).encode()
+            for change in ({"indexes": "0"}, {"indexes": [True]}, {"indexes": [0.0]}, {"indexes": [4]}, {"indexes": [-1]},
+                           {"permanent": "no"}, {"epoch": 1})
+        ] + [json.dumps({"epoch": epoch, "indexes": [0]}).encode()]
+        for body in bodies:
+            with self.subTest(body):
+                self.assertEqual(post_from_viewer(self.web.port, "/api/photos/delete", body=body)[0], 400)
+        self.assertEqual(len(self.on_disk()), 4)
+
+    def test_selection_larger_than_the_old_body_limit_still_goes_in_one_request(self):
+        """Selecting a whole large folder sends one index per photo, well past the 64 KB the other routes need."""
+        body = json.dumps({"epoch": self.epoch(), "indexes": [0] * 40000, "permanent": False}).encode()
+        self.assertGreater(len(body), 65536)
+        self.assertEqual(post_from_viewer(self.web.port, "/api/photos/delete", body=body), (200, {"deleted": ["DSC_0000.JPG"], "failed": []}))
+
+    def test_new_shots_are_still_rendered_after_a_delete(self):
+        """The prerenderer listens to the same events, and a delete must not stop it."""
+        self.assertEqual(self.delete([0])[0], 200)
+        self.upload(self.connect_ftp(), "DSC_0009.JPG", make_jpeg(seed=9, size=(3000, 2000)))
+        rendered = [self.photos_dir / kind.dir / "DSC_0009.JPG" for kind in RENDITIONS]
+        self.assertTrue(wait_until(lambda: all(p.exists() for p in rendered), timeout=10))
 
 
 class FolderSwitchLaunchTests(unittest.TestCase):

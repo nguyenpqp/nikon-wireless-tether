@@ -8,12 +8,15 @@ import shutil
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
+from typing import Literal
 
 from PIL import Image, ImageOps
+
+from . import trash
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +55,14 @@ class IncompleteJpeg(ValueError):
 
 class Abandoned(Exception):
     """Nobody waits for the rendition any more."""
+
+
+class Refused(Exception):
+    """A delete asked from a listing that has changed since ("stale"), or promised a Trash the folder no longer matches ("trash")."""
+
+    def __init__(self, reason: Literal["stale", "trash"]):
+        super().__init__(reason)
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -95,6 +106,22 @@ class Added:
 class FolderChanged:
     name: str
     epoch: str
+
+
+@dataclass(frozen=True)
+class Deleted:
+    """indexes are in the listing epoch; the rest of it, renumbered from 0 in the same order, is the listing next_epoch."""
+
+    epoch: str
+    next_epoch: str
+    indexes: tuple[int, ...]
+    total: int
+
+
+@dataclass(frozen=True)
+class Deletion:
+    deleted: list[Photo]
+    failed: list[tuple[Photo, Literal["receiving", "failed"]]]
 
 
 def folder_name(directory: Path) -> str:
@@ -196,6 +223,7 @@ class PhotoLibrary:
         self._details: dict[str, Details] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
+        self._deleting = threading.Lock()
         self._render_locks: dict[Path, threading.Lock] = {}
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
 
@@ -247,6 +275,70 @@ class PhotoLibrary:
                 q.put(Added(self.epoch, photo))
         log.info("new photo %s", photo.name)
         return photo
+
+    def delete(self, epoch: str, indexes: Iterable[int], permanent: bool) -> Deletion:
+        """permanent is what the admin was told: True only when the folder has no Trash. Raises IndexError for an index not in the listing."""
+        with self._deleting:
+            with self._lock:
+                if epoch != self.epoch:
+                    raise Refused("stale")
+                wanted = sorted(set(indexes))
+                if wanted and not 0 <= wanted[0] <= wanted[-1] < len(self._photos):
+                    raise IndexError("not an index of this listing")
+                chosen = [self._photos[i] for i in wanted]
+                directory = self.directory
+            if trash.available(directory) == permanent:
+                raise Refused("trash")
+            deleted, failed = [], []
+            for photo in chosen:
+                path = directory / photo.name
+                try:
+                    if path.stat().st_size != photo.bytes:
+                        failed.append((photo, "receiving"))
+                        continue
+                    if permanent:
+                        path.unlink()
+                    else:
+                        trash.move(path)
+                except FileNotFoundError:
+                    pass
+                except OSError as err:
+                    log.warning("cannot delete %s: %s", photo.name, err)
+                    failed.append((photo, "failed"))
+                    continue
+                self._drop_renditions(path)
+                deleted.append(photo)
+            if deleted:
+                self._unlist(epoch, deleted)
+        log.info("deleted %d photos, %d failed", len(deleted), len(failed))
+        return Deletion(deleted, failed)
+
+    def _drop_renditions(self, source: Path) -> None:
+        for kind in RENDITIONS:
+            target = source.parent / kind.dir / source.name
+            with self._lock:
+                render_lock = self._render_locks.setdefault(target, threading.Lock())
+            # A render already under way would write the file back after it was removed.
+            with render_lock:
+                for leftover in (target, target.with_name(target.name + ".tmp")):
+                    try:
+                        leftover.unlink(missing_ok=True)
+                    except OSError as err:
+                        log.warning("cannot remove %s: %s", leftover, err)
+
+    def _unlist(self, epoch: str, deleted: list[Photo]) -> None:
+        with self._lock:
+            if self.epoch != epoch:
+                return
+            gone = {p.name for p in deleted}
+            self._photos = [replace(p, index=i) for i, p in enumerate(p for p in self._photos if p.name not in gone)]
+            self._by_name = {p.name: p for p in self._photos}
+            for name in gone:
+                self._details.pop(name, None)
+            self.epoch = uuid.uuid4().hex[:12]
+            event = Deleted(epoch, self.epoch, tuple(sorted(p.index for p in deleted)), len(self._photos))
+            for q in self._subscribers:
+                q.put(event)
 
     def subscribe(self) -> queue.Queue:
         q: queue.Queue = queue.Queue()
@@ -423,7 +515,7 @@ class Prerenderer:
                 return
             if isinstance(event, FolderChanged):
                 pending = []
-            else:
+            elif isinstance(event, Added):
                 pending += [(kind, event.photo.name) for kind in reversed(RENDITIONS)]
 
     def _render(self, kind: Rendition, name: str) -> None:

@@ -10,13 +10,14 @@ import socket
 import sys
 import threading
 from collections.abc import Callable
+from dataclasses import asdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import folder_dialog
-from .library import PREVIEW, THUMB, Abandoned, FolderChanged, PhotoLibrary, Rendition, folder_name
+from . import folder_dialog, trash
+from .library import PREVIEW, THUMB, Abandoned, Added, FolderChanged, PhotoLibrary, Refused, Rendition, folder_name
 from .settings import INVALID, Busy, InvalidSettings
 
 if TYPE_CHECKING:
@@ -29,6 +30,8 @@ INDEX = STATIC / "index.html"
 QR_SCRIPT = STATIC / "qrcode.js"
 HEARTBEAT_SECONDS = 15
 PAGE_DEFAULT, PAGE_MAX = 200, 1000
+# Deleting every photo of a large folder at once lists each index.
+BODY_MAX = 1 << 20
 # Photo names are unique (uploads never overwrite) and the page adds ?v=<received_at>, so caching is safe.
 # Long shoots on phones: a browser may keep a photo for a few hours of stepping back and forth, not for good.
 IMAGE_CACHE = "private, max-age=21600"
@@ -118,10 +121,11 @@ class _Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
-        body = self.rfile.read(min(max(length, 0), 65536))
+        body = self.rfile.read(min(max(length, 0), BODY_MAX))
         self.close_connection = True
         path = urlsplit(self.path).path
-        routes = ["/api/folder/choose", "/api/folder/open"] + (["/api/admin/settings"] if self.server.station else [])
+        routes = ["/api/folder/choose", "/api/folder/open", "/api/photos/delete"]
+        routes += ["/api/admin/settings"] if self.server.station else []
         if not host_allowed(self.headers.get("Host")):
             self._send(403, b"forbidden host", "text/plain")
         elif path not in routes:
@@ -132,6 +136,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._apply_settings(body)
         elif path == "/api/folder/open":
             self._open_folder()
+        elif path == "/api/photos/delete":
+            self._delete_photos(body)
         elif not self._can_change_folder():
             self._send(403, b"this server cannot change the folder", "text/plain")
         elif not self.server.dialog_lock.acquire(blocking=False):
@@ -178,6 +184,29 @@ class _Handler(BaseHTTPRequestHandler):
             if retired is not None:
                 # The page goes to the new port, and nothing else holds this server any more, so it must stop even if the reply failed.
                 retired.stop()
+
+    def _delete_photos(self, body: bytes):
+        try:
+            raw = json.loads(body)
+            epoch, indexes, permanent = raw["epoch"], raw["indexes"], raw["permanent"]
+            valid = isinstance(epoch, str) and isinstance(indexes, list) and all(type(i) is int for i in indexes) and type(permanent) is bool
+        except (ValueError, TypeError, KeyError):
+            valid = False
+        if not valid:
+            self._send(400, b'body must be {"epoch": string, "indexes": [integer], "permanent": boolean}', "text/plain")
+            return
+        try:
+            result = self.server.library.delete(epoch, indexes, permanent)
+        except Refused as refused:
+            self._send_json(409, {"error": refused.reason})
+            return
+        except IndexError:
+            self._send(400, b"an index is not in the listing", "text/plain")
+            return
+        self._send_json(200, {
+            "deleted": [p.name for p in result.deleted],
+            "failed": [{"name": p.name, "reason": reason} for p, reason in result.failed],
+        })
 
     def _choose_folder(self):
         library = self.server.library
@@ -226,6 +255,7 @@ class _Handler(BaseHTTPRequestHandler):
             "path": str(directory) if self._is_local() else None,
             "can_change": self._can_change_folder(),
             "local": self._is_local(),
+            "trash": trash.available(directory) if self._is_local() else None,
         }
 
     def _send_json(self, status: int, data: dict):
@@ -316,8 +346,10 @@ class _Handler(BaseHTTPRequestHandler):
                     continue
                 if isinstance(item, FolderChanged):
                     event, data = "folder-changed", {"name": item.name, "epoch": item.epoch}
-                else:
+                elif isinstance(item, Added):
                     event, data = "photo-added", {**item.photo.to_dict(), "epoch": item.epoch}
+                else:
+                    event, data = "photos-deleted", asdict(item)
                 self.wfile.write(f"event: {event}\ndata: {json.dumps(data)}\n\n".encode())
         except OSError:
             pass

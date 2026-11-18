@@ -157,7 +157,8 @@ body.ios #photo:not(.full) { -webkit-touch-callout: none; }
   background: transparent;
   cursor: pointer;
 }
-.barbtn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.08); }
+/* Without specificity of its own, so any state colour on a button outranks the hover tint. */
+.barbtn:where(:hover:not(:disabled)) { background: rgba(255, 255, 255, 0.08); }
 #download { padding: 0 5px; color: inherit; font-size: 11px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 body:not(.client) #download { display: none; }
 /* All three states share one cell, so arming a re-download never changes the button's width. */
@@ -196,8 +197,7 @@ body:not([data-view="opened"]) #close, body:not([data-view="opened"]) #live-lb {
 #exposure { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 2px 14px; }
 #meta { margin-top: 4px; color: var(--dim); }
 #meta div { overflow-wrap: anywhere; }
-/* As specific as .barbtn:hover, so hovering keeps the highlight. */
-.barbtn.live[data-state="unseen"] { background: var(--accent); border-color: transparent; color: #1a0b05; }
+.live[data-state="unseen"] { background: var(--accent); border-color: transparent; color: #1a0b05; }
 .live:disabled { opacity: 0.35; cursor: default; }
 /* The lightbox covers the grid without hiding it, so the grid keeps its layout and scroll position underneath. */
 [data-view="opened"] #stage::after { content: ""; position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.85); }
@@ -463,7 +463,7 @@ body.client .thumb.got::after {
               <li data-mode="ap">Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile › Connection wizard</span>. Đặt tên profile, chọn <span class="menu">Direct connection to computer</span>. Máy ảnh hiện SSID và encryption key.</li>
               <li data-mode="ap">Trên máy tính này: mở danh sách Wi-Fi (macOS: biểu tượng Wi-Fi trên thanh menu; Windows: biểu tượng mạng trên taskbar), chọn SSID của máy ảnh và nhập encryption key. Máy tính sẽ mất Internet trong lúc nối, trừ khi còn có kết nối mạng dây.</li>
               <li data-mode="hotspot">
-                <span data-os="windows">Trên máy tính này: <span class="menu">Settings › Network &amp; Internet › Mobile hotspot</span>. Mobile hotspot chỉ bật được khi máy đang có kết nối khác để chia sẻ (dây mạng hoặc Wi-Fi); không có thì dùng một trong hai cách kia. Bật Mobile hotspot; tên Wi-Fi (Network name) và mật khẩu (Network password) hiện ngay ở đó, bấm Edit để đổi. Nếu Windows hỏi cho Python qua tường lửa, cho phép cả mạng này; đã lỡ chặn thì mở <span class="menu">Windows Defender Firewall › Allow an app through firewall</span> và tích Python.</span>
+                <span data-os="windows">Trên máy tính này: <span class="menu">Settings › Network &amp; Internet › Mobile hotspot</span>. Mobile hotspot chỉ bật được khi máy đang có kết nối khác để chia sẻ (dây mạng, Wi-Fi hoặc dữ liệu di động); không có thì dùng một trong hai cách kia. Bật Mobile hotspot; tên Wi-Fi (Network name) và mật khẩu (Network password) hiện ngay ở đó, bấm Edit để đổi. Nếu Windows hỏi cho Python qua tường lửa, cho phép cả mạng này; đã lỡ chặn thì mở <span class="menu">Windows Defender Firewall › Allow an app through firewall</span> và tích Python.</span>
                 <span data-os="mac">Trên máy Mac này: <span class="menu">System Settings › General › Sharing › Internet Sharing</span>, bấm (i). Ở <span class="menu">Share your connection from</span> chọn kết nối đang có Internet (dây mạng, iPhone qua USB…), ở <span class="menu">To devices using</span> chọn Wi-Fi, đặt tên và mật khẩu ở <span class="menu">Wi-Fi Options</span>, rồi bật Internet Sharing. Mac cần một kết nối khác ngoài Wi-Fi, vì Wi-Fi không chia sẻ được qua chính nó; Mac chỉ có Wi-Fi thì dùng một trong hai cách kia.</span>
                 <span data-os="android">Trên điện thoại này: <span class="menu">Cài đặt › Mạng và Internet › Điểm phát sóng và chia sẻ kết nối › Điểm phát sóng Wi-Fi</span> (tên mục khác nhau tùy hãng máy). Bật điểm phát sóng, xem tên Wi-Fi và mật khẩu ở đó. Phát Wi-Fi tốn pin, nên cắm sạc.</span>
                 <span class="os-pick">Máy khác: <button type="button" data-pick="windows">Windows</button><button type="button" data-pick="mac">macOS</button><button type="button" data-pick="android">Android</button></span>
@@ -472,7 +472,7 @@ body.client .thumb.got::after {
               <li>
                 <span data-mode="router">Nhập thông tin FTP server:</span>
                 <span data-mode="ap">Nhập thông tin FTP server vào máy ảnh. Address là IP mới của máy tính trong Wi-Fi của máy ảnh; bảng dưới đây tự cập nhật IP sau khi máy tính nối xong.</span>
-                <span data-mode="hotspot">Nhập thông tin FTP server vào máy ảnh. Address là IP của máy này trong Wi-Fi nó phát: bảng dưới đây có thêm IP đó vài giây sau khi bật phát Wi-Fi, IP còn lại là của mạng cũ. IP này có thể đổi ở lần bật sau, nhất là trên Android; khi đó sửa Address trong profile máy ảnh.</span>
+                <span data-mode="hotspot">Nhập thông tin FTP server vào máy ảnh. Address là IP của máy này trong Wi-Fi nó phát. Bảng dưới đây tự cập nhật vài giây sau khi bật phát Wi-Fi; có nhiều IP thì IP vừa hiện thêm là IP cần dùng. Lần sau máy ảnh không kết nối được thì xem lại IP ở đây và sửa Address trong profile máy ảnh.</span>
                 <dl class="values">
                   <dt>Server type</dt><dd>FTP</dd>
                   <dt>Address</dt><dd id="v-address"></dd>

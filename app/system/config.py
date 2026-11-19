@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 import threading
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 
 class ConfigFile:
@@ -34,10 +37,31 @@ class ConfigFile:
                 self._data.pop(key, None)
             partial = self.path.with_name(self.path.name + ".tmp")
             fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self._data, f, indent=2)
-            # A crash mid-write would otherwise leave a file that stops the next launch.
-            os.replace(partial, self.path)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(self._data, f, indent=2)
+                    f.flush()
+                    # Without it a power cut can keep the rename but not the contents, leaving an empty file.
+                    os.fsync(f.fileno())
+                os.replace(partial, self.path)
+            except OSError:
+                partial.unlink(missing_ok=True)
+                raise
+            _sync_folder(self.path.parent)
+
+
+def _sync_folder(folder: Path) -> None:
+    """Makes the rename itself survive a power cut; the save already happened, so a failure here is only logged."""
+    if os.name == "nt":
+        return
+    try:
+        fd = os.open(folder, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError as err:
+        log.warning("cannot flush %s to disk: %s", folder, err)
 
 
 def _read(path: Path) -> dict:

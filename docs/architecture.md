@@ -232,12 +232,22 @@ Mỗi giới hạn dưới đây áp dụng cho từng server riêng, nên trìn
 | --- | --- | --- |
 | Kết nối HTTP cùng lúc | `MAX_CONNECTIONS` = 256 | `process_request` trả ngay `503` với `Retry-After: 2` rồi đóng. |
 | Kết nối im lặng | `IDLE_SECONDS` = 60 | Kết nối bị đóng. |
+| Thời gian gửi dòng request và header | `HEAD_SECONDS` = 10, tính từ lúc kết nối mở hoặc từ byte đầu của request sau | `service_actions` đóng kết nối, và `parse_request` không chạy request bị cắt giữa header. |
+| Chỗ cho người mới khi hết kết nối | `RECLAIM_IDLE_SECONDS` = 1, `RECLAIM_HEAD_SECONDS` = 2 | `_close_idle` đóng kết nối đã trả lời và chờ lâu nhất, nếu không có thì kết nối đang gửi header lâu nhất. |
+| Thời gian gửi câu trả lời có `Content-Length` | `SEND_GRACE_SECONDS` = 10 cộng độ dài chia `SEND_MIN_BYTES_PER_SECOND` = 16 KiB/s | Kết nối bị đóng. Luồng `/events` không có độ dài nên không bị tính giờ. |
 | Luồng `/events` cùng lúc | `MAX_STREAMS` = `MAX_CONNECTIONS // 2` = 128 | Luồng cũ nhất bị đóng, luồng mới vẫn mở. Một nửa số kết nối luôn còn cho ảnh. |
 | Request mỗi người xem album | `RATE_PER_SECOND` = 200, `RATE_BURST` = 2000 | `429` với `Retry-After: 1`. Chỉ trên cổng album. |
 | Luồng `/events` mỗi người xem album | `STREAMS_PER_CLIENT` = 16 | `429`, không có `Retry-After`. Chỉ trên cổng album. |
+| Request đang chạy mỗi người xem album | `REQUESTS_PER_CLIENT` = 32, tính cả luồng `/events` | `429` với `Retry-After: 1`. Chỉ trên cổng album. |
 | Body của POST | `BODY_MAX` = 64 KiB, `DELETE_BODY_MAX` = 1 MiB cho `/api/photos/delete` | Phần thừa không được đọc. |
 | Socket FTP | `FTP_CONNECTIONS` = 64, tính cả cổng nghe và kết nối dữ liệu | pyftpdlib trả `421`. |
 | Phiên FTP mỗi IP | `FTP_CONNECTIONS_PER_IP` = 8 | `handle_max_cons_per_ip` đóng phiên cũ nhất của IP đó, vì máy ảnh rớt Wi-Fi để lại phiên trông như còn mở. |
+| Thời gian để đăng nhập FTP | `LOGIN_SECONDS` = 30 | `421`, phiên bị đóng. Máy ảnh đăng nhập ngay sau khi kết nối. |
+| Đăng nhập FTP sai mỗi IP | `FAILED_LOGINS` = 10, `LOCKOUT_SECONDS` = 600 | IP đó nhận `421` trong 10 phút, kể cả với mật khẩu đúng. Ghi log một lần. |
+
+Một kết nối HTTP luôn ở một trong ba pha của `Phase`. `HEAD` là đang nhận dòng request và header, `WORKING` là đang chạy request, `IDLE` là đã trả lời và chờ request sau. Server giữ pha, lúc vào pha và hạn chót của mỗi kết nối trong `_connections`, nên hạn chót của header, hạn chót của câu trả lời, việc nhường chỗ cho người mới và số request của mỗi người xem đều đọc cùng một bảng. Timeout của socket chỉ tính cho từng lần `recv`, nên một header gửi từng byte cách nhau dưới 60 giây không bao giờ hết hạn theo nó. Vì vậy hạn chót được kiểm trong `service_actions`, mà `serve_forever` gọi mỗi 0,5 giây.
+
+Số request mỗi người xem được đếm theo request chứ không theo kết nối, vì proxy của Funnel gửi request của mọi người xem qua cùng vài kết nối. Người xem là mục cuối của `X-Forwarded-For`, chỉ khi kết nối từ loopback. Proxy của Tailscale (`ipn/ipnlocal/serve.go`, hàm `addProxyForwardedHeaders`) là một `httputil.ReverseProxy` dùng `Rewrite`. Go xóa `X-Forwarded-For` mà người xem gửi trước khi gọi `Rewrite`, rồi Tailscale đặt header này bằng địa chỉ của người xem. Một proxy nối thêm thay vì đặt lại thì để mục của nó ở cuối, nên lấy mục cuối đúng trong cả hai trường hợp. Người xem gửi gì ở các mục trước đều không đổi được người xem là ai. IPv6 được tính theo khối /64, vì một nhà hay một máy thuê được cả khối đó.
 
 `RATE_BURST` đủ cho một lần lướt nhanh qua lưới 3000 ảnh, khoảng 200 ảnh thu nhỏ mỗi giây trong 15 giây. Một điện thoại đang xem lưới giữ khoảng 6 kết nối.
 

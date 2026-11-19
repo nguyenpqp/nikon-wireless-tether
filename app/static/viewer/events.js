@@ -1,8 +1,11 @@
-function connect() {
+function connect(listed) {
   const es = new EventSource("events");
   es.onopen = () => {
     setOnline(true);
-    sync();
+    // The first list was asked for before the stream subscribed, so a photo added in between shows only in a fresh count.
+    if (listed) listed.then(resync);
+    else sync();
+    listed = null;
   };
   es.onerror = () => {
     setOnline(false);
@@ -76,4 +79,5 @@ if (history.state?.opened) history.replaceState(null, "");
 $("info-toggle").setAttribute("aria-expanded", String(stored("details") === "1"));
 applyMode();
 renderChrome();
-connect();
+// Beside the event stream rather than after it opens, which over a slow link costs a whole round trip.
+connect(sync());

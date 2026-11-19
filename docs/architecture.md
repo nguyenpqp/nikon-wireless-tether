@@ -258,6 +258,7 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 ### Server bận và mất kết nối
 
 - `getJson` gặp `503` hoặc `429` thì chờ theo `Retry-After` (thiếu thì `BUSY_MS`, 2 giây), gấp đôi mỗi lần với độ lệch ngẫu nhiên, nhiều nhất `BUSY_RETRIES` lần. Thẻ `<img>` không đọc được header nên ảnh luôn chờ 2 giây.
+- Trang hỏi danh sách (`sync()`) ngay khi script chạy, cùng lúc với `connect()`, không chờ luồng sự kiện mở, vì qua link chậm việc chờ đó mất một lượt đi về. Danh sách đầu có thể được lấy trước khi luồng bắt đầu nghe, nên lần mở luồng đầu tiên, khi danh sách đã về, trang gọi `resync()` một lần. Ảnh tới giữa hai lúc đó làm `total` khác và trang đồng bộ lại. Những lần mở luồng sau, trang đồng bộ lại cả danh sách.
 - `connect()` mở `EventSource("events")`. Trình duyệt tự kết nối lại sau 2 giây (`retry: 2000` từ server). Khi server trả lỗi, như `403` của link album đã đổi, trang tự mở lại luồng.
 - `resync()` hỏi `api/photos?limit=1` mỗi `RESYNC_MS` (10 giây) và khi tab hiện lại, cửa sổ được chọn hoặc có mạng lại. `epoch` hay `total` khác thì trang đồng bộ lại. Nhờ đó ảnh mới vẫn tới khi proxy hay mạng di động chặn luồng sự kiện.
 

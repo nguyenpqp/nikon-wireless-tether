@@ -140,7 +140,10 @@ header h1, #status { flex: none; white-space: nowrap; }
 }
 #hint-prev { left: 12px; transform: scaleX(-1); }
 #hint-next { right: 12px; }
-#scroller.zoomed .hint { opacity: 0; }
+/* While shown, an arrow is a button of its own: a click on it steps at once and never counts toward a double click. */
+.hint.live { pointer-events: auto; cursor: pointer; }
+.hint.held { opacity: 0.9; }
+#scroller.zoomed .hint { opacity: 0; pointer-events: none; }
 #ghost { position: fixed; left: 0; top: 0; z-index: 12; max-width: none; transform-origin: 0 0; pointer-events: none; }
 /* iOS saves whatever src the image shows at the moment of the long-press, so only the full photo offers that menu. */
 /* Only the original may be saved: no long-press menu or drag on thumbnails, stand-ins or the preview. */
@@ -1829,8 +1832,36 @@ function slide(by, { quick = false } = {}) {
 function flashHint(side) {
   const h = hints[side];
   h.flash?.cancel();
+  h.classList.add("live");
+  if (h.classList.contains("held")) return;
   const frames = calm() ? [{ opacity: 0.9 }, { opacity: 0.9 }] : [{ opacity: 0 }, { opacity: 0.9, offset: 0.15 }, { opacity: 0.9, offset: 0.6 }, { opacity: 0 }];
   h.flash = h.animate(frames, { duration: 700, easing: "ease-out" });
+  h.flash.onfinish = () => h.classList.contains("held") || h.classList.remove("live");
+}
+
+for (const [key, h] of Object.entries(hints)) {
+  const side = Number(key);
+  let pressed = false;
+  h.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    pressed = true;
+  });
+  h.addEventListener("pointerup", (e) => {
+    if (!pressed) return;
+    pressed = false;
+    e.stopPropagation();
+    slide(side);
+    if (!canStep(side)) h.classList.remove("held", "live");
+  });
+  h.addEventListener("pointerenter", (e) => {
+    if (e.pointerType !== "mouse" || !h.classList.contains("live")) return;
+    h.flash?.cancel();
+    h.classList.add("held");
+  });
+  h.addEventListener("pointerleave", () => {
+    pressed = false;
+    h.classList.remove("held", "live");
+  });
 }
 
 let hoverX = null;

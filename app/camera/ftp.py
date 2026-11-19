@@ -128,14 +128,16 @@ class _TetherHandler(FTPHandler):
         self.call_later(LOGIN_SECONDS, self._end_unauthenticated)
 
     def _end_unauthenticated(self):
-        if self.authenticated:
-            return
-        if self._fileno not in self.ioloop.socket_map:
-            # pyftpdlib parks the session while it delays a failed login's reply, and its wake-up would revive a closed one.
-            self.call_later(self.auth_failed_timeout, self._end_unauthenticated)
-            return
-        self.respond("421 Login timed out.")
-        self.close_when_done()
+        if not self.authenticated:
+            self.respond("421 Login timed out.")
+            # Not close_when_done: a client that never reads would keep its queued replies, and the session, for good.
+            self.close()
+
+    def add_channel(self, map=None, events=None):
+        # pyftpdlib parks a session while it delays a wrong password's reply, then puts it back without checking it is still open.
+        # A closed session's descriptor may already belong to the next connection.
+        if not self._closed:
+            super().add_channel(map, events)
 
     def _refuse_locked(self) -> bool:
         if not self.lockout.locked(self.remote_ip):

@@ -31,6 +31,8 @@ RECLAIM_IDLE_SECONDS = 1
 # A browser sends a request line and headers in one packet, so one still coming after this is a slot held on purpose.
 HEAD_SECONDS = 10
 RECLAIM_HEAD_SECONDS = 2
+# A phone keeps six connections; a device on the Wi-Fi holding many more is keeping others out, however fast it finishes each request.
+CONNECTIONS_PER_ADDRESS = 32
 # The relay behind Funnel moved an original at about 150 KB/s; a reply slower than a tenth of that holds its thread for nobody.
 SEND_GRACE_SECONDS = 10
 SEND_MIN_BYTES_PER_SECOND = 16 * 1024
@@ -83,10 +85,11 @@ class _Connection:
     deadline: float | None
     # The album visitor whose request this connection carries; Funnel's proxy carries any visitor's request on any connection.
     client: str | None = None
+    peer: str = ""
 
     @classmethod
-    def opened(cls, now: float) -> _Connection:
-        return cls(Phase.HEAD, now, now + HEAD_SECONDS)
+    def opened(cls, now: float, peer: str) -> _Connection:
+        return cls(Phase.HEAD, now, now + HEAD_SECONDS, peer=peer)
 
     def begin_head(self, now: float) -> None:
         self.phase, self.since, self.deadline = Phase.HEAD, now, now + HEAD_SECONDS
@@ -236,8 +239,21 @@ class ViewerServer(ThreadingHTTPServer):
             return True
         return self._reclaim() and self._slots.acquire(timeout=1)
 
-    def process_request(self, request, client_address):
+    def _admit(self, request: socket.socket, peer: str) -> bool:
+        """Only this thread adds connections, so the count per address cannot be raced past."""
+        # The PC's own browser and Funnel's proxy, which carries every album visitor, connect from loopback.
+        if not is_loopback(peer):
+            with self._connections_lock:
+                if sum(state.peer == peer for state in self._connections.values()) >= CONNECTIONS_PER_ADDRESS:
+                    return False
         if not self._take_slot():
+            return False
+        with self._connections_lock:
+            self._connections[request] = _Connection.opened(time.monotonic(), peer)
+        return True
+
+    def process_request(self, request, client_address):
+        if not self._admit(request, client_address[0]):
             try:
                 request.settimeout(1)
                 request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 2\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -252,6 +268,8 @@ class ViewerServer(ThreadingHTTPServer):
         try:
             super().process_request(request, client_address)
         except BaseException:
+            with self._connections_lock:
+                self._connections.pop(request, None)
             self._slots.release()
             raise
 
@@ -262,8 +280,6 @@ class ViewerServer(ThreadingHTTPServer):
             self._slots.release()
 
     def finish_request(self, request, client_address):
-        with self._connections_lock:
-            self._connections[request] = _Connection.opened(time.monotonic())
         try:
             super().finish_request(request, client_address)
         finally:

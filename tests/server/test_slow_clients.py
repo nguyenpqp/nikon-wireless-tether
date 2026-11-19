@@ -75,6 +75,24 @@ class SlowClientTests(AppCase):
         time.sleep(0.3)
         self.assertEqual(get_json(viewer.port, "/api/folder")[0], 200)
 
+    def test_one_device_on_the_wifi_cannot_take_every_connection(self):
+        """Heads finished just before they may be reclaimed, request after request, would otherwise keep every newcomer out."""
+        self.enterContext(mock.patch("app.server.servers.CONNECTIONS_PER_ADDRESS", 2))
+        self.enterContext(mock.patch("app.server.servers.is_loopback", return_value=False))
+        viewer = self.small_viewer(4)
+        for _ in range(2):
+            self.connect(viewer.port)
+        time.sleep(0.2)
+        self.assertEqual(get_json(viewer.port, "/api/folder")[0], 503, "a third connection from the same address")
+
+    def test_the_pcs_own_browser_has_no_per_address_cap(self):
+        """The admin page and Funnel's proxy, which carries every album visitor, both connect from loopback."""
+        self.enterContext(mock.patch("app.server.servers.CONNECTIONS_PER_ADDRESS", 1))
+        viewer = self.small_viewer(4)
+        self.connect(viewer.port)
+        time.sleep(0.2)
+        self.assertEqual(get_json(viewer.port, "/api/folder")[0], 200)
+
     def test_a_request_cut_off_mid_head_never_runs(self):
         """Its headers end where the cut came, so the request would run without the ones still to come."""
         self.enterContext(mock.patch("app.server.servers.HEAD_SECONDS", 0.3))

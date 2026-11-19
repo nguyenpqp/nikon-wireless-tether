@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import ftplib
+import socket
 import sys
 import tempfile
 import time
@@ -111,20 +113,46 @@ class FtpLoginLimitTests(unittest.TestCase):
         self.assertTrue(str(ctx.exception).startswith("421"))
         self.assertTrue(camera.voidcmd("NOOP").startswith("200"), "a logged-in camera is left alone")
 
-    def test_a_login_failing_as_time_runs_out_is_still_answered(self):
-        """pyftpdlib parks a session while it delays a wrong password's reply, and must not wake one the timeout closed."""
-        self.enterContext(mock.patch("app.camera.ftp.LOGIN_SECONDS", 0.2))
+    def test_a_session_cut_off_while_its_wrong_password_waits_stays_gone(self):
+        """pyftpdlib parks a session while it delays a wrong password's reply, then puts it back unasked.
+        Put back after being cut off, it would take the descriptor of the camera that connected meanwhile."""
         self.ftp.stop()
         self.serve(auth_failed_timeout=0.5)
-        late = self.connect()
+        with mock.patch("app.camera.ftp.LOGIN_SECONDS", 0.2):
+            late = self.connect()
         late.sendcmd(f"USER {USER}")
-        with self.assertRaises(ftplib.error_perm) as ctx:
-            late.sendcmd("PASS wrong")
-        self.assertTrue(str(ctx.exception).startswith("530"))
-        with self.assertRaises(ftplib.error_temp) as ctx:
-            late.getresp()
-        self.assertTrue(str(ctx.exception).startswith("421"), "then the timeout closes it")
-        self.assertEqual(self.login(PASSWORD), "230", "the server still takes new sessions")
+        # Made now, so the descriptor freed by the cut goes to the camera's accepted connection, not to this socket.
+        camera_sock = socket.socket()
+        late.putcmd("PASS wrong")
+        time.sleep(0.3)
+        camera_sock.connect(("127.0.0.1", self.ftp.port))
+        camera = ftplib.FTP()
+        self.addCleanup(camera.close)
+        camera.sock, camera.af = camera_sock, camera_sock.family
+        camera.file = camera_sock.makefile("r", encoding=camera.encoding)
+        camera_sock.settimeout(5)
+        camera.getresp()
+        time.sleep(0.4)
+        camera.login(USER, PASSWORD)
+        self.assertTrue(camera.voidcmd("NOOP").startswith("200"))
+
+    def test_sessions_that_never_read_their_replies_still_give_their_places_back(self):
+        """Waiting for queued replies to go out would let a client that never reads them keep its place for good."""
+        self.enterContext(mock.patch("app.camera.ftp.LOGIN_SECONDS", 0.3))
+        with mock.patch.multiple("app.camera.ftp", FTP_CONNECTIONS=3, FTP_CONNECTIONS_PER_IP=0):
+            self.ftp.stop()
+            self.serve(auth_failed_timeout=0)
+        for _ in range(2):
+            sock = socket.socket()
+            self.addCleanup(sock.close)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
+            sock.connect(("127.0.0.1", self.ftp.port))
+            sock.setblocking(False)
+            with contextlib.suppress(BlockingIOError):
+                for _ in range(3000):
+                    sock.send(b"HELP\r\n")
+        time.sleep(0.8)
+        self.assertEqual(self.login(PASSWORD), "230")
 
 
 if __name__ == "__main__":

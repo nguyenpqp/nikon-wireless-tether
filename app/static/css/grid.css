@@ -49,6 +49,7 @@ body:not([data-view="single"]) #strip { display: none; }
   touch-action: manipulation;
 }
 .thumb img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: var(--stage); }
+.thumb img.backdrop-only { object-position: -9999px 0; }
 .name {
   padding: 2px 5px 3px;
   color: var(--dim);

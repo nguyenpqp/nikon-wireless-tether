@@ -125,7 +125,7 @@ function tileBox(i) {
   const g = grid.getBoundingClientRect();
   if (r.bottom <= g.top || r.top >= g.bottom) return null;
   const k = Math.min(r.width / t.naturalWidth, r.height / t.naturalHeight);
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: t.naturalWidth * k, deg: 0, src: t.src };
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: t.naturalWidth * k, deg: 0, src: t.src, img: t };
 }
 
 // The photo and its tile live in different layers, so a fixed stand-in makes the trip between them.
@@ -164,5 +164,9 @@ function intoTile(showGrid) {
   showGrid();
   if (calm() || !from) return;
   const to = tileBox(state.current);
-  run([fly(from, to ?? from, from.src, from.size, !to)], hideGhost);
+  to?.img.classList.add("backdrop-only");
+  run([fly(from, to ?? from, from.src, from.size, !to)], () => {
+    to?.img.classList.remove("backdrop-only");
+    hideGhost();
+  });
 }

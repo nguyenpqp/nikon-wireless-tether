@@ -33,9 +33,11 @@ Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới 
 
 Ảnh đã có ảnh gốc trong bộ nhớ đệm của trình duyệt (đã tải trong 6 giờ qua, kể cả trước khi mở lại trang) thì hiện ngay ảnh gốc, không tải ảnh xem trước.
 
-## Tự xoay ảnh trên điện thoại và iPad
+## Xoay ảnh cho to nhất trên điện thoại và iPad
 
-Trên điện thoại và iPad, ảnh tự xoay một góc vuông khi xoay thì ảnh hiện to hơn (ảnh ngang trên màn hình dọc, ảnh dọc trên màn hình ngang; ảnh gần vuông thì không xoay). Thanh nút xoay theo ảnh, và luôn xem bằng cách xoay máy ngược chiều kim đồng hồ (đầu máy sang trái). Nút **Tự xoay ảnh** trên thanh tắt hoặc bật lại việc này, và lựa chọn được nhớ theo trình duyệt. Máy tính không xoay ảnh và không có nút này.
+Trên điện thoại và iPad, nút **Xoay ảnh cho to nhất** trên thanh (mặc định bật) cho ảnh dùng hết chỗ trên màn hình: ảnh nào xoay một góc vuông sẽ hiện to hơn (ảnh ngang trên màn hình dọc, ảnh dọc trên màn hình ngang) thì được vẽ xoay, giống máy ảnh xem lại ảnh dọc khi tắt tự xoay ảnh dọc. Ảnh gần vuông thì không xoay. Tắt nút thì ảnh luôn hiện đúng chiều màn hình. Lựa chọn được nhớ theo trình duyệt.
+
+Chỉ ảnh xoay: thanh nút, mũi tên, chữ và bảng (i) vẫn đứng thẳng theo màn hình. Ảnh xoay để đầu ảnh nằm ở mép phải màn hình, nên xoay máy ngược chiều kim đồng hồ (đầu máy sang trái) là thấy ảnh đứng thẳng. Vuốt, chạm hai bên và kéo xuống để đóng vẫn theo chiều màn hình như ảnh không xoay; chụm hai ngón, chạm hai lần và kéo ảnh khi phóng to tác động lên đúng chỗ dưới ngón tay. Máy tính không xoay ảnh và không có nút này.
 
 ## Tải ảnh gốc về điện thoại
 

@@ -31,7 +31,7 @@ Lệnh cho Windows và các tùy chọn khác nằm trong [docs/setup.md](docs/s
 - Nhận ảnh JPEG từ Z5II qua Wi-Fi bằng FTP, không cần cáp.
 - Trình xem trên trình duyệt hiện ảnh mới ngay khi tới, với hai kiểu xem từng ảnh và lưới ảnh.
 - Chuyển ảnh bằng phím, vuốt hoặc bấm, phóng to và xem thông số EXIF.
-- Tự xoay ảnh trên điện thoại và iPad cho ảnh hiện to hơn.
+- Xoay ảnh cho to nhất trên điện thoại và iPad.
 - Tải ảnh gốc về điện thoại.
 - Trang quản trị trên máy tính để cài máy ảnh, đổi thư mục, sửa cài đặt FTP và xóa ảnh vào Thùng rác.
 - Chia sẻ album cho người nhà qua link bí mật, trong nhà hoặc ở xa qua Tailscale Funnel.

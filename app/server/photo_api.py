@@ -14,6 +14,8 @@ from ..library.model import RENDITIONS, Abandoned, Refused, Rendition
 log = logging.getLogger(__name__)
 
 PAGE_DEFAULT, PAGE_MAX = 200, 1000
+# The viewer asks for its liked photos in pieces this size, which keeps each URL a few KB long for any proxy on the way.
+NAMES_MAX = 100
 # Photo names are unique (uploads never overwrite) and the page adds ?v=<received_at>, so caching is safe.
 # Long shoots on phones: a browser may keep a photo for a few hours of stepping back and forth, not for good.
 # private also keeps a proxy from serving an album's photo after its link changed.
@@ -68,13 +70,19 @@ class PhotoApi:
 
     def _send_page(self, tail: str):
         query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
-        try:
-            before = int(query["before"][0]) if "before" in query else None
-            limit = min(max(int(query.get("limit", [PAGE_DEFAULT])[0]), 1), PAGE_MAX)
-        except ValueError:
-            self._send(400, b"before and limit must be integers", "text/plain")
-            return
-        epoch, total, photos = self.scope.library.page(before, limit)
+        if "name" in query:
+            if len(query["name"]) > NAMES_MAX:
+                self._send(400, f"at most {NAMES_MAX} names".encode(), "text/plain")
+                return
+            epoch, total, photos = self.scope.library.find(query["name"])
+        else:
+            try:
+                before = int(query["before"][0]) if "before" in query else None
+                limit = min(max(int(query.get("limit", [PAGE_DEFAULT])[0]), 1), PAGE_MAX)
+            except ValueError:
+                self._send(400, b"before and limit must be integers", "text/plain")
+                return
+            epoch, total, photos = self.scope.library.page(before, limit)
         if self._album_moved():
             self._send(503, b"the album is moving to its own library, try again", "text/plain")
             return

@@ -247,6 +247,12 @@ class PhotoLibrary:
             end = total if before is None else min(max(before, 0), total)
             return self.epoch, total, self._photos[max(0, end - limit) : end]
 
+    def find(self, names: Iterable[str]) -> tuple[str, int, list[Photo]]:
+        """The listed photos of these names, oldest first; a name not listed is left out."""
+        with self._lock:
+            found = [self._by_name[name] for name in set(names) if name in self._by_name]
+            return self.epoch, len(self._photos), sorted(found, key=lambda p: p.index)
+
     def details(self, name: str) -> tuple[Photo, Details]:
         with self._lock:
             photo = self._by_name[name]

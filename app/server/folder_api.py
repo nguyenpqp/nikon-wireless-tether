@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import logging
 from contextlib import contextmanager
 
@@ -75,4 +76,6 @@ class FolderApi:
             "can_change": self._can_change_folder(),
             "local": admin,
             "album": scope.album is not None,
+            # What a viewer files its likes under: the album's, which outlives a rename and a new link, or the admin's folder's.
+            "id": hashlib.sha256(str(directory).encode()).hexdigest()[:16] if scope.album is None else scope.album.id,
         }

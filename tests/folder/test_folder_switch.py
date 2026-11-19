@@ -49,7 +49,7 @@ class FolderSwitchTests(AppCase):
         return [p["name"] for p in self.json_get("/api/photos")["photos"]]
 
     def test_viewer_on_this_computer_sees_the_full_path_and_may_change_it(self):
-        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True, "album": False})
+        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True, "album": False, "id": mock.ANY})
 
     def test_lan_client_learns_nothing_and_cannot_change_the_folder(self):
         """Anyone on the shoot's Wi-Fi can reach the viewer port; they must not learn the PC's paths or move the shoot."""
@@ -87,10 +87,12 @@ class FolderSwitchTests(AppCase):
         self.addCleanup(sse.close)
         self.chooser.return_value = self.other
 
+        before = self.folder()["id"]
         status, body = self.choose()
 
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True, "album": False})
+        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True, "album": False, "id": mock.ANY})
+        self.assertNotEqual(body["id"], before, "likes made in the old folder do not show in the new one")
         self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2", "epoch": self.json_get("/api/photos")["epoch"]}))
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])
         self.assertEqual(self.http_get("/photos/DSC_0100.JPG")[2], (self.other / "DSC_0100.JPG").read_bytes())

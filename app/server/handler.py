@@ -67,11 +67,21 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
         except TimeoutError:
             self.close_connection = True
             return
-        self.server.working(self.request)
+        self.server.heading(self.request)
         super().handle_one_request()
-        # Only a connection that has been answered is waiting; a new one is about to send its first request.
-        if not self.close_connection:
-            self.server.waiting(self.request)
+        self.server.waiting(self.request)
+
+    def parse_request(self):
+        parsed = super().parse_request()
+        if not self.server.working(self.request):
+            self.close_connection = True
+            return False
+        return parsed
+
+    def send_header(self, keyword, value):
+        super().send_header(keyword, value)
+        if keyword == "Content-Length":
+            self.server.sending(self.request, int(value))
 
     def log_message(self, format, *args):
         # An album's secret is the access to it.

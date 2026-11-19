@@ -161,7 +161,7 @@ class ServingLimitTests(AppCase):
         self.assertEqual(get_json(viewer.port, "/api/folder")[0], 200, "once it has been idle a while it makes room")
 
     def test_connections_over_the_limit_get_a_503_when_none_is_idle_and_idle_ones_are_closed(self):
-        """Each connection holds a thread; one that has not been answered yet is about to send its request and is never closed for another."""
+        """Each connection holds a thread; one opened a moment ago is about to send its request and is not closed for another."""
         with mock.patch("app.server.servers.MAX_CONNECTIONS", 2):
             viewer = ViewerServer(self.library, "127.0.0.1", 0)
         viewer.start()

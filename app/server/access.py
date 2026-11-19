@@ -68,6 +68,27 @@ def is_loopback(address: str) -> bool:
     return ip.is_loopback
 
 
+def visitor_address(peer: str, forwarded: list[str] | None) -> str:
+    """Who an album visitor is, for their limits.
+
+    Tailscale's proxy (ipn/ipnlocal/serve.go) is an httputil.ReverseProxy with a Rewrite hook, which drops any
+    X-Forwarded-For the visitor sent before the hook sets the visitor's address. A proxy that appends instead puts its
+    own entry last, so only the last entry is trusted. An IPv6 visitor is one /64, the block a home or a server gets.
+    """
+    address = peer
+    if forwarded:
+        address = forwarded[-1].rsplit(",", 1)[-1].strip()
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return peer
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.IPv6Network((ip, 64), strict=False))
+    return str(ip)
+
+
 def same_machine_origin(origin: str | None, port: int) -> bool:
     """A web page in the PC's own browser also connects from loopback, so its Origin must be this viewer's."""
     try:

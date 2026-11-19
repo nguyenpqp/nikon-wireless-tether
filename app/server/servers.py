@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import enum
 import queue
 import re
 import socket
@@ -7,13 +8,14 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlsplit
 
 from ..library.photo_library import PhotoLibrary
-from .access import Reply, Role, Scope, host_allowed, is_loopback
+from .access import Reply, Role, Scope, host_allowed, is_loopback, visitor_address
 from .handler import BODY_MAX, _Handler
 
 if TYPE_CHECKING:
@@ -26,6 +28,12 @@ MAX_CONNECTIONS = 256
 MAX_STREAMS = MAX_CONNECTIONS // 2
 # A connection answered more recently than this is about to carry the browser's next request, so it is not closed for a new one.
 RECLAIM_IDLE_SECONDS = 1
+# A browser sends a request line and headers in one packet, so one still coming after this is a slot held on purpose.
+HEAD_SECONDS = 10
+RECLAIM_HEAD_SECONDS = 2
+# The relay behind Funnel moved an original at about 150 KB/s; a reply slower than a tenth of that holds its thread for nobody.
+SEND_GRACE_SECONDS = 10
+SEND_MIN_BYTES_PER_SECOND = 16 * 1024
 _ALBUM_PATH = re.compile(r"/a/([A-Za-z0-9_-]+)(/.*)?", re.DOTALL)
 
 
@@ -55,6 +63,24 @@ LAN_PAGE = _notice_page(
 RATE_PER_SECOND, RATE_BURST = 200.0, 2000
 # Each open stream holds a server thread; a family's phones behind one address need only a few.
 STREAMS_PER_CLIENT = 16
+# Each phone keeps about ten requests going (four thumbnails, the photo and its neighbours, details, the stream), and a family may share one address.
+REQUESTS_PER_CLIENT = 32
+
+
+class Phase(enum.Enum):
+    HEAD = "head"
+    WORKING = "working"
+    IDLE = "idle"
+
+
+@dataclass
+class _Connection:
+    phase: Phase
+    since: float
+    # When the request head, or a reply of known length, must be done.
+    deadline: float | None
+    # The album visitor whose request this connection carries; Funnel's proxy carries any visitor's request on any connection.
+    client: str | None = None
 
 
 class ViewerServer(ThreadingHTTPServer):
@@ -82,9 +108,7 @@ class ViewerServer(ThreadingHTTPServer):
         self.station = station
         self.share = share
         self.dialog_lock = dialog_lock or threading.Lock()
-        self._connections: set[socket.socket] = set()
-        # Connections waiting for their next request and since when, the longest waiting first.
-        self._idle: dict[socket.socket, float] = {}
+        self._connections: dict[socket.socket, _Connection] = {}
         self._connections_lock = threading.Lock()
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         # Oldest first; the scope names the library each stream listens to, which differs per album.
@@ -130,25 +154,70 @@ class ViewerServer(ThreadingHTTPServer):
         if not isinstance(sys.exc_info()[1], ConnectionError):
             super().handle_error(request, client_address)
 
+    def heading(self, connection: socket.socket) -> None:
+        """The next request has begun; a new connection's head is timed from its accept."""
+        with self._connections_lock:
+            state = self._connections.get(connection)
+            if state is not None and state.phase is Phase.IDLE:
+                now = time.monotonic()
+                state.phase, state.since, state.deadline = Phase.HEAD, now, now + HEAD_SECONDS
+
+    def working(self, connection: socket.socket) -> bool:
+        """False for a connection closed while its head was coming, whose request must not run on half its headers."""
+        with self._connections_lock:
+            state = self._connections.get(connection)
+            if state is None:
+                return False
+            state.phase, state.deadline = Phase.WORKING, None
+            return True
+
+    def sending(self, connection: socket.socket, length: int) -> None:
+        with self._connections_lock:
+            state = self._connections.get(connection)
+            if state is not None:
+                state.deadline = time.monotonic() + SEND_GRACE_SECONDS + length / SEND_MIN_BYTES_PER_SECOND
+
     def waiting(self, connection: socket.socket) -> None:
         with self._connections_lock:
-            self._idle[connection] = time.monotonic()
+            state = self._connections.get(connection)
+            if state is not None:
+                state.phase, state.since, state.deadline, state.client = Phase.IDLE, time.monotonic(), None, None
 
-    def working(self, connection: socket.socket) -> None:
+    def hold(self, connection: socket.socket, client: str, limit: int) -> bool:
+        """Counts requests, not connections, since Funnel's proxy sends every visitor over the same few connections."""
         with self._connections_lock:
-            self._idle.pop(connection, None)
+            if sum(state.client == client for state in self._connections.values()) >= limit:
+                return False
+            state = self._connections.get(connection)
+            if state is not None:
+                state.client = client
+            return True
+
+    def service_actions(self):
+        """Ends connections past their deadline, so a head or a reply trickled byte by byte gives its thread back."""
+        now = time.monotonic()
+        with self._connections_lock:
+            late = [c for c, state in self._connections.items() if state.deadline is not None and state.deadline < now]
+            for connection in late:
+                del self._connections[connection]
+        for connection in late:
+            _hang_up(connection)
 
     def _close_idle(self) -> bool:
-        """A browser keeps up to six connections open between requests, so a phone that joins late is not turned away while others idle."""
+        """A browser keeps up to six connections open between requests, so a phone that joins late is not turned away while others idle.
+        Failing that, a head that has been coming for a while is closed, or connections that never finish one would keep every newcomer out."""
+        now = time.monotonic()
         with self._connections_lock:
-            oldest = next(iter(self._idle), None)
-            if oldest is None or time.monotonic() - self._idle[oldest] < RECLAIM_IDLE_SECONDS:
+            oldest = None
+            for phase, wait in ((Phase.IDLE, RECLAIM_IDLE_SECONDS), (Phase.HEAD, RECLAIM_HEAD_SECONDS)):
+                waited = [(state.since, c) for c, state in self._connections.items() if state.phase is phase and now - state.since >= wait]
+                if waited:
+                    oldest = min(waited, key=lambda pair: pair[0])[1]
+                    break
+            if oldest is None:
                 return False
-            del self._idle[oldest]
-        try:
-            oldest.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
+            del self._connections[oldest]
+        _hang_up(oldest)
         return True
 
     def _take_slot(self) -> bool:
@@ -182,14 +251,14 @@ class ViewerServer(ThreadingHTTPServer):
             self._slots.release()
 
     def finish_request(self, request, client_address):
+        now = time.monotonic()
         with self._connections_lock:
-            self._connections.add(request)
+            self._connections[request] = _Connection(Phase.HEAD, now, now + HEAD_SECONDS)
         try:
             super().finish_request(request, client_address)
         finally:
             with self._connections_lock:
-                self._connections.discard(request)
-                self._idle.pop(request, None)
+                self._connections.pop(request, None)
 
     def stop(self) -> None:
         """Also ends open event streams and kept-alive connections, which closing the listening socket alone leaves running."""
@@ -199,10 +268,14 @@ class ViewerServer(ThreadingHTTPServer):
         with self._connections_lock:
             connections = list(self._connections)
         for connection in connections:
-            try:
-                connection.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+            _hang_up(connection)
+
+
+def _hang_up(connection: socket.socket) -> None:
+    try:
+        connection.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
 
 
 class AlbumServer(ViewerServer):
@@ -216,9 +289,9 @@ class AlbumServer(ViewerServer):
 
     def scope(self, handler: _Handler) -> Scope | Reply:
         peer = handler.client_address[0]
-        # Funnel connects from loopback and names the visitor in X-Forwarded-For, which it sets itself.
-        client = (handler.headers.get("X-Forwarded-For") or peer) if is_loopback(peer) else peer
-        if not self.rate.allow(client):
+        # Funnel connects from loopback and names the visitor in X-Forwarded-For.
+        client = visitor_address(peer, handler.headers.get_all("X-Forwarded-For") if is_loopback(peer) else None)
+        if not self.rate.allow(client) or not self.hold(handler.request, client, REQUESTS_PER_CLIENT):
             return Reply(429, b"too many requests", headers=(("Retry-After", "1"),))
         match = _ALBUM_PATH.fullmatch(urlsplit(handler.path).path)
         album = self.albums.find(match[1]) if match else None

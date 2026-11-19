@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..library.files import same_dir
 from ..library.model import RENDITIONS, Abandoned, Refused, Rendition
+from .folder_api import likes_id
 
 log = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ NAMES_MAX = 100
 # Long shoots on phones: a browser may keep a photo for a few hours of stepping back and forth, not for good.
 # private also keeps a proxy from serving an album's photo after its link changed.
 IMAGE_CACHE = "private, max-age=21600"
+MOVING = b"the album is moving to its own library, try again"
 
 
 class PhotoApi:
@@ -71,22 +73,30 @@ class PhotoApi:
     def _send_page(self, tail: str):
         query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
         if "name" in query:
-            if len(query["name"]) > NAMES_MAX:
-                self._send(400, f"at most {NAMES_MAX} names".encode(), "text/plain")
-                return
-            epoch, total, photos = self.scope.library.find(query["name"])
-        else:
-            try:
-                before = int(query["before"][0]) if "before" in query else None
-                limit = min(max(int(query.get("limit", [PAGE_DEFAULT])[0]), 1), PAGE_MAX)
-            except ValueError:
-                self._send(400, b"before and limit must be integers", "text/plain")
-                return
-            epoch, total, photos = self.scope.library.page(before, limit)
+            self._send_named(query["name"])
+            return
+        try:
+            before = int(query["before"][0]) if "before" in query else None
+            limit = min(max(int(query.get("limit", [PAGE_DEFAULT])[0]), 1), PAGE_MAX)
+        except ValueError:
+            self._send(400, b"before and limit must be integers", "text/plain")
+            return
+        epoch, total, photos = self.scope.library.page(before, limit)
         if self._album_moved():
-            self._send(503, b"the album is moving to its own library, try again", "text/plain")
+            self._send(503, MOVING, "text/plain")
             return
         self._send_json(200, {"epoch": epoch, "total": total, "photos": [p.to_dict() for p in photos]})
+
+    def _send_named(self, names: list[str]):
+        if len(names) > NAMES_MAX:
+            self._send(400, f"at most {NAMES_MAX} names".encode(), "text/plain")
+            return
+        epoch, total, photos, directory = self.scope.library.find(names)
+        if self._album_moved():
+            self._send(503, MOVING, "text/plain")
+            return
+        # The id is read with the listing, so a viewer never drops one folder's likes as missing from another folder.
+        self._send_json(200, {"epoch": epoch, "total": total, "id": likes_id(self.scope, directory), "photos": [p.to_dict() for p in photos]})
 
     def _send_details(self, name: str):
         library = self.scope.library

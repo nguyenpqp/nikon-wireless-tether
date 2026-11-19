@@ -3,12 +3,18 @@ from __future__ import annotations
 import hashlib
 import logging
 from contextlib import contextmanager
+from pathlib import Path
 
 from ..library.files import folder_name
 from ..system import folder_dialog, trash
-from .access import Role
+from .access import Role, Scope
 
 log = logging.getLogger(__name__)
+
+
+def likes_id(scope: Scope, directory: Path) -> str:
+    """What a viewer files its likes under: the album's id, which outlives a rename and a new link, or a hash of the admin's folder."""
+    return hashlib.sha256(str(directory).encode()).hexdigest()[:16] if scope.album is None else scope.album.id
 
 
 class FolderApi:
@@ -76,6 +82,5 @@ class FolderApi:
             "can_change": self._can_change_folder(),
             "local": admin,
             "album": scope.album is not None,
-            # What a viewer files its likes under: the album's, which outlives a rename and a new link, or the admin's folder's.
-            "id": hashlib.sha256(str(directory).encode()).hexdigest()[:16] if scope.album is None else scope.album.id,
+            "id": likes_id(scope, directory),
         }

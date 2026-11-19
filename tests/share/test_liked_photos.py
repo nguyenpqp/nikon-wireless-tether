@@ -26,7 +26,7 @@ class AlbumLookupTests(AlbumCase):
     def test_an_album_answers_its_own_photos_oldest_first_with_the_listing_epoch(self):
         found = self.get_json(self.link(self.a, named("A_0002.JPG", "GONE.JPG", "A_0001.JPG")))
         listing = self.get_json(self.link(self.a, "api/photos"))
-        self.assertEqual(found, {"epoch": listing["epoch"], "total": 2, "photos": listing["photos"]}, "a name the folder no longer has is left out")
+        self.assertEqual(found, {"epoch": listing["epoch"], "total": 2, "id": self.a.id, "photos": listing["photos"]}, "a name the folder no longer has is left out")
 
     def test_names_of_another_album_are_not_found_through_this_link(self):
         self.assertEqual(self.get_json(self.link(self.a, named("B_0001.JPG", "CAM_0001.JPG")))["photos"], [])
@@ -87,6 +87,17 @@ class AdminLookupTests(unittest.TestCase):
         self.assertNotIn(b"DSC_0001", body)
         with mock.patch("app.server.servers.is_loopback", return_value=False):
             self.assertEqual(self.get("/" + named("DSC_0001.JPG"))[0], 403)
+
+    def test_the_answer_names_the_folder_it_was_read_in(self):
+        """A page that still holds the old folder's likes must see that the answer is about another folder before it drops any."""
+        before = json.loads(self.get("/" + named("DSC_0001.JPG"))[1])
+        self.assertEqual(before["id"], json.loads(self.get("/api/folder")[1])["id"])
+        other = self.folder.parent / "other"
+        write_photos(other, ["DSC_0001.JPG"], seed=9)
+        self.library.switch(other)
+        after = json.loads(self.get("/" + named("DSC_0001.JPG"))[1])
+        self.assertNotEqual(after["id"], before["id"])
+        self.assertEqual(after["id"], json.loads(self.get("/api/folder")[1])["id"])
 
     def test_the_admin_id_names_the_folder_without_its_path(self):
         status, body = self.get("/api/folder")

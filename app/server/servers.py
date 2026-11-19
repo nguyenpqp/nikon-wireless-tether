@@ -18,7 +18,8 @@ from .handler import BODY_MAX, _Handler
 
 if TYPE_CHECKING:
     from ..camera.station import Station
-    from ..share import Albums, Share
+    from ..share.albums import Albums
+    from ..share.sharing import Share
 
 MAX_CONNECTIONS = 256
 # Half the connections, so open event streams can never take the slots that images need.

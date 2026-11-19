@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from ..library.photo_library import PhotoLibrary
 
 if TYPE_CHECKING:
-    from ..share import Album
+    from ..share.albums import Album
 
 
 class Role(enum.Enum):

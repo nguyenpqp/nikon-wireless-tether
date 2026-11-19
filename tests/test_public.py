@@ -27,7 +27,9 @@ from app.library.model import PREVIEW  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.system.netaddr import local_ipv4_addresses  # noqa: E402
 from app.camera.settings import parse_settings  # noqa: E402
-from app.share import Albums, Share, Tailscale  # noqa: E402
+from app.share.albums import Albums  # noqa: E402
+from app.share.sharing import Share  # noqa: E402
+from app.share.tailscale import Tailscale  # noqa: E402
 from app.camera.station import Station  # noqa: E402
 from app.server.events import CameraChanged, ShareChanged  # noqa: E402
 from app.server.servers import AlbumServer, RateLimit, ViewerServer  # noqa: E402
@@ -313,7 +315,7 @@ class AlbumBoundaryTests(AlbumCase):
                 raise PermissionError("Operation not permitted")
             return scan(library)
 
-        with mock.patch.object(PhotoLibrary, "scan", refused), self.assertLogs("app.share", "WARNING") as logs:
+        with mock.patch.object(PhotoLibrary, "scan", refused), self.assertLogs("app.share.albums", "WARNING") as logs:
             for _ in range(3):
                 self.assertEqual(self.get(self.link(self.b))[0], 503)
             self.assertEqual(self.get(self.link(self.a, "api/folder"))[0], 200)

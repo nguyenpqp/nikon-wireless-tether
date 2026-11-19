@@ -17,7 +17,9 @@ from app.library.prerender import Prerenderer
 from app.library.watcher import FolderWatcher
 from app.system.netaddr import local_ipv4_addresses
 from app.camera.settings import CONFLICT, InvalidSettings, Settings, parse_settings
-from app.share import Albums, Share, Tailscale
+from app.share.albums import Albums
+from app.share.sharing import Share
+from app.share.tailscale import Tailscale
 from app.camera.station import Station
 from app.server.events import ShareChanged
 from app.server.servers import MAX_CONNECTIONS

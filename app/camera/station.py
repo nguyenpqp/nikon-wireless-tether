@@ -31,7 +31,7 @@ from .settings import (
 )
 
 if TYPE_CHECKING:
-    from ..share import Share
+    from ..share.sharing import Share
 
 log = logging.getLogger(__name__)
 _ADDRESS_IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}

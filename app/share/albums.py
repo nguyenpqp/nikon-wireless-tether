@@ -1,0 +1,244 @@
+from __future__ import annotations
+
+import hmac
+import logging
+import re
+import secrets
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+from ..library.files import folder_name, list_jpegs, same_dir
+from ..library.model import PREVIEW, FolderChanged
+from ..library.photo_library import PhotoLibrary
+from ..library.watcher import FolderWatcher
+from ..server.events import EndStream
+from ..system.config import ConfigFile
+
+log = logging.getLogger(__name__)
+
+NAME_MAX = 80
+_SECRET = re.compile(r"[A-Za-z0-9_-]{22,64}")
+_ID = re.compile(r"[0-9a-f]{8}")
+WATCH_SECONDS = 1.0
+_STOP = object()
+
+
+@dataclass(frozen=True)
+class Album:
+    id: str
+    name: str
+    folder: Path
+    secret: str
+
+
+class Refusal(Exception):
+    def __init__(self, status: int, code: str):
+        super().__init__(code)
+        self.status = status
+        self.code = code
+
+
+def new_secret() -> str:
+    # 144 random bits: the link is the only key to the album.
+    return secrets.token_urlsafe(18)
+
+
+def _parse_album(raw: object) -> Album | None:
+    if not isinstance(raw, dict):
+        return None
+    album_id, name, folder, secret = (raw.get(key) for key in ("id", "name", "folder", "secret"))
+    if not (
+        isinstance(album_id, str) and _ID.fullmatch(album_id)
+        and isinstance(name, str) and 0 < len(name) <= NAME_MAX
+        and isinstance(folder, str) and folder
+        and isinstance(secret, str) and _SECRET.fullmatch(secret)
+    ):
+        return None
+    return Album(album_id, name, Path(folder), secret)
+
+
+def _album_to_config(album: Album) -> dict:
+    return {"id": album.id, "name": album.name, "folder": str(album.folder), "secret": album.secret}
+
+
+class Albums:
+    def __init__(self, config: ConfigFile, camera: PhotoLibrary, on_change: Callable[[], None] = lambda: None,
+                 watch_seconds: float = WATCH_SECONDS):
+        self.config = config
+        self.camera = camera
+        self.on_change = on_change
+        self.watch_seconds = watch_seconds
+        self._lock = threading.Lock()
+        self._build_lock = threading.Lock()
+        saved = config.get("albums")
+        albums = [_parse_album(raw) for raw in saved] if isinstance(saved, list) else []
+        if None in albums:
+            log.warning("skipping unreadable albums in %s", config.path)
+        self._albums: dict[str, Album] = {album.id: album for album in albums if album is not None}
+        self._own: dict[str, tuple[PhotoLibrary, FolderWatcher]] = {}
+        self._unreadable: set[str] = set()
+        self._preview_cap = PREVIEW.cap
+        # Unbounded, since a bounded queue that filled up would drop this one and it would never hear the camera move again.
+        self._events = camera.subscribe_unbounded()
+        self._thread = threading.Thread(target=self._follow_camera, name="albums", daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._events.put(_STOP)
+        self._thread.join(timeout=5)
+        self.camera.unsubscribe(self._events)
+        with self._lock:
+            own, self._own = list(self._own.values()), {}
+        for _, watcher in own:
+            watcher.stop()
+
+    def list(self) -> list[Album]:
+        with self._lock:
+            return list(self._albums.values())
+
+    def set_preview_cap(self, cap_bytes: int) -> None:
+        """The camera folder's cap holds for every album folder's own .previews too."""
+        with self._lock:
+            self._preview_cap = cap_bytes
+            own = [library for library, _ in self._own.values()]
+        for library in own:
+            library.set_cap(PREVIEW, cap_bytes)
+
+    def find(self, secret: str) -> Album | None:
+        found = None
+        # Every secret is compared in full, so the time taken tells nothing about any of them.
+        for album in self.list():
+            if hmac.compare_digest(album.secret, secret):
+                found = album
+        return found
+
+    def library(self, album: Album) -> PhotoLibrary | None:
+        built = self._built(album)
+        if built is None:
+            # A scan of a slow drive must not hold up visitors of the other albums, who need self._lock for every request.
+            with self._build_lock:
+                built = self._built(album) or self._build(album)
+            if built is None:
+                return None
+        library, watcher = built
+        return None if watcher is not None and watcher.missing else library
+
+    def serves(self, album: Album, library: PhotoLibrary) -> bool:
+        """Whether the album's link still works and this library still serves it; builds nothing."""
+        built = self._built(album)
+        return self.find(album.secret) is not None and built is not None and built[0] is library
+
+    def count(self, album: Album) -> int | None:
+        """Without building a library, so showing the card starts no folder watcher while nobody can visit."""
+        built = self._built(album)
+        if built is not None:
+            library, watcher = built
+            return None if watcher is not None and watcher.missing else len(library.list())
+        try:
+            return len(list_jpegs(album.folder))
+        except OSError:
+            return None
+
+    def _built(self, album: Album) -> tuple[PhotoLibrary, FolderWatcher | None] | None:
+        if same_dir(album.folder, self.camera.directory):
+            return self.camera, None
+        with self._lock:
+            return self._own.get(album.id)
+
+    def _build(self, album: Album) -> tuple[PhotoLibrary, FolderWatcher | None] | None:
+        if album.id not in self._albums or not album.folder.is_dir():
+            return None
+        library = PhotoLibrary(album.folder)
+        try:
+            library.scan()
+        except OSError as err:
+            # Such as macOS refusing Desktop or Documents to a program not given access to them; every visit retries.
+            if album.id not in self._unreadable:
+                log.warning("cannot read album %s: %s", album.folder, err)
+                self._unreadable.add(album.id)
+            return None
+        self._unreadable.discard(album.id)
+        with self._lock:
+            if album.id not in self._albums:
+                return None
+            # A camera move after this check retires the library once listed, but one during the scan came too early,
+            # and two libraries on one folder would render and trim the same cache folders against each other.
+            if same_dir(album.folder, self.camera.directory):
+                return self.camera, None
+            library.set_cap(PREVIEW, self._preview_cap)
+            watcher = FolderWatcher(library, self.watch_seconds)
+            watcher.start()
+            own = self._own[album.id] = (library, watcher)
+        return own
+
+    def add(self, folder: Path) -> Album:
+        folder = Path(folder).expanduser().resolve()
+        if not folder.is_dir():
+            raise Refusal(400, "not_a_folder")
+        with self._lock:
+            if any(same_dir(a.folder, folder) for a in self._albums.values()):
+                raise Refusal(409, "duplicate")
+            album = Album(secrets.token_hex(4), folder_name(folder)[:NAME_MAX], folder, new_secret())
+            self._save_locked({**self._albums, album.id: album})
+        return album
+
+    def rename(self, album_id: object, name: object) -> None:
+        name = name.strip() if isinstance(name, str) else ""
+        if not 0 < len(name) <= NAME_MAX or not name.isprintable():
+            raise Refusal(400, "invalid_name")
+        with self._lock:
+            album = self._get(album_id)
+            self._save_locked({**self._albums, album.id: replace(album, name=name)})
+
+    def change_link(self, album_id: object) -> None:
+        with self._lock:
+            album = self._get(album_id)
+            self._save_locked({**self._albums, album.id: replace(album, secret=new_secret())})
+        self._end_streams(album.id)
+
+    def remove(self, album_id: object) -> None:
+        with self._lock:
+            album = self._get(album_id)
+            self._save_locked({k: v for k, v in self._albums.items() if k != album.id})
+            own = self._own.pop(album.id, None)
+        if own is not None:
+            own[1].stop()
+        self._end_streams(album.id, own)
+
+    def _get(self, album_id: object) -> Album:
+        album = self._albums.get(album_id) if isinstance(album_id, str) else None
+        if album is None:
+            raise Refusal(404, "no_album")
+        return album
+
+    def _save_locked(self, albums: dict[str, Album]) -> None:
+        self.config.update(albums=[_album_to_config(a) for a in albums.values()])
+        self._albums = albums
+
+    def _end_streams(self, album_id: str, own: tuple[PhotoLibrary, FolderWatcher] | None = None) -> None:
+        """Open pages hold an event stream on whichever library served them, and must stop hearing about this album."""
+        with self._lock:
+            own = own or self._own.get(album_id)
+        self.camera.notify(EndStream(album_id))
+        if own is not None:
+            own[0].notify(EndStream(album_id))
+
+    def _follow_camera(self) -> None:
+        while (item := self._events.get()) is not _STOP:
+            if isinstance(item, FolderChanged):
+                self._camera_moved()
+
+    def _camera_moved(self) -> None:
+        directory = self.camera.directory
+        with self._lock:
+            moved = {k: own for k, own in self._own.items() if same_dir(self._albums[k].folder, directory)}
+            for k in moved:
+                del self._own[k]
+        for album_id, (library, watcher) in moved.items():
+            watcher.stop()
+            library.notify(EndStream(album_id))
+        self.on_change()

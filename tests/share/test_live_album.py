@@ -103,6 +103,17 @@ class LiveAlbumTests(AlbumCase):
                 self.assertEqual(status, 404, body[:200])
             self.camera.switch(self.camera_dir)
 
+    def test_a_rename_reaches_open_pages_of_that_album_only(self):
+        renamed, other, on_camera = (self.stream(self.link(album, "events")) for album in (self.a, self.b, self.on_camera))
+        self.albums.rename(self.a.id, "Đám cưới")
+        self.albums.rename(self.on_camera.id, "Đang chụp")
+        self.assertEqual(renamed.next()[0], "album-renamed", "a page on the album's own library hears of the new name")
+        self.assertEqual(on_camera.next()[0], "album-renamed", "so does a page on the camera's library")
+        self.assertEqual(self.get_json(self.link(self.a, "api/folder"))["name"], "Đám cưới", "the page reads the new name")
+        with self.assertRaises(queue.Empty, msg="another album's page hears nothing"):
+            other.next(timeout=0.5)
+        self.assertFalse(renamed.closed.is_set(), "a rename keeps the page's stream, unlike turning the album off")
+
     def test_a_stream_caught_by_a_link_change_ends(self):
         """A stream whose request passed the old link just before it changed subscribes too late to hear EndStream."""
         pick = self.albums.library

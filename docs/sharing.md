@@ -17,7 +17,7 @@ Thư mục đang chụp, tức thư mục máy ảnh đang gửi vào, tự có 
 
 Chia sẻ một thư mục khác:
 
-1. **Thêm album…**, chọn thư mục. Tên album mặc định là tên thư mục, sửa ngay trong ô tên.
+1. **Thêm album…**, chọn thư mục. Tên album mặc định là tên thư mục, sửa ngay trong ô tên. Trang của người đang xem album đổi theo tên mới ngay, không cần tải lại.
 2. **Bật chia sẻ**. Mỗi album có hai link, mỗi link có nút chép và mã QR để điện thoại, iPad quét. Mã QR được vẽ ngay trong trình duyệt bằng `app/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
    - **Trong nhà**: `http://<IP máy này>:8090/a/<mã>/`, cho người cùng Wi-Fi với máy này, kể cả khi không có Internet (máy ảnh phát Wi-Fi, máy này phát Wi-Fi). Nhanh nhất. Cổng 8090 cần mở trong tường lửa. Khi cửa sổ đang mở, link tự cập nhật mỗi vài giây khi IP của máy đổi.
    - **Ở xa**: `https://<tên máy>.<tailnet>.ts.net/a/<mã>/`, qua [Tailscale Funnel](https://tailscale.com/kb/1223/funnel), miễn phí. Người xem không cần cài gì.

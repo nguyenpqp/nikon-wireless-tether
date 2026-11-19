@@ -46,6 +46,7 @@ function connect(listed) {
     // The reply to this page's own action already carries the new state.
     if ($("share").open && !shareView.acting) refreshShare();
   });
+  es.addEventListener("album-renamed", () => getJson("api/folder").then(renderFolder, () => {}));
   es.addEventListener("folder-changed", (e) => {
     useEpoch(JSON.parse(e.data).epoch);
     sync();

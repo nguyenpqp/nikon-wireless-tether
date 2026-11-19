@@ -21,6 +21,11 @@ class EndStream:
     album: str
 
 
+@dataclass(frozen=True)
+class AlbumRenamed:
+    album: str
+
+
 HEARTBEAT_SECONDS = 15
 
 
@@ -64,6 +69,10 @@ class EventStream:
                 if isinstance(item, EndStream):
                     if album is not None and item.album == album.id:
                         return
+                    continue
+                if isinstance(item, AlbumRenamed):
+                    if album is not None and item.album == album.id:
+                        self._write_event("album-renamed", {})
                     continue
                 if isinstance(item, ShareChanged):
                     if admin:

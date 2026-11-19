@@ -13,7 +13,7 @@ from ..library.files import folder_name, list_jpegs, same_dir
 from ..library.model import PREVIEW, FolderChanged
 from ..library.photo_library import PhotoLibrary
 from ..library.watcher import FolderWatcher
-from ..server.events import EndStream
+from ..server.events import AlbumRenamed, EndStream
 from ..system.config import ConfigFile
 
 log = logging.getLogger(__name__)
@@ -231,19 +231,20 @@ class Albums:
         with self._lock:
             album = self._get(album_id)
             self._save_locked({**self._albums, album.id: replace(album, name=name)})
+        self._tell(album.id, AlbumRenamed(album.id))
 
     def switch(self, album_id: object, on: bool) -> None:
         with self._lock:
             album = self._get(album_id)
             self._save_locked({**self._albums, album.id: replace(album, on=on)})
         if not on:
-            self._end_streams(album.id)
+            self._tell(album.id, EndStream(album.id))
 
     def change_link(self, album_id: object) -> None:
         with self._lock:
             album = self._get(album_id)
             self._save_locked({**self._albums, album.id: replace(album, secret=new_secret())})
-        self._end_streams(album.id)
+        self._tell(album.id, EndStream(album.id))
 
     def remove(self, album_id: object) -> None:
         with self._lock:
@@ -256,7 +257,7 @@ class Albums:
         if own is not None:
             own[1].stop()
             self.camera.leave(album.folder)
-        self._end_streams(album.id, own)
+        self._tell(album.id, EndStream(album.id), own)
 
     def _get(self, album_id: object) -> Album:
         album = self._albums.get(album_id) if isinstance(album_id, str) else None
@@ -284,13 +285,13 @@ class Albums:
             log.warning("cannot save albums to %s: %s", self.config.path, err)
             self._albums = albums
 
-    def _end_streams(self, album_id: str, own: tuple[PhotoLibrary, FolderWatcher] | None = None) -> None:
-        """Open pages hold an event stream on whichever library served them, and must stop hearing about this album."""
+    def _tell(self, album_id: str, item: object, own: tuple[PhotoLibrary, FolderWatcher] | None = None) -> None:
+        """Open pages hold an event stream on whichever library served them, so news of this album goes to both."""
         with self._lock:
             own = own or self._own.get(album_id)
-        self.camera.notify(EndStream(album_id))
+        self.camera.notify(item)
         if own is not None:
-            own[0].notify(EndStream(album_id))
+            own[0].notify(item)
 
     def _follow_camera(self) -> None:
         while (item := self._events.get()) is not _STOP:

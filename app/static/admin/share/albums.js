@@ -50,7 +50,7 @@ function albumRow(album, data) {
     pill("Đổi link", (b) => confirm(`Đổi link của album "${album.name}"? Link cũ sẽ không dùng được nữa, kể cả với người đang xem.`) && shareAction("albums/link", { id: album.id }, b)),
   );
   if (!album.shooting) {
-    actions.append(pill("Bỏ chia sẻ", (b) => confirm(`Bỏ album "${album.name}"? Link của nó sẽ không dùng được nữa. Ảnh trong thư mục vẫn giữ nguyên.`) && shareAction("albums/remove", { id: album.id }, b), "danger"));
+    actions.append(pill("Xoá album", (b) => confirm(`Xoá album "${album.name}"? Link của nó ngừng chạy hẳn, không bật lại được. Muốn tạm ngưng thì dùng Tắt album. Ảnh trong thư mục vẫn giữ nguyên.`) && shareAction("albums/remove", { id: album.id }, b), "danger"));
   }
   row.append(actions);
   return row;

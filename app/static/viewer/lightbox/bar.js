@@ -131,11 +131,6 @@ $("download").onclick = (e) => {
     return;
   }
   downloaded.add(downloadKey(p));
-  for (const old of downloaded) {
-    if (downloaded.size <= DOWNLOADED_KEPT) break;
-    downloaded.delete(old);
-  }
-  store(DOWNLOADED, JSON.stringify([...downloaded]));
   for (const list of lists) list.tile(state.current)?.classList.add("got");
   setDownloadState("done");
 };

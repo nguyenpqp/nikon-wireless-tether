@@ -24,20 +24,9 @@ function store(key, value) {
   } catch {}
 }
 
-// A page cannot see the device's files, so this browser remembers what it downloaded.
-const DOWNLOADED = "nikon-tether.downloaded";
-const DOWNLOADED_KEPT = 5000;
+// A page cannot see the device's files, so the page remembers what it downloaded until it reloads.
 const downloadKey = (p) => `${p.name}|${p.received_at}`;
-const downloaded = new Set(
-  (() => {
-    try {
-      const list = JSON.parse(stored(DOWNLOADED));
-      return Array.isArray(list) ? list : [];
-    } catch {
-      return [];
-    }
-  })(),
-);
+const downloaded = new Set();
 
 const MODES = ["single", "grid"];
 const state = {

@@ -1841,7 +1841,8 @@ let hoverX = null;
 let hoverSide = 0;
 function hover(x, { flash = false } = {}) {
   const side = x === null || pointers.size ? 0 : sideOf(x);
-  const ok = side !== 0 && canStep(side);
+  // Zoomed in, a click pans instead of stepping, so neither side can step.
+  const ok = side !== 0 && !isZoomed() && canStep(side);
   scroller.classList.toggle("can-step", ok);
   if (flash && ok && side !== hoverSide) flashHint(side);
   hoverSide = ok ? side : 0;

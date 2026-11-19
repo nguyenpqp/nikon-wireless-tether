@@ -22,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import web  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
 from app.ftp import FtpService  # noqa: E402
-from app.library import PREVIEW, PhotoLibrary  # noqa: E402
+from app.library.model import PREVIEW  # noqa: E402
+from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.system.netaddr import local_ipv4_addresses  # noqa: E402
 from app.settings import parse_settings  # noqa: E402
 from app.share import Albums, Share, Tailscale  # noqa: E402
@@ -475,7 +476,7 @@ class AlbumBoundsTests(AlbumCase):
     def test_albums_keep_following_the_camera_after_a_burst_of_events(self):
         """An album on the folder the camera moves to must hear of it, however many photos landed before."""
         moved = threading.Event()
-        with mock.patch("app.library.EVENTS_KEPT", 0):
+        with mock.patch("app.library.photo_library.EVENTS_KEPT", 0):
             albums = Albums(self.config, self.camera, on_change=moved.set, watch_seconds=0.1)
         albums.start()
         self.addCleanup(albums.stop)

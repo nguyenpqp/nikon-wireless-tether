@@ -21,7 +21,9 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .system import folder_dialog, trash
-from .library import PREVIEW, RENDITIONS, THUMB, Abandoned, Added, FellBehind, FolderChanged, PhotoLibrary, Refused, Rendition, folder_name, same_dir
+from .library.files import folder_name, same_dir
+from .library.model import PREVIEW, RENDITIONS, THUMB, Abandoned, Added, FellBehind, FolderChanged, Refused, Rendition
+from .library.photo_library import PhotoLibrary
 from .settings import INVALID, Busy, InvalidSettings
 
 if TYPE_CHECKING:

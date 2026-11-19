@@ -11,7 +11,10 @@ from pathlib import Path
 from app.system.config import ConfigFile
 from app.system.folder_dialog import choose_folder
 from app.ftp import FTP_CONNECTIONS
-from app.library import PREVIEW, FolderWatcher, PhotoLibrary, Prerenderer
+from app.library.model import PREVIEW
+from app.library.photo_library import PhotoLibrary
+from app.library.prerender import Prerenderer
+from app.library.watcher import FolderWatcher
 from app.system.netaddr import local_ipv4_addresses
 from app.settings import CONFLICT, InvalidSettings, Settings, parse_settings
 from app.share import Albums, Share, Tailscale

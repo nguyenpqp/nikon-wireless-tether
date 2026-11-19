@@ -29,9 +29,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.system.config import ConfigFile  # noqa: E402
 from app.ftp import FtpService  # noqa: E402
-from app.library import (  # noqa: E402
-    PREVIEW, RENDER_SLOTS_PER_KIND, RENDITIONS, THUMB, Abandoned, FolderWatcher, PhotoLibrary, Prerenderer, Rendition,
-)
+from app.library.model import PREVIEW, RENDITIONS, THUMB, Abandoned, Rendition  # noqa: E402
+from app.library.photo_library import RENDER_SLOTS_PER_KIND, PhotoLibrary  # noqa: E402
+from app.library.prerender import Prerenderer  # noqa: E402
+from app.library.watcher import FolderWatcher  # noqa: E402
 from app.settings import parse_settings  # noqa: E402
 from app.station import Station  # noqa: E402
 from app.web import CameraChanged, ViewerServer, is_loopback  # noqa: E402
@@ -475,7 +476,7 @@ class LargeFolderTests(AppCase):
                 gate.wait(10)
             return real_open(path, *args, **kwargs)
 
-        with mock.patch("app.library.Image.open", held_open), self.released_connections() as let_go:
+        with mock.patch("app.library.photo_library.Image.open", held_open), self.released_connections() as let_go:
             for name in busy:
                 threading.Thread(target=self.http_get, args=(f"/previews/{name}",), daemon=True).start()
             self.assertTrue(wait_until(lambda: len(rendering) == len(busy)))
@@ -513,7 +514,7 @@ class BoundedMemoryTests(AppCase):
     def test_details_of_photos_viewed_long_ago_are_read_again_not_kept(self):
         """Stepping through a whole shoot would otherwise keep every photo's EXIF in memory until the folder changes."""
         names = self.seed(5)
-        with mock.patch("app.library.DETAILS_KEPT", 3):
+        with mock.patch("app.library.photo_library.DETAILS_KEPT", 3):
             for name in names:
                 self.json_get(f"/api/photos/{name}")
             self.assertLessEqual(len(self.library._details), 3)
@@ -572,7 +573,7 @@ class BoundedMemoryTests(AppCase):
         thumbs.chmod(0)
         self.addCleanup(thumbs.chmod, 0o755)
         cap = min(self.on_disk(PREVIEW).values())
-        with self.assertLogs("app.library", "WARNING"):
+        with self.assertLogs("app.library.photo_library", "WARNING"):
             self.library.set_cap(PREVIEW, cap)
             self.assertTrue(wait_until(lambda: sum(self.on_disk(PREVIEW).values()) <= cap), self.on_disk(PREVIEW))
 
@@ -682,7 +683,7 @@ class ServingLimitTests(AppCase):
 
     def test_a_viewer_that_stops_reading_events_is_dropped_not_queued_for(self):
         """A phone asleep with its stream open would otherwise collect every later event in the server's memory."""
-        with mock.patch("app.library.EVENTS_KEPT", 3):
+        with mock.patch("app.library.photo_library.EVENTS_KEPT", 3):
             stalled = self.library.subscribe()
         for i in range(5):
             self.add(f"DSC_{i:04d}.JPG", seed=70 + i)
@@ -694,7 +695,7 @@ class ServingLimitTests(AppCase):
 
     def test_camera_news_for_a_viewer_that_stopped_reading_is_bounded_too(self):
         """Every camera session and upload is news on the streams, and the camera's own thread must never wait on a viewer."""
-        with mock.patch("app.library.EVENTS_KEPT", 3):
+        with mock.patch("app.library.photo_library.EVENTS_KEPT", 3):
             stalled = self.library.subscribe()
         flood = threading.Thread(target=lambda: [self.library.notify(CameraChanged()) for _ in range(10)], daemon=True)
         flood.start()
@@ -709,7 +710,7 @@ class ServingLimitTests(AppCase):
 
     def test_ending_a_full_stream_for_a_newer_one_never_holds_up_the_camera(self):
         """A stream at its event limit can also be the oldest over the stream limit; ending it twice must not block an upload."""
-        with mock.patch("app.library.EVENTS_KEPT", 3), mock.patch("app.web.MAX_STREAMS", 1):
+        with mock.patch("app.library.photo_library.EVENTS_KEPT", 3), mock.patch("app.web.MAX_STREAMS", 1):
             scope = web.Scope(web.Role.VIEWER, self.library, "/events")
             stalled = self.library.subscribe()
             self.web.open_stream(scope, stalled)
@@ -728,7 +729,7 @@ class ServingLimitTests(AppCase):
         self.assertEqual([type(e).__name__ for e in events], ["Added"] * 3 + ["FellBehind"])
 
     def test_event_stream_of_a_viewer_that_fell_behind_ends_so_the_page_reconnects(self):
-        with mock.patch("app.library.EVENTS_KEPT", 0):
+        with mock.patch("app.library.photo_library.EVENTS_KEPT", 0):
             stream = socket.create_connection(("127.0.0.1", self.web.port), timeout=5)
             self.addCleanup(stream.close)
             stream.sendall(b"GET /events HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
@@ -870,8 +871,8 @@ class ServingLimitTests(AppCase):
                 finish.wait(5)
             return transpose(image)
 
-        with mock.patch("app.library.PRERENDER_KEPT_PHOTOS", 1), \
-                mock.patch("app.library.ImageOps.exif_transpose", side_effect=slow_once):
+        with mock.patch("app.library.prerender.PRERENDER_KEPT_PHOTOS", 1), \
+                mock.patch("app.library.photo_library.ImageOps.exif_transpose", side_effect=slow_once):
             self.add("DSC_0000.JPG", seed=80)
             self.assertTrue(rendering.wait(5))
             for i in range(1, 5):
@@ -1694,7 +1695,7 @@ class DeleteTests(AppCase):
             finish.wait(5)
             return transpose(image)
 
-        with mock.patch("app.library.ImageOps.exif_transpose", side_effect=slow_transpose):
+        with mock.patch("app.library.photo_library.ImageOps.exif_transpose", side_effect=slow_transpose):
             render = threading.Thread(target=lambda: self.http_get("/previews/DSC_0000.JPG"))
             render.start()
             self.addCleanup(render.join)

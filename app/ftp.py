@@ -13,7 +13,9 @@ from pyftpdlib.handlers import FTPHandler
 from pyftpdlib.ioloop import IOLoop
 from pyftpdlib.servers import FTPServer
 
-from .library import RENDITIONS, IncompleteJpeg, PhotoLibrary, is_jpeg_name, unused_path
+from .library.files import is_jpeg_name, unused_path
+from .library.model import RENDITIONS, IncompleteJpeg
+from .library.photo_library import PhotoLibrary
 
 log = logging.getLogger(__name__)
 

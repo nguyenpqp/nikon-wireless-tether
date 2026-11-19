@@ -17,7 +17,10 @@ from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
 from .system.config import ConfigFile
-from .library import PREVIEW, FolderChanged, FolderWatcher, PhotoLibrary, folder_name, list_jpegs, same_dir
+from .library.files import folder_name, list_jpegs, same_dir
+from .library.model import PREVIEW, FolderChanged
+from .library.photo_library import PhotoLibrary
+from .library.watcher import FolderWatcher
 from .station import _listening_on_loopback
 from .web import AlbumServer, EndStream, ShareChanged
 

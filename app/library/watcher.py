@@ -1,0 +1,62 @@
+from __future__ import annotations
+
+import logging
+import threading
+from pathlib import Path
+
+from .files import has_jpeg_end_marker, list_jpegs
+from .photo_library import PhotoLibrary
+
+log = logging.getLogger(__name__)
+
+
+class FolderWatcher:
+    """Adds JPEGs that appear in the folder without going through the FTP server."""
+
+    def __init__(self, library: PhotoLibrary, interval: float = 1.0):
+        self.library = library
+        self.interval = interval
+        self._last_size: dict[str, int] = {}
+        self.missing = False
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def poll(self) -> None:
+        listed = {p.name: p.bytes for p in self.library.list()}
+        entries = list_jpegs(self.library.directory)
+        present = {entry.name for entry in entries}
+        self._last_size = {name: size for name, size in self._last_size.items() if name in present}
+        for entry in entries:
+            path = Path(entry.path)
+            try:
+                # The size from the listing is free on Windows but can lag behind a file still open for writing there.
+                if listed.get(entry.name) == entry.stat().st_size:
+                    continue
+                size = path.stat().st_size
+                stable = size > 0 and self._last_size.get(path.name) == size
+                self._last_size[path.name] = size
+                if stable and has_jpeg_end_marker(path):
+                    self.library.add(path)
+                    del self._last_size[path.name]
+            except (OSError, ValueError) as err:
+                log.warning("cannot read %s yet: %s", path.name, err)
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="folder-watcher", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval):
+            try:
+                self.poll()
+                self.missing = False
+            except OSError as err:
+                # An unplugged drive comes back, and the photos copied onto it then must still show up.
+                if not self.missing:
+                    log.warning("cannot read %s: %s", self.library.directory, err)
+                self.missing = True

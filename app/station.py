@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 
 from .system.config import ConfigFile
 from .ftp import CameraEvent, Disconnected, FtpService, LoggedIn, LoginFailed, Uploaded
-from .library import PREVIEW, PhotoLibrary
+from .library.model import PREVIEW
+from .library.photo_library import PhotoLibrary
 from .settings import (
     FOLDER_MISSING,
     FTP_DOWN,

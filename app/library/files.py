@@ -1,0 +1,44 @@
+from __future__ import annotations
+
+import itertools
+import os
+from pathlib import Path
+
+JPEG_SUFFIXES = {".jpg", ".jpeg"}
+
+
+def folder_name(directory: Path) -> str:
+    return directory.name or str(directory)
+
+
+def same_dir(a: Path, b: Path) -> bool:
+    # realpath folds case, trailing dots and 8.3 short names on Windows, so "PROGRA~1" matches "Program Files".
+    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
+
+
+def unused_path(path: Path) -> Path:
+    if not path.exists():
+        return path
+    for n in itertools.count(1):
+        candidate = path.with_name(f"{path.stem}-{n}{path.suffix}")
+        if not candidate.exists():
+            return candidate
+
+
+def is_jpeg_name(name: str) -> bool:
+    return Path(name).suffix.lower() in JPEG_SUFFIXES
+
+
+def list_jpegs(directory: Path) -> list[os.DirEntry]:
+    with os.scandir(directory) as entries:
+        return [e for e in entries if e.is_file() and not e.name.startswith(".") and is_jpeg_name(e.name)]
+
+
+def has_jpeg_end_marker(path: Path) -> bool:
+    # A client that closes the data connection early looks like a finished
+    # FTP upload, so the JPEG end-of-image marker is the only completeness signal.
+    with path.open("rb") as f:
+        f.seek(0, os.SEEK_END)
+        f.seek(max(0, f.tell() - 64))
+        tail = f.read().rstrip(b"\x00")
+    return tail.endswith(b"\xff\xd9")

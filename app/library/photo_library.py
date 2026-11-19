@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import io
-import itertools
 import logging
 import os
 import queue
@@ -12,222 +10,31 @@ import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
 from PIL import Image, ImageOps
 
-from .system import trash
+from ..system import trash
+from .exif import describe
+from .files import folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
+from .model import RENDITIONS, Added, Deleted, Deletion, Details, FellBehind, FolderChanged, IncompleteJpeg, Photo, Refused, Rendition
+from .render import _PARTIAL, _acquired, _encoded, _is_fresh, _mark_served, _partial
 
 log = logging.getLogger(__name__)
 
-JPEG_SUFFIXES = {".jpg", ".jpeg"}
-
-_TAG_MODEL = 0x0110
-_TAG_ORIENTATION = 0x0112
-_IFD_EXIF = 0x8769
-_TAG_EXPOSURE_TIME = 0x829A
-_TAG_F_NUMBER = 0x829D
-_TAG_ISO = 0x8827
-_TAG_ISO_SPEED = 0x8833
-_TAG_FOCAL_LENGTH = 0x920A
-_TAG_LENS_MODEL = 0xA434
-
-
-@dataclass(frozen=True)
-class Rendition:
-    """A smaller copy of each photo, cached in a hidden folder next to it."""
-
-    dir: str
-    size: int
-    quality: int
-    cap: int
-    max_bytes: int
-
-
-THUMB = Rendition(".thumbs", 320, 82, 256 << 20, 15_000)
-PREVIEW = Rendition(".previews", 1500, 85, 1 << 30, 200_000)
-# Below this a detailed photo shows blocks, so it is made smaller instead.
-MIN_QUALITY = 60
-RENDITIONS = (THUMB, PREVIEW)
 STILL_ARRIVING_SECONDS = 60
 RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
 DETAILS_KEPT = 1000
 EVENTS_KEPT = 1000
-PRERENDER_KEPT_PHOTOS = 500
 TRIM_TO_FRACTION = 0.9
-
-
-class IncompleteJpeg(ValueError):
-    """The file does not end with a JPEG end-of-image marker."""
-
-
-class Abandoned(Exception):
-    """Nobody waits for the rendition any more."""
-
-
-class Refused(Exception):
-    def __init__(self, reason: Literal["stale", "trash"]):
-        super().__init__(reason)
-        self.reason = reason
 
 
 @dataclass
 class _Claim:
     lock: threading.Lock = field(default_factory=threading.Lock)
     users: int = 0
-
-
-@dataclass(frozen=True)
-class Exif:
-    model: str | None = None
-    lens: str | None = None
-    shutter: str | None = None
-    aperture: str | None = None
-    iso: int | None = None
-    focal_length: str | None = None
-
-
-@dataclass(frozen=True)
-class Photo:
-    index: int
-    name: str
-    received_at: float
-    bytes: int
-
-    def to_dict(self) -> dict:
-        return asdict(self)
-
-
-@dataclass(frozen=True)
-class Details:
-    width: int | None = None
-    height: int | None = None
-    exif: Exif = field(default_factory=Exif)
-
-    def to_dict(self) -> dict:
-        return asdict(self)
-
-
-@dataclass(frozen=True)
-class Added:
-    epoch: str
-    photo: Photo
-
-
-@dataclass(frozen=True)
-class FolderChanged:
-    name: str
-    epoch: str
-
-
-@dataclass(frozen=True)
-class Deleted:
-    epoch: str
-    next_epoch: str
-    indexes: tuple[int, ...]
-    total: int
-
-
-@dataclass(frozen=True)
-class FellBehind:
-    pass
-
-
-@dataclass(frozen=True)
-class Deletion:
-    deleted: list[Photo]
-    failed: list[tuple[Photo, Literal["receiving", "failed"]]]
-
-
-def folder_name(directory: Path) -> str:
-    return directory.name or str(directory)
-
-
-def same_dir(a: Path, b: Path) -> bool:
-    # realpath folds case, trailing dots and 8.3 short names on Windows, so "PROGRA~1" matches "Program Files".
-    return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
-
-
-def unused_path(path: Path) -> Path:
-    if not path.exists():
-        return path
-    for n in itertools.count(1):
-        candidate = path.with_name(f"{path.stem}-{n}{path.suffix}")
-        if not candidate.exists():
-            return candidate
-
-
-def is_jpeg_name(name: str) -> bool:
-    return Path(name).suffix.lower() in JPEG_SUFFIXES
-
-
-def list_jpegs(directory: Path) -> list[os.DirEntry]:
-    with os.scandir(directory) as entries:
-        return [e for e in entries if e.is_file() and not e.name.startswith(".") and is_jpeg_name(e.name)]
-
-
-def has_jpeg_end_marker(path: Path) -> bool:
-    # A client that closes the data connection early looks like a finished
-    # FTP upload, so the JPEG end-of-image marker is the only completeness signal.
-    with path.open("rb") as f:
-        f.seek(0, os.SEEK_END)
-        f.seek(max(0, f.tell() - 64))
-        tail = f.read().rstrip(b"\x00")
-    return tail.endswith(b"\xff\xd9")
-
-
-def _text(value) -> str | None:
-    if value is None:
-        return None
-    if isinstance(value, bytes):
-        value = value.decode("utf-8", "replace")
-    value = str(value).strip("\x00 ").strip()
-    return value or None
-
-
-def _format_shutter(seconds: float) -> str | None:
-    if seconds <= 0:
-        return None
-    if seconds < 1:
-        return f"1/{round(1 / seconds)}"
-    return f"{seconds:g}s"
-
-
-def read_exif(image: Image.Image) -> Exif:
-    try:
-        raw = image.getexif()
-        ifd = raw.get_ifd(_IFD_EXIF)
-        iso = ifd.get(_TAG_ISO, ifd.get(_TAG_ISO_SPEED))
-        if isinstance(iso, (tuple, list)):
-            iso = iso[0] if iso else None
-        exposure = ifd.get(_TAG_EXPOSURE_TIME)
-        f_number = ifd.get(_TAG_F_NUMBER)
-        focal = ifd.get(_TAG_FOCAL_LENGTH)
-        return Exif(
-            model=_text(raw.get(_TAG_MODEL)),
-            lens=_text(ifd.get(_TAG_LENS_MODEL)),
-            shutter=_format_shutter(float(exposure)) if exposure else None,
-            aperture=f"f/{float(f_number):g}" if f_number else None,
-            iso=int(iso) if iso else None,
-            focal_length=f"{float(focal):g}mm" if focal else None,
-        )
-    except Exception:
-        # Maker-written EXIF is untrusted; a malformed tag must not block listing the photo.
-        log.warning("unreadable EXIF", exc_info=True)
-        return Exif()
-
-
-def describe(path: Path) -> Details:
-    try:
-        with Image.open(path) as image:
-            width, height = image.size
-            if image.getexif().get(_TAG_ORIENTATION) in (5, 6, 7, 8):
-                width, height = height, width
-            return Details(width=width, height=height, exif=read_exif(image))
-    except OSError as err:
-        raise ValueError(f"{path.name}: not a readable JPEG ({err})") from err
 
 
 class PhotoLibrary:
@@ -580,61 +387,6 @@ class PhotoLibrary:
         return True
 
 
-@contextmanager
-def _acquired(lock, abandoned: Callable[[], bool] | None):
-    if abandoned is None:
-        lock.acquire()
-    else:
-        while not lock.acquire(timeout=0.05):
-            if abandoned():
-                raise Abandoned
-    try:
-        yield
-    finally:
-        lock.release()
-
-
-def _mark_served(target: Path) -> None:
-    try:
-        os.utime(target, ns=(time.time_ns(), target.stat().st_mtime_ns))
-    except OSError as err:
-        log.debug("cannot mark %s as used: %s", target, err)
-
-
-_PARTIAL = ".tmp"
-
-
-def _partial(target: Path) -> Path:
-    return target.with_name(target.name + _PARTIAL)
-
-
-def _is_fresh(target: Path, source: Path, kind: Rendition) -> bool:
-    if not target.exists():
-        return False
-    made = target.stat()
-    return made.st_mtime >= source.stat().st_mtime and made.st_size <= kind.max_bytes
-
-
-def _encoded(image: Image.Image, kind: Rendition, icc: bytes | None) -> bytes:
-    side = max(image.size)
-    while True:
-        sized = image if side == max(image.size) else image.resize(_fit(image.size, side), Image.LANCZOS)
-        for quality in range(kind.quality, MIN_QUALITY - 1, -5):
-            buf = io.BytesIO()
-            sized.save(buf, format="JPEG", quality=quality, icc_profile=icc)
-            if buf.tell() <= kind.max_bytes:
-                return buf.getvalue()
-        if side <= 64:
-            # A colour profile can be larger than the whole cap.
-            icc = None
-        side = max(1, side * 4 // 5)
-
-
-def _fit(size: tuple[int, int], side: int) -> tuple[int, int]:
-    scale = side / max(size)
-    return max(1, round(size[0] * scale)), max(1, round(size[1] * scale))
-
-
 def _scan(directory: Path) -> list[Photo]:
     found = []
     now = time.time()
@@ -650,97 +402,3 @@ def _scan(directory: Path) -> list[Photo]:
         found.append((stat.st_mtime, entry.name, stat.st_size))
     found.sort()
     return [Photo(index=i, name=name, received_at=mtime, bytes=size) for i, (mtime, name, size) in enumerate(found)]
-
-
-class FolderWatcher:
-    """Adds JPEGs that appear in the folder without going through the FTP server."""
-
-    def __init__(self, library: PhotoLibrary, interval: float = 1.0):
-        self.library = library
-        self.interval = interval
-        self._last_size: dict[str, int] = {}
-        self.missing = False
-        self._stop = threading.Event()
-        self._thread: threading.Thread | None = None
-
-    def poll(self) -> None:
-        listed = {p.name: p.bytes for p in self.library.list()}
-        entries = list_jpegs(self.library.directory)
-        present = {entry.name for entry in entries}
-        self._last_size = {name: size for name, size in self._last_size.items() if name in present}
-        for entry in entries:
-            path = Path(entry.path)
-            try:
-                # The size from the listing is free on Windows but can lag behind a file still open for writing there.
-                if listed.get(entry.name) == entry.stat().st_size:
-                    continue
-                size = path.stat().st_size
-                stable = size > 0 and self._last_size.get(path.name) == size
-                self._last_size[path.name] = size
-                if stable and has_jpeg_end_marker(path):
-                    self.library.add(path)
-                    del self._last_size[path.name]
-            except (OSError, ValueError) as err:
-                log.warning("cannot read %s yet: %s", path.name, err)
-
-    def start(self) -> None:
-        self._thread = threading.Thread(target=self._run, name="folder-watcher", daemon=True)
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=5)
-
-    def _run(self) -> None:
-        while not self._stop.wait(self.interval):
-            try:
-                self.poll()
-                self.missing = False
-            except OSError as err:
-                # An unplugged drive comes back, and the photos copied onto it then must still show up.
-                if not self.missing:
-                    log.warning("cannot read %s: %s", self.library.directory, err)
-                self.missing = True
-
-
-class Prerenderer:
-    _STOP = object()
-
-    def __init__(self, library: PhotoLibrary):
-        self.library = library
-        self._events = library.subscribe_unbounded()
-        self._thread = threading.Thread(target=self._run, name="prerender", daemon=True)
-
-    def start(self) -> None:
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._events.put(self._STOP)
-        self._thread.join(timeout=5)
-        self.library.unsubscribe(self._events)
-
-    def _run(self) -> None:
-        pending: list[tuple[Rendition, str]] = []
-        while True:
-            try:
-                event = self._events.get(block=not pending)
-            except queue.Empty:
-                self._render(*pending.pop())
-                continue
-            if event is self._STOP:
-                return
-            if isinstance(event, FolderChanged):
-                pending = []
-            elif isinstance(event, Added):
-                pending += [(kind, event.photo.name) for kind in reversed(RENDITIONS)]
-                del pending[:-PRERENDER_KEPT_PHOTOS * len(RENDITIONS)]
-
-    def _render(self, kind: Rendition, name: str) -> None:
-        try:
-            with self.library.rendition(name, kind):
-                pass
-        except KeyError:
-            pass
-        except Exception as err:
-            log.warning("cannot render %s %s: %s", kind.dir, name, err)

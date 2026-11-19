@@ -43,9 +43,11 @@ Chỉ ảnh xoay: thanh nút, mũi tên, chữ và bảng (i) vẫn đứng th�
 
 Trên điện thoại hoặc máy khác (không phải máy chạy chương trình), thanh trên có nút **Tải ảnh về** để lưu ảnh gốc.
 
-- Trình duyệt nhớ ảnh nào đã tải. Nút chuyển thành dấu ✓, ảnh trong lưới có dấu ✓ ở góc, và muốn tải lại thì bấm nút thêm một lần khi nó hiện **Tải lại?**.
-- Trang web không xem được file trong máy, nên dấu này chỉ nhớ theo trình duyệt đó (xóa dữ liệu trình duyệt thì mất).
-- Trên iPhone và iPad, Safari không lưu được file vào app Ảnh, nên nút này chỉ nhắc cách lưu là nhấn giữ ảnh rồi chọn **Thêm vào Ảnh**. Menu này chỉ hiện khi ảnh gốc đã tải xong, để không bao giờ lưu nhầm ảnh xem trước 1500px; bấm nút này thì ảnh gốc được tải ngay. Cách này không đánh dấu ✓.
+- Trên máy tính và điện thoại Android, ảnh đã tải có dấu ✓ trên nút và ở góc ảnh trong lưới; muốn tải lại thì bấm nút thêm một lần khi nó hiện **Tải lại?**.
+- Trang web không xem được file trong máy, nên dấu ✓ chỉ nhớ đến khi tải lại trang.
+- Trên Android, ảnh tải về nằm trong thư mục Download. Nếu ảnh gốc chưa hiện trên màn hình, nút hiện một khung chữ **Đợi ảnh nét…** trên ảnh, tải ảnh gốc vào màn hình rồi mới tải file về. Sang ảnh khác hay đóng ảnh trong lúc chờ thì thôi, không tự tải nữa.
+- Trên iPhone và iPad, Safari không lưu được file vào app Ảnh, nên nút này không tải file mà hiện khung chữ trên ảnh: **Đợi ảnh nét…** trong lúc ảnh gốc đang về, rồi **Nhấn giữ ảnh để lưu** (chọn **Thêm vào Ảnh**). Menu nhấn giữ chỉ hiện khi ảnh gốc đã tải xong, để không bao giờ lưu nhầm ảnh xem trước 1500px; bấm nút này thì ảnh gốc được tải ngay. Cách này không đánh dấu ✓.
+- Khung chữ tắt khi chạm vào màn hình hay khi sang ảnh khác hoặc đóng ảnh. Trên iPhone và iPad nó còn tự tắt sau vài giây; trên Android nó ở lại đến khi file bắt đầu tải. Nếu ảnh gốc không tải được, Android chuyển cho trình duyệt tự tải file.
 
 ## Thư mục đang dùng
 

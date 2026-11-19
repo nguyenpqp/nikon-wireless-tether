@@ -147,7 +147,6 @@ Chương trình phải chạy cả buổi chụp với hàng chục nghìn ảnh
 | `PRERENDER_KEPT_PHOTOS` | 500 | `library/prerender.py` | Ảnh cũ hơn bỏ khỏi hàng đợi làm trước. |
 | `MAX_STREAMS` | 128 mỗi server | `server/servers.py` | Luồng `/events` cũ nhất bị đóng, vì một tab bỏ quên giữ luồng của nó mãi. |
 | `RateLimit(clients=1024)` | 1024 | `server/servers.py` | Bảng đếm request của cổng album bỏ các người xem đã đầy lại token, và xóa hết nếu vẫn đầy. |
-| `DOWNLOADED_KEPT` | 5000 | `viewer/state.js` | Trình duyệt quên các dấu ✓ "đã tải" cũ nhất trong `localStorage`. |
 
 Trang cũng không giữ cả danh sách. Nó tải danh sách theo khối `PAGE` (200 ảnh), và `forgetFar()` bỏ các khối cách xa phần đang hiện, ảnh đang mở và ảnh mới nhất hơn `KEEP_AROUND` (1) khối.
 

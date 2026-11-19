@@ -51,7 +51,8 @@ def _is_fresh(target: Path, source: Path, kind: Rendition) -> bool:
     if not target.exists():
         return False
     made = target.stat()
-    return made.st_mtime >= source.stat().st_mtime and made.st_size <= kind.max_bytes
+    # A rendition carries its source's mtime; newer-than would keep a stale one after Finder copies an older file over the photo.
+    return made.st_mtime_ns == source.stat().st_mtime_ns and made.st_size <= kind.max_bytes
 
 
 def _rendered(source: Path, kind: Rendition) -> bytes:

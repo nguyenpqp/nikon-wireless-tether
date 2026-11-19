@@ -168,6 +168,29 @@ class BadFileTests(AppCase):
         self.assertEqual(self.listed(), ["DSC_0001.JPG"])
         self.assertTrue((self.photos_dir / "DSC_HALF.JPG").exists(), "the file is the user's, so it is only unlisted")
 
+    def test_photo_replaced_by_an_older_copy_gets_a_new_thumbnail(self):
+        """Finder keeps a copied file's mtime, so a replacement can be older than the thumbnail made from the photo it replaced."""
+        red = Image.new("RGB", (60, 40), (255, 0, 0))
+        blue = Image.new("RGB", (60, 40), (0, 0, 255))
+
+        def jpeg(image) -> bytes:
+            buf = io.BytesIO()
+            image.save(buf, "JPEG")
+            return buf.getvalue()
+
+        path = self.put("DSC_0001.JPG", jpeg(red), time.time())
+        self.library.scan()
+        self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
+        copy = self.root / "copy.jpg"
+        copy.write_bytes(jpeg(blue))
+        os.utime(copy, (LONG_AGO, LONG_AGO))
+        shutil.copy2(copy, path)
+
+        status, _, body = self.http_get("/thumbs/DSC_0001.JPG")
+        self.assertEqual(status, 200)
+        self.assertEqual(Image.open(io.BytesIO(body)).convert("RGB").getpixel((5, 5))[2] > 200, True, "the thumb shows the blue copy")
+
+
 class WatcherBadFileTests(AppCase):
     def test_watcher_keeps_listing_after_a_photo_pillow_refuses(self):
         """The watcher thread died on a decompression bomb, and nothing copied in afterwards was ever listed."""

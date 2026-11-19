@@ -345,6 +345,7 @@ class PhotoLibrary:
         partial.unlink(missing_ok=True)
         with partial.open("xb") as out:
             out.write(data)
+        os.utime(partial, ns=(time.time_ns(), signature[0]))
         os.replace(partial, target)
         size = target.stat().st_size
         with self._lock:

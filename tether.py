@@ -42,7 +42,7 @@ _RULES = {
 
 
 def save_or_warn(config: ConfigFile, **values) -> bool:
-    """A read-only home folder must not stop a launch or a folder switch; the caller still uses the values for this run."""
+    """Lets a launch or a folder switch go on from a read-only home folder, using the values for this run only."""
     try:
         config.update(**values)
     except OSError as err:

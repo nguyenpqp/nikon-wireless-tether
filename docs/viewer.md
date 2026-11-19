@@ -1,0 +1,72 @@
+# Xem ảnh
+
+## Hai kiểu xem
+
+Trình xem có hai kiểu, đổi bằng hai nút ở đầu trang hoặc phím `g`:
+
+- **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Màn hình ngang thì danh sách thành cột bên phải, hai ảnh mỗi hàng.
+- **Lưới ảnh**: bấm một ảnh thì ảnh phóng to ra từ ô của nó trên nền tối, hoặc dùng phím mũi tên để đi qua các ô rồi nhấn Enter. Bấm **← Lưới**, Esc, nút Back, hoặc trên máy cảm ứng vuốt ảnh lên hay xuống, thì ảnh thu nhỏ về ô của nó trong lưới.
+
+Máy tính chạy chương trình mặc định xem từng ảnh, máy khác mặc định xem lưới, và lựa chọn được nhớ theo trình duyệt. Điện thoại, cửa sổ có cạnh ngắn dưới 600 px hoặc cửa sổ hẹp từ 720 px trở xuống luôn dùng lưới.
+
+## Thanh nút và bảng thông số
+
+Khi xem ảnh to, mọi nút nằm trên một thanh ngang phía trên ảnh (nút ←, tên file, ngày giờ dạng `2026-11-19 · 14:03:22`, nút (i), nút xoay, nút Mới nhất, nút ✕), nên không có gì che ảnh. Nút ← ở đầu thanh và nút ✕ ở cuối thanh làm cùng một việc là đóng ảnh, để tay nào cũng bấm được. Nút (i) mở bảng thông số (tốc độ, khẩu, ISO, tiêu cự, máy, ống kính, kích thước) đè lên góc ảnh. Bấm lại (i), Esc hoặc bấm chỗ khác để đóng.
+
+Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới trong lúc bạn đang xem ảnh cũ. Ở kiểu Lưới ảnh, nút này sáng lên khi có ảnh mới trong lúc bạn đã cuộn xuống, và bấm thì cuộn lên đầu lưới.
+
+## Chuyển ảnh và phóng to
+
+- Chuyển ảnh bằng phím mũi tên, vuốt ngang, hoặc bấm (chạm) vào 1/3 bên trái của khung ảnh để sang ảnh mới hơn, 1/3 bên phải để sang ảnh cũ hơn, kể cả vùng tối cạnh ảnh. Bấm một lần vào 1/3 ở giữa thì không làm gì.
+- Nút < hoặc > chỉ hiện thoáng qua ở mép bên đó, khi vừa chuyển ảnh hoặc khi chuột vừa rê vào 1/3 bên đó, rồi tự ẩn để không che ảnh. Khi đang phóng to thì không hiện. Lúc nút đang hiện, bấm vào nó thì chuyển ảnh ngay, bấm liên tục thì chuyển liên tục và không bao giờ bị hiểu là bấm đúp để phóng to. Rê chuột vào đúng chỗ của nút thì nút hiện lên, kể cả khi nó đã ẩn, và không ẩn cho tới khi chuột rời đi.
+- Bấm như vậy thì dấu ‹ hoặc › nháy nhẹ ở mép đó. Ở ảnh đầu hay cuối danh sách thì phía không còn ảnh không có dấu và bấm không làm gì.
+- Ảnh cũ mờ dần thành ảnh mới ngay trong khung ảnh, không có gì trượt ngang.
+- Khi vuốt, ảnh đứng yên. Buông tay sau khi vuốt quá 30% bề ngang hoặc vuốt nhanh thì sang ảnh bằng hiệu ứng mờ dần như khi bấm, không thì ảnh giữ nguyên.
+- Giữ phím mũi tên hoặc chuyển thật nhanh thì ảnh đổi ngay, không có hiệu ứng. Máy đặt chế độ giảm chuyển động thì mọi hiệu ứng tắt.
+- Bấm vào vùng tối cạnh ảnh ở 1/3 bên trái hay bên phải thì chuyển ảnh ngay. Bấm lên chính ảnh thì trang đợi khoảng 0,3 giây xem có phải bấm đúp không rồi mới chuyển.
+- Bấm đúp vào bất kỳ chỗ nào trên ảnh hoặc chụm hai ngón để phóng to, không bao giờ chuyển ảnh. Khi đang phóng to, kéo để di chuyển ảnh và bấm một lần không làm gì.
+- Ở kiểu Xem từng ảnh trên máy cảm ứng, vuốt ảnh lên hoặc xuống thì chuyển sang Lưới ảnh, như nút Lưới.
+
+## Ảnh xem trước và ảnh gốc
+
+Ảnh lớn hiện ảnh xem trước 1500px; ảnh gốc chỉ được tải khi bạn phóng to hoặc khi xem một ảnh quá 1 giây, nên lướt nhanh qua nhiều ảnh không tải ảnh gốc nào. Xem quá 1 giây chỉ tải ảnh gốc khi đường truyền đủ nhanh để nó về trong khoảng 2 giây (đo theo ảnh xem trước hoặc ảnh gốc tải gần nhất; trình duyệt nhớ số đo này cả khi mở lại trang); xem album từ xa qua mạng nhà chậm thì ảnh gốc chỉ tải khi phóng to hoặc bấm **Tải ảnh về**, để ảnh xem trước của mọi người xem không bị chậm theo.
+
+Ảnh đã có ảnh gốc trong bộ nhớ đệm của trình duyệt (đã tải trong 6 giờ qua, kể cả trước khi mở lại trang) thì hiện ngay ảnh gốc, không tải ảnh xem trước.
+
+## Tự xoay ảnh trên điện thoại và iPad
+
+Trên điện thoại và iPad, ảnh tự xoay một góc vuông khi xoay thì ảnh hiện to hơn (ảnh ngang trên màn hình dọc, ảnh dọc trên màn hình ngang; ảnh gần vuông thì không xoay). Thanh nút xoay theo ảnh, và luôn xem bằng cách xoay máy ngược chiều kim đồng hồ (đầu máy sang trái). Nút **Tự xoay ảnh** trên thanh tắt hoặc bật lại việc này, và lựa chọn được nhớ theo trình duyệt. Máy tính không xoay ảnh và không có nút này.
+
+## Tải ảnh gốc về điện thoại
+
+Trên điện thoại hoặc máy khác (không phải máy chạy chương trình), thanh trên có nút **Tải ảnh về** để lưu ảnh gốc.
+
+- Trình duyệt nhớ ảnh nào đã tải. Nút chuyển thành dấu ✓, ảnh trong lưới có dấu ✓ ở góc, và muốn tải lại thì bấm nút thêm một lần khi nó hiện **Tải lại?**.
+- Trang web không xem được file trong máy, nên dấu này chỉ nhớ theo trình duyệt đó (xóa dữ liệu trình duyệt thì mất).
+- Trên iPhone và iPad, Safari không lưu được file vào app Ảnh, nên nút này chỉ nhắc cách lưu là nhấn giữ ảnh rồi chọn **Thêm vào Ảnh**. Menu này chỉ hiện khi ảnh gốc đã tải xong, để không bao giờ lưu nhầm ảnh xem trước 1500px; bấm nút này thì ảnh gốc được tải ngay. Cách này không đánh dấu ✓.
+
+## Thư mục đang dùng
+
+Đầu trình xem hiện thư mục đang dùng.
+
+- Trên chính máy tính chạy chương trình (mở bằng `http://localhost:8080`) thấy đường dẫn đầy đủ và nút **Đổi thư mục**.
+- Bấm vào đường dẫn thì thư mục đó mở trong Explorer (Mac: Finder), kể cả ở chế độ `--no-ftp`.
+- Bấm nút thì hộp thoại chọn thư mục hiện trên máy tính đó. Chọn xong, mọi trình xem đang mở chuyển sang ảnh của thư mục mới mà không cần tải lại trang, ảnh tiếp theo từ máy ảnh vào thư mục mới (kể cả khi máy ảnh vẫn giữ kết nối FTP cũ), và thư mục này được nhớ cho lần khởi động sau.
+- Điện thoại hoặc máy khác trong mạng chỉ thấy tên thư mục, không thấy đường dẫn và không có nút đổi.
+- Chế độ `--no-ftp` không cho đổi thư mục, vì FTP server bên ngoài vẫn ghi vào thư mục cũ.
+
+## Hai chấm trạng thái
+
+Hàng đầu của trình xem có hai chấm trạng thái.
+
+Chấm nhỏ đầu tiên là kết nối của trang tới chương trình trên máy tính (rê chuột vào để xem tên). Xanh là đang nối. Mất kết nối thì chấm chuyển vàng, chữ **Mất kết nối, đang thử lại…** hiện ngay dưới hàng đầu và trạng thái máy ảnh mờ đi vì có thể đã cũ.
+
+Chấm thứ hai kèm chữ là máy ảnh:
+
+- **Máy ảnh đang gửi**: máy ảnh đang có phiên FTP mở.
+- **Gửi lần cuối HH:MM**: máy ảnh đã đóng phiên; giờ là lúc ảnh cuối cùng tới. Z5II mở phiên khi có ảnh cần gửi và đóng ngay sau loạt ảnh đó, nên đây là trạng thái bình thường giữa các loạt chụp. Máy ảnh đã đăng nhập mà chưa gửi ảnh nào thì là **Chưa gửi ảnh**.
+- **Chưa kết nối**: máy ảnh chưa đăng nhập lần nào từ khi server FTP khởi động, hoặc khởi động lại vì cài đặt FTP vừa đổi.
+- **FTP tắt**: chạy với `--no-ftp`, hoặc server FTP đang dừng.
+- **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. Chỉ trang quản trị thấy dòng này; máy khác vẫn thấy trạng thái trước đó. IP của máy ảnh chỉ hiện trong cửa sổ **Cài máy ảnh**.
+
+Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Khi xem từng ảnh trên màn hình ngang, cột bên phải bỏ chữ NIKON TETHER để hai chấm nằm ngay hàng đầu. Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).

@@ -1,6 +1,6 @@
 # Kiến trúc của Nikon Tether
 
-Tài liệu này dành cho người sửa mã. Nó mô tả mã ở commit hiện tại của nhánh, gồm các module, thread nào chạy gì và dùng chung gì, ảnh đi từ máy ảnh tới trình duyệt ra sao, và các giới hạn giữ cho chương trình chạy lâu không phình. Hướng dẫn dùng nằm trong [README](../README.md), các route HTTP nằm trong [api.md](api.md).
+Tài liệu này dành cho người sửa mã. Nó mô tả mã ở commit hiện tại của nhánh, gồm các module, thread nào chạy gì và dùng chung gì, ảnh đi từ máy ảnh tới trình duyệt ra sao, và các giới hạn giữ cho chương trình chạy lâu không phình. Hướng dẫn dùng nằm trong [docs/README.md](README.md), các route HTTP nằm trong [api.md](api.md).
 
 Chương trình là một process Python duy nhất, không có database và không có bước build. Trạng thái bền nằm ở thư mục ảnh (cùng `.thumbs` và `.previews` trong đó) và ở file cấu hình `~/.nikon-tether.json`. Mọi thứ khác nằm trong bộ nhớ và được dựng lại khi khởi động.
 
@@ -294,4 +294,4 @@ Windows dùng `.venv\Scripts\python.exe` thay cho `.venv/bin/python`.
 - `tests/test_netaddr.py` kiểm tra cách đọc danh sách IPv4.
 - `tests/test_folder_dialog.py` kiểm tra hộp thoại chọn thư mục, nhưng không nằm trong bốn lệnh trên.
 
-Test không thay được việc thử với máy thật. Z5II mới được thử với máy Mac theo Cách A trong README. Windows, điện thoại thật, iPhone, Safari và Tailscale Funnel thật chưa được thử.
+Test không thay được việc thử với máy thật. Z5II mới được thử với máy Mac theo [Cách A](camera.md#cách-a-chế-độ-station-máy-ảnh-và-máy-tính-cùng-router-wi-fi). Windows, điện thoại thật, iPhone, Safari và Tailscale Funnel thật chưa được thử.

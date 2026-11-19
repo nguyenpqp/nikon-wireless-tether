@@ -1,6 +1,6 @@
 # API HTTP của Nikon Tether
 
-Trang `nikon_tether/static/index.html` là một trang duy nhất, gọi các route dưới đây. Hướng dẫn dùng nằm trong [README](../README.md), còn cách các phần bên trong nối với nhau nằm trong [architecture.md](architecture.md).
+Trang `nikon_tether/static/index.html` là một trang duy nhất, gọi các route dưới đây. Hướng dẫn dùng nằm trong [docs/README.md](README.md), còn cách các phần bên trong nối với nhau nằm trong [architecture.md](architecture.md).
 
 ## API danh sách ảnh
 

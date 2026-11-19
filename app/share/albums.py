@@ -251,6 +251,7 @@ class Albums:
             own = self._own.pop(album.id, None)
         if own is not None:
             own[1].stop()
+            self.camera.leave(album.folder)
         self._end_streams(album.id, own)
 
     def _get(self, album_id: object) -> Album:

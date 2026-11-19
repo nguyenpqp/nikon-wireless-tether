@@ -27,6 +27,8 @@ RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
 DETAILS_KEPT = 1000
 EVENTS_KEPT = 1000
 TRIM_TO_FRACTION = 0.9
+# A folder the library moves off keeps this share of each cap, enough for a grid's worth of thumbs when it comes back.
+LEFT_FOLDER_SHARE = 0.1
 
 T = TypeVar("T")
 Read = Literal["header", "pixels"]
@@ -61,6 +63,7 @@ class PhotoLibrary:
         self._known_bytes: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
         self._trimming = False
         self._trim_again = False
+        self._left: list[Path] = []
 
     def scan(self) -> None:
         self._replace(self.directory, _scan(self.directory), announce=False)
@@ -68,8 +71,17 @@ class PhotoLibrary:
     def switch(self, directory: Path) -> None:
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
+        with self._lock:
+            # The trim that _replace starts for the new folder takes this one too, and skips it when it is the same folder.
+            self._left.append(self.directory)
         self._replace(directory, _scan(directory), announce=True)
         log.info("switched folder to %s", directory)
+
+    def leave(self, directory: Path) -> None:
+        """Trims a folder that nothing serves any more, unless this library serves it."""
+        with self._lock:
+            self._left.append(directory)
+            self._trim_soon_locked()
 
     def _replace(self, directory: Path, found: list[Photo], announce: bool) -> None:
         with self._lock:
@@ -421,42 +433,53 @@ class PhotoLibrary:
                 self._trim_again = False
 
     def trim(self) -> None:
+        with self._lock:
+            left, self._left, current = self._left, [], self.directory
+        for directory in left:
+            if same_dir(directory, current):
+                continue
+            for kind in RENDITIONS:
+                self._trim_folder(directory / kind.dir, self._caps[kind] * LEFT_FOLDER_SHARE)
         for kind in RENDITIONS:
             with self._lock:
                 directory, cap = self.directory, self._caps[kind]
-            folder = directory / kind.dir
-            if folder.is_symlink():
-                # Trimming deletes the oldest files it lists, so it never follows a link out to some other folder.
-                continue
-            found = []
-            try:
-                with os.scandir(folder) as entries:
-                    for entry in entries:
-                        if not entry.is_file(follow_symlinks=False):
-                            continue
-                        if entry.name.endswith(_PARTIAL):
-                            self._evict(folder / entry.name, folder / entry.name.removesuffix(_PARTIAL))
-                            continue
-                        try:
-                            stat = entry.stat(follow_symlinks=False)
-                        except OSError:
-                            continue
-                        found.append((stat.st_atime_ns, entry.name, stat.st_size))
-            except FileNotFoundError:
-                pass
-            except OSError as err:
-                log.warning("cannot list %s to trim it: %s", folder, err)
-            total = sum(size for _, _, size in found)
-            if total > cap:
-                found.sort()
-                for _, name, size in found:
-                    if total <= cap * TRIM_TO_FRACTION:
-                        break
-                    if self._evict(folder / name):
-                        total -= size
+            total = self._trim_folder(directory / kind.dir, cap)
             with self._lock:
                 if self.directory == directory:
                     self._known_bytes[kind] = total
+
+    def _trim_folder(self, folder: Path, cap: float) -> int:
+        """The bytes left in one cache folder after removing its least recently served files down to TRIM_TO_FRACTION of cap."""
+        if folder.is_symlink():
+            # Trimming deletes the oldest files it lists, so it never follows a link out to some other folder.
+            return 0
+        found = []
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if not entry.is_file(follow_symlinks=False):
+                        continue
+                    if entry.name.endswith(_PARTIAL):
+                        self._evict(folder / entry.name, folder / entry.name.removesuffix(_PARTIAL))
+                        continue
+                    try:
+                        stat = entry.stat(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    found.append((stat.st_atime_ns, entry.name, stat.st_size))
+        except FileNotFoundError:
+            pass
+        except OSError as err:
+            log.warning("cannot list %s to trim it: %s", folder, err)
+        total = sum(size for _, _, size in found)
+        if total > cap:
+            found.sort()
+            for _, name, size in found:
+                if total <= cap * TRIM_TO_FRACTION:
+                    break
+                if self._evict(folder / name):
+                    total -= size
+        return total
 
     def _evict(self, path: Path, partial_of: Path | None = None) -> bool:
         with self._claims_lock:

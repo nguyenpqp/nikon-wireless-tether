@@ -16,6 +16,7 @@ from PIL import Image, ImageOps
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from app.library import photo_library  # noqa: E402
 from app.library.model import PREVIEW, THUMB  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
 from tests.support import AppCase, SSEClient, make_jpeg, setUpModule, wait_until  # noqa: E402
@@ -249,6 +250,24 @@ class WatcherBadFileTests(AppCase):
                 watcher.poll()
         self.assertEqual(len(logs.records), 1)
         self.assertEqual(self.library.list(), [])
+
+
+class CacheFolderTests(AppCase):
+    def test_folder_left_behind_keeps_only_a_small_cache(self):
+        """Every folder ever opened kept its full thumbnail and preview caps until it was opened again."""
+        for i in range(6):
+            (self.photos_dir / f"DSC_{i:04d}.JPG").write_bytes(make_jpeg(seed=i))
+        self.library.scan()
+        for i in range(6):
+            self.assertEqual(self.http_get(f"/previews/DSC_{i:04d}.JPG")[0], 200)
+        previews = self.photos_dir / PREVIEW.dir
+        one = (previews / "DSC_0000.JPG").stat().st_size
+        self.library.set_cap(PREVIEW, 10 * one)
+        self.assertTrue(wait_until(lambda: len(list(previews.iterdir())) == 6))
+
+        self.library.switch(self.root / "elsewhere")
+        self.assertTrue(wait_until(lambda: sum(p.stat().st_size for p in previews.iterdir()) <= 10 * one * photo_library.LEFT_FOLDER_SHARE))
+        self.assertLess(len(list(previews.iterdir())), 6)
 
 
 if __name__ == "__main__":

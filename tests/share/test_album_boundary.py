@@ -10,10 +10,12 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from app.library.model import PREVIEW  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.server import servers  # noqa: E402
 from app.system.netaddr import local_ipv4_addresses  # noqa: E402
 from tests.share.case import AlbumCase, request, setUpModule, write_photos  # noqa: E402
+from tests.support import wait_until  # noqa: E402
 
 
 class AlbumBoundaryTests(AlbumCase):
@@ -107,6 +109,15 @@ class AlbumBoundaryTests(AlbumCase):
         self.assertTrue(b_stream.closed.wait(5))
         self.assertEqual(self.get(self.link(self.b))[0], 403)
         self.assertEqual(self.get(self.link(renewed))[0], 200, "other albums keep working")
+
+    def test_a_removed_albums_folder_keeps_only_a_small_cache(self):
+        """Nothing serves that folder any more, so it should not keep a full preview cache for good."""
+        self.assertEqual(self.get(self.link(self.b, "previews/B_0001.JPG"))[0], 200)
+        previews = self.b_dir / PREVIEW.dir
+        one = (previews / "B_0001.JPG").stat().st_size
+        self.camera.set_cap(PREVIEW, 2 * one)
+        self.albums.remove(self.b.id)
+        self.assertTrue(wait_until(lambda: not any(previews.iterdir())), "10% of a cap of two previews keeps none")
 
     def test_a_missing_folder_closes_the_album_without_creating_it(self):
         gone = self.root / "unplugged"

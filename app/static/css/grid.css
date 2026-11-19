@@ -1,0 +1,117 @@
+#grid {
+  position: absolute;
+  inset: 0;
+  display: none;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+[data-view="grid"] #grid, [data-view="opened"] #grid { display: grid; }
+[data-view="grid"] #frame { display: none; }
+body:not([data-view="single"]) #strip { display: none; }
+#grid .thumb { width: auto; }
+#grid .thumb.fresh { animation: fresh 2s ease-out; }
+@keyframes fresh { from { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(125, 211, 252, 0.5); } }
+#strip {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  padding: 8px 10px;
+  overflow-x: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+  background: #0b0b0c;
+  scrollbar-width: thin;
+}
+.spacer { flex: none; grid-column: 1 / -1; }
+.thumb {
+  position: relative;
+  flex: none;
+  width: 108px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: #18181b;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.thumb img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: var(--stage); }
+.name {
+  padding: 2px 5px 3px;
+  color: var(--dim);
+  font-size: 11px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:where(body:not(.selecting)) .thumb.sel, :where(body.selecting #grid) .thumb.picked { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.22); }
+/* One marker per tile: the keyboard focus takes the accent border instead of adding an outline around it, and hides the current-photo border elsewhere. */
+.thumb:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.thumb:focus-visible .name { color: var(--text); }
+:where(body:not(.selecting)) #grid:has(.thumb:focus-visible) .thumb.sel:not(:focus-visible) { border-color: transparent; box-shadow: none; }
+body.client .thumb.got::after {
+  content: "✓";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ok);
+  color: #06240f;
+  font-size: 12px;
+  font-weight: 700;
+}
+.thumb.sel .name { color: var(--text); }
+#grid:has(.thumb:focus-visible) .thumb.sel:not(:focus-visible) .name { color: var(--dim); }
+#selbar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--bar);
+  padding: 0 8px;
+  background: var(--panel);
+  box-shadow: inset 0 -1px var(--line);
+}
+#sel-count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#select-delete { display: flex; gap: 6px; padding: 0 14px 0 12px; }
+#select-delete:disabled { opacity: 0.35; box-shadow: none; cursor: default; }
+body:not([data-view="grid"]) #select-open { display: none; }
+body.selecting #grid { top: var(--bar); }
+body.selecting #grid .thumb::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--on-accent);
+  font-size: 13px;
+  font-weight: 700;
+}
+body.selecting #grid .thumb.picked::before { content: "✓"; border-color: var(--accent); background: var(--accent); }
+body.selecting #grid .thumb.picked img { opacity: 0.7; }

@@ -1,0 +1,168 @@
+const MOTION_MS = 220;
+const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+const DOUBLE_TAP_MS = 300;
+const peek = $("peek");
+const ghost = $("ghost");
+const hints = { [-1]: $("hint-prev"), [1]: $("hint-next") };
+const calmQuery = matchMedia("(prefers-reduced-motion: reduce)");
+const calm = () => calmQuery.matches;
+const tween = (el, keyframes) => el.animate(keyframes, { duration: MOTION_MS, easing: EASE });
+// The outer thirds step; a tap in the middle third only counts toward a double tap.
+const sideOf = (x) => (x < scroller.clientWidth / 3 ? -1 : x > (scroller.clientWidth * 2) / 3 ? 1 : 0);
+
+// The slide, open or close on screen. Each element already holds its end state, so cutting it short only drops the animations.
+let moving = null;
+function run(anims, done) {
+  cut();
+  if (!anims.length) return done?.();
+  const m = (moving = { anims, done });
+  Promise.all(anims.map((a) => a.finished)).then(() => moving === m && cut(), () => {});
+}
+
+function cut() {
+  const m = moving;
+  if (!m) return;
+  moving = null;
+  for (const a of m.anims) a.cancel();
+  m.done?.();
+}
+
+function hidePeek() {
+  peek.hidden = true;
+  peek.removeAttribute("src");
+  peek.style.opacity = "";
+}
+
+// Only the leaving photo fades, on top, so the grid under the lightbox never shows through both.
+function slide(by, { quick = false } = {}) {
+  if (!canStep(by)) return;
+  cut();
+  flashHint(Math.sign(by));
+  const flipping = performance.now() - shownAt < MOTION_MS;
+  const animate = !quick && !flipping && !calm() && !img.hidden && view.w && state.photos[target(by)];
+  if (animate) {
+    peek.src = img.src;
+    peek.style.width = `${view.w}px`;
+    peek.style.height = `${view.h}px`;
+    peek.style.transform = img.style.transform;
+    peek.hidden = false;
+  }
+  step(by);
+  if (!animate || !view.w) return hidePeek();
+  peek.style.opacity = "0";
+  run([tween(peek, { opacity: [1, 0] })], hidePeek);
+}
+
+function flashHint(side) {
+  const h = hints[side];
+  h.flash?.cancel();
+  h.classList.add("live");
+  if (h.classList.contains("held")) return;
+  const frames = calm() ? [{ opacity: 0.9 }, { opacity: 0.9 }] : [{ opacity: 0 }, { opacity: 0.9, offset: 0.15 }, { opacity: 0.9, offset: 0.6 }, { opacity: 0 }];
+  h.flash = h.animate(frames, { duration: 700, easing: "ease-out" });
+  h.flash.onfinish = () => h.classList.contains("held") || h.classList.remove("live");
+}
+
+for (const [key, h] of Object.entries(hints)) {
+  const side = Number(key);
+  let pressed = false;
+  h.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    pressed = true;
+  });
+  h.addEventListener("pointerup", (e) => {
+    if (!pressed) return;
+    pressed = false;
+    e.stopPropagation();
+    if (canStep(side)) slide(side);
+    if (!canStep(side)) h.classList.remove("held", "live");
+  });
+  h.addEventListener("pointerenter", (e) => {
+    if (e.pointerType !== "mouse" || !canStep(side) || isZoomed()) return;
+    h.flash?.cancel();
+    h.classList.add("held", "live");
+  });
+  h.addEventListener("pointerleave", () => {
+    pressed = false;
+    h.classList.remove("held", "live");
+  });
+}
+
+let hoverX = null;
+let hoverSide = 0;
+function hover(x, { flash = false } = {}) {
+  const side = x === null || pointers.size ? 0 : sideOf(x);
+  // Zoomed in, a click pans instead of stepping, so neither side can step.
+  const ok = side !== 0 && !isZoomed() && canStep(side);
+  scroller.classList.toggle("can-step", ok);
+  if (flash && ok && side !== hoverSide) flashHint(side);
+  hoverSide = ok ? side : 0;
+}
+
+const flung = (d, v, far, fast) => Math.abs(d) > far || (Math.abs(v) > fast && Math.sign(v) === Math.sign(d));
+
+function releaseX(dx, v) {
+  if (flung(dx, v, scroller.clientWidth * 0.3, 0.4)) slide(dx < 0 ? 1 : -1);
+}
+
+function releaseY(dy, v) {
+  if (!flung(dy, v, scroller.clientHeight * 0.15, 0.5)) return;
+  if (viewName() === "opened") closeOpened();
+  else choose("grid");
+}
+
+// Where a photo is drawn on screen: its centre, its width along its own x-axis and its turn.
+function photoBox() {
+  if (img.hidden || !view.w || viewName() === "grid") return null;
+  const r = img.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: view.w * view.scale, deg: view.rotated ? 90 : 0, size: [view.w * view.fit, view.h * view.fit], src: img.src };
+}
+
+function tileBox(i) {
+  const t = gridList.tile(i)?.firstChild;
+  if (!t?.naturalWidth || getComputedStyle(grid).display === "none") return null;
+  const r = t.getBoundingClientRect();
+  const g = grid.getBoundingClientRect();
+  if (r.bottom <= g.top || r.top >= g.bottom) return null;
+  const k = Math.min(r.width / t.naturalWidth, r.height / t.naturalHeight);
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: t.naturalWidth * k, deg: 0, src: t.src };
+}
+
+// The photo and its tile live in different layers, so a fixed stand-in makes the trip between them.
+const place = (b, w) => `translate(${b.x}px, ${b.y}px) rotate(${b.deg}deg) scale(${b.w / w}) translate(-50%, -50%)`;
+function fly(from, to, src, [w, h], fade) {
+  ghost.src = src;
+  ghost.style.width = `${w}px`;
+  ghost.style.height = `${h}px`;
+  ghost.style.transform = place(to, w);
+  ghost.style.opacity = fade ? "0" : "";
+  ghost.hidden = false;
+  return tween(ghost, { transform: [place(from, w), place(to, w)], opacity: [1, fade ? 0 : 1] });
+}
+
+function hideGhost() {
+  ghost.hidden = true;
+  ghost.removeAttribute("src");
+}
+
+function outOfTile(from) {
+  const to = photoBox();
+  if (calm() || !to) return;
+  if (!from) return run([tween(frame, { opacity: [0, 1] })]);
+  img.style.visibility = "hidden";
+  run([fly(from, to, from.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
+    img.style.visibility = "";
+    hideGhost();
+  });
+}
+
+function intoTile(showGrid) {
+  cut();
+  dropTap();
+  hoverX = null;
+  const from = photoBox();
+  showGrid();
+  if (calm() || !from) return;
+  const to = tileBox(state.current);
+  run([fly(from, to ?? from, from.src, from.size, !to)], hideGhost);
+}

@@ -1,6 +1,6 @@
 # API HTTP của Nikon Tether
 
-Trang `app/static/index.html` là một trang duy nhất, gọi các route dưới đây. Hướng dẫn dùng nằm trong [docs/README.md](README.md), còn cách các phần bên trong nối với nhau nằm trong [architecture.md](architecture.md).
+Trang trong `app/static/` là một trang duy nhất, gọi các route dưới đây. Hướng dẫn dùng nằm trong [docs/README.md](README.md), còn cách các phần bên trong nối với nhau nằm trong [architecture.md](architecture.md).
 
 ## API danh sách ảnh
 
@@ -35,7 +35,7 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
 
 ## API của trang quản trị
 
-Phần quản trị của trang `app/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; `album: true` trên trang album, với `name` là tên album) và `GET /qrcode.js` (file `app/static/qrcode.js`, chỉ trang quản trị tải).
+Phần quản trị của trang (`app/static/admin/`, riêng nút xóa ảnh nằm trong `static/viewer/delete.js`) dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; `album: true` trên trang album, với `name` là tên album) và `GET /qrcode.js` (file `app/static/qrcode.js`, chỉ trang quản trị tải).
 
 `GET /api/folder` trả `{"name": ..., "path": ..., "can_change": ..., "local": ..., "album": ...}`. `path` là đường dẫn đầy đủ trên trang quản trị và `null` ở mọi nơi khác. `can_change` là `true` chỉ trên trang quản trị khi không chạy `--no-ftp`.
 

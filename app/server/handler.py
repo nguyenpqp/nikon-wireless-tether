@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from ..library.model import PREVIEW, THUMB
 from .access import ADMIN, EVERYONE, LAN, Reply, Role, Scope, same_machine_origin
+from . import page
 from .admin_api import AdminApi
 from .events import EventStream
 from .folder_api import FolderApi
@@ -24,7 +25,6 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 STATIC = Path(__file__).parent.parent / "static"
-INDEX = STATIC / "index.html"
 QR_SCRIPT = STATIC / "qrcode.js"
 IDLE_SECONDS = 60
 BODY_MAX = 65536
@@ -129,7 +129,9 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
             route.send(self, tail, *body)
 
     def _send_index(self, tail: str):
-        self._send_file(INDEX, "text/html; charset=utf-8", "no-cache")
+        shown = page.ADMIN if self.scope.role is Role.ADMIN else page.VIEWER
+        status, body, headers = shown.reply(self.headers.get("Accept-Encoding"), self.headers.get("If-None-Match"))
+        self._send(status, body, "text/html; charset=utf-8", "no-cache", headers)
 
     def _send_qr_script(self, tail: str):
         self._send_file(QR_SCRIPT, "text/javascript; charset=utf-8", "no-cache")
@@ -149,8 +151,10 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
         self.send_response(status)
         for name, value in headers:
             self.send_header(name, value)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
+        # A 304 has no body, and its Content-Length would have to be the full page's.
+        if status != 304:
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(body)

@@ -33,7 +33,8 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/share/albums.py` | `Albums`, album đã lưu và thư viện ảnh của từng album. |
 | `app/share/sharing.py` | `Share`, bật tắt cổng album và chia sẻ thư mục đang chụp trong LAN. |
 | `app/share/tailscale.py` | `Tailscale`, gọi CLI `tailscale` để bật tắt Funnel. |
-| `app/static/index.html` | Toàn bộ giao diện trong một file: HTML, CSS và JavaScript, không framework. Cùng một file phục vụ trình xem, trang quản trị và trang album. |
+| `app/server/page.py` | Ghép trang một lần lúc chạy: khung `static/index.html`, CSS trong `static/css/` vào một `<style>`, JavaScript trong `static/viewer/` và `static/admin/` nối theo thứ tự `SCRIPTS` thành một `<script>`. Chỉ trang quản trị có `admin/`. Gửi gzip khi trình duyệt nhận, và 304 khi ETag khớp. Sửa trang thì chạy lại chương trình. |
+| `app/static/` | Giao diện, không framework: `index.html` (HTML), `css/`, `viewer/` (trình xem, trang quản trị và trang album) và `admin/` (cài máy ảnh, chia sẻ, đổi thư mục), mỗi file một phần. |
 | `app/static/qrcode.js` | qrcode-generator 1.4.4 (MIT), vẽ mã QR trên trang quản trị. |
 
 Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh xem trước đã lưu có hiệu lực. `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.
@@ -85,7 +86,7 @@ Z5II ──FTP STOR──> _TetherHandler (thread ftp)
      làm .thumbs          ghi "photo-added"
      rồi .previews              │
                                 v
-                   index.html: grow(), rồi tải ảnh thu nhỏ khi ô hiện ra
+                   viewer/load/photos.js: grow(), rồi tải ảnh thu nhỏ khi ô hiện ra
 ```
 
 Từng bước:
@@ -146,7 +147,7 @@ Chương trình phải chạy cả buổi chụp với hàng chục nghìn ảnh
 | `PRERENDER_KEPT_PHOTOS` | 500 | `library/prerender.py` | Ảnh cũ hơn bỏ khỏi hàng đợi làm trước. |
 | `MAX_STREAMS` | 128 mỗi server | `server/servers.py` | Luồng `/events` cũ nhất bị đóng, vì một tab bỏ quên giữ luồng của nó mãi. |
 | `RateLimit(clients=1024)` | 1024 | `server/servers.py` | Bảng đếm request của cổng album bỏ các người xem đã đầy lại token, và xóa hết nếu vẫn đầy. |
-| `DOWNLOADED_KEPT` | 5000 | `index.html` | Trình duyệt quên các dấu ✓ "đã tải" cũ nhất trong `localStorage`. |
+| `DOWNLOADED_KEPT` | 5000 | `viewer/state.js` | Trình duyệt quên các dấu ✓ "đã tải" cũ nhất trong `localStorage`. |
 
 Trang cũng không giữ cả danh sách. Nó tải danh sách theo khối `PAGE` (200 ảnh), và `forgetFar()` bỏ các khối cách xa phần đang hiện, ảnh đang mở và ảnh mới nhất hơn `KEEP_AROUND` (1) khối.
 
@@ -234,7 +235,7 @@ Một luồng `/events` giữ một thread của server tới khi đóng. Khi kh
 
 ## Trang tải ảnh thế nào
 
-Trang (`index.html`) tải ảnh theo ba mức, từ ảnh thu nhỏ tới ảnh xem trước rồi ảnh gốc. Mục tiêu là lướt nhanh không tải gì thừa, và mạng chậm vẫn thấy ảnh nét sớm.
+Trang (`viewer/load/` và `viewer/lightbox/show.js`) tải ảnh theo ba mức, từ ảnh thu nhỏ tới ảnh xem trước rồi ảnh gốc. Mục tiêu là lướt nhanh không tải gì thừa, và mạng chậm vẫn thấy ảnh nét sớm.
 
 ### Ảnh thu nhỏ trong danh sách và lưới
 
@@ -301,7 +302,7 @@ Test nằm trong `tests/<phần>/test_*.py`, mỗi file một mảng:
 
 - `tests/camera/` giả lập máy ảnh gửi ảnh bằng ftplib (PASV) và kiểm tra FTP server.
 - `tests/library/` kiểm tra thư mục lớn, bộ nhớ có giới hạn và `FolderWatcher`.
-- `tests/server/` kiểm tra giới hạn kết nối và luồng sự kiện, `Host`, loopback và client ngắt giữa chừng.
+- `tests/server/` kiểm tra giới hạn kết nối và luồng sự kiện, `Host`, loopback và client ngắt giữa chừng, và cách ghép trang (gzip, 304, trang LAN và trang album không có `admin/`).
 - `tests/folder/` kiểm tra mở thư mục, đổi thư mục và xóa ảnh.
 - `tests/admin/` kiểm tra trang quản trị: cài đặt FTP, trạng thái máy ảnh, đổi cổng, quyền.
 - `tests/launch/` kiểm tra `tether.py` lúc khởi động: mật khẩu, chọn thư mục, `--open`, giới hạn file mở.

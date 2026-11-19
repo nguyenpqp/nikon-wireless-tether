@@ -9,16 +9,30 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | File | Nội dung |
 | --- | --- |
 | `tether.py` | Điểm vào. Đọc cờ dòng lệnh, ghép chúng với `~/.nikon-tether.json` (`resolve_settings`, `resolve_password`, `resolve_photo_dir`, `resolve_share_port`), nâng giới hạn file mở (`raise_open_file_limit`), dựng các service, in hướng dẫn rồi chờ Ctrl+C. |
-| `app/config.py` | `ConfigFile`, nơi duy nhất ghi file cấu hình. |
-| `app/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
-| `app/library.py` | `PhotoLibrary` (danh sách ảnh của một thư mục, epoch, sự kiện, ảnh thu nhỏ và ảnh xem trước), `Rendition`, `Prerenderer`, `FolderWatcher`, đọc EXIF. |
-| `app/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào thư mục cache và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
-| `app/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
-| `app/web.py` | `ViewerServer` (trình xem trong LAN và trang quản trị), `AlbumServer` (cổng album), `Role`, bảng route `_GET_ROUTES` và `_POST_ROUTES`, `RateLimit`. |
-| `app/share.py` | `Albums` (album đã lưu và thư viện ảnh của từng album), `Share` (bật tắt cổng album và chia sẻ thư mục đang chụp trong LAN), `Tailscale` (gọi CLI `tailscale` để bật tắt Funnel). |
-| `app/trash.py` | Chuyển file vào Thùng rác bằng thư viện chuẩn: `NSFileManager trashItemAtURL` trên macOS, `SHFileOperationW` với `FOF_ALLOWUNDO` trên Windows (cả hai qua ctypes), thùng rác freedesktop trên Linux. |
-| `app/netaddr.py` | `local_ipv4_addresses()` đọc danh sách card mạng (qua ctypes, `getifaddrs` hoặc `GetAdaptersAddresses`), nên IP trong Wi-Fi của máy ảnh hiện ra dù mạng đó không có gateway. |
-| `app/folder_dialog.py` | Hộp thoại chọn thư mục (`osascript` trên macOS, tkinter ở nơi khác) và mở thư mục trong Finder hoặc Explorer. |
+| `app/system/config.py` | `ConfigFile`, nơi duy nhất ghi file cấu hình. |
+| `app/system/trash.py` | Chuyển file vào Thùng rác bằng thư viện chuẩn: `NSFileManager trashItemAtURL` trên macOS, `SHFileOperationW` với `FOF_ALLOWUNDO` trên Windows (cả hai qua ctypes), thùng rác freedesktop trên Linux. |
+| `app/system/netaddr.py` | `local_ipv4_addresses()` đọc danh sách card mạng (qua ctypes, `getifaddrs` hoặc `GetAdaptersAddresses`), nên IP trong Wi-Fi của máy ảnh hiện ra dù mạng đó không có gateway. |
+| `app/system/folder_dialog.py` | Hộp thoại chọn thư mục (`osascript` trên macOS, tkinter ở nơi khác) và mở thư mục trong Finder hoặc Explorer. |
+| `app/library/model.py` | Các kiểu dữ liệu: `Photo`, `Details`, `Exif`, `Rendition` cùng `THUMB` và `PREVIEW`, các sự kiện (`Added`, `Deleted`, `FolderChanged`, `FellBehind`) và các lỗi (`IncompleteJpeg`, `Abandoned`, `Refused`). |
+| `app/library/photo_library.py` | `PhotoLibrary`: danh sách ảnh của một thư mục, epoch, sự kiện, xóa ảnh, làm ảnh thu nhỏ và ảnh xem trước, và trim cache. |
+| `app/library/render.py` | Mã hóa một rendition cho vừa mức byte (`_encoded`), file `.tmp` và các khóa có thể bỏ giữa chừng. |
+| `app/library/exif.py` | Đọc EXIF và kích thước ảnh (`read_exif`, `describe`). |
+| `app/library/files.py` | Liệt kê JPEG, kiểm tra JPEG đã tới đủ, so sánh thư mục (`same_dir`), tên file chưa dùng. |
+| `app/library/watcher.py` | `FolderWatcher`, thêm ảnh xuất hiện trong thư mục mà không qua FTP. |
+| `app/library/prerender.py` | `Prerenderer`, làm trước rendition cho ảnh mới tới. |
+| `app/camera/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
+| `app/camera/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào thư mục cache và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
+| `app/camera/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
+| `app/server/servers.py` | `ViewerServer` (trình xem trong LAN và trang quản trị), `AlbumServer` (cổng album), `RateLimit`, các giới hạn kết nối và trang báo lỗi của album. |
+| `app/server/handler.py` | `_Handler`, phần chung của mọi request (gửi trả lời, phân quyền, `_sent_by_this_viewer`), và bảng route `_GET_ROUTES`, `_POST_ROUTES`. |
+| `app/server/access.py` | `Role`, `Scope`, `Reply` và các kiểm tra `host_allowed`, `is_loopback`, `same_machine_origin`. |
+| `app/server/photo_api.py` | Route ảnh của `_Handler`: danh sách, chi tiết, file ảnh và rendition, xóa ảnh. |
+| `app/server/folder_api.py` | Route thư mục của `_Handler`: thư mục nào, có Thùng rác không, chọn thư mục khác, mở thư mục. |
+| `app/server/admin_api.py` | Route quản trị của `_Handler`: cài đặt, trạng thái máy ảnh, chia sẻ. |
+| `app/server/events.py` | Route `/events` của `_Handler` và các tin đi trong luồng (`CameraChanged`, `ShareChanged`, `EndStream`). |
+| `app/share/albums.py` | `Albums`, album đã lưu và thư viện ảnh của từng album. |
+| `app/share/sharing.py` | `Share`, bật tắt cổng album và chia sẻ thư mục đang chụp trong LAN. |
+| `app/share/tailscale.py` | `Tailscale`, gọi CLI `tailscale` để bật tắt Funnel. |
 | `app/static/index.html` | Toàn bộ giao diện trong một file: HTML, CSS và JavaScript, không framework. Cùng một file phục vụ trình xem, trang quản trị và trang album. |
 | `app/static/qrcode.js` | qrcode-generator 1.4.4 (MIT), vẽ mã QR trên trang quản trị. |
 
@@ -127,11 +141,11 @@ Chương trình phải chạy cả buổi chụp với hàng chục nghìn ảnh
 
 | Hằng | Giá trị | Ở đâu | Vượt thì |
 | --- | --- | --- | --- |
-| `DETAILS_KEPT` | 1000 | `library.py` | EXIF và kích thước của ảnh xem lâu nhất bị quên (LRU trên `OrderedDict`), đọc lại từ file khi cần. |
-| `EVENTS_KEPT` | 1000 | `library.py` | Luồng `/events` chậm nhận `FellBehind` và đóng. Trình duyệt kết nối lại và tải lại danh sách. |
-| `PRERENDER_KEPT_PHOTOS` | 500 | `library.py` | Ảnh cũ hơn bỏ khỏi hàng đợi làm trước. |
-| `MAX_STREAMS` | 128 mỗi server | `web.py` | Luồng `/events` cũ nhất bị đóng, vì một tab bỏ quên giữ luồng của nó mãi. |
-| `RateLimit(clients=1024)` | 1024 | `web.py` | Bảng đếm request của cổng album bỏ các người xem đã đầy lại token, và xóa hết nếu vẫn đầy. |
+| `DETAILS_KEPT` | 1000 | `library/photo_library.py` | EXIF và kích thước của ảnh xem lâu nhất bị quên (LRU trên `OrderedDict`), đọc lại từ file khi cần. |
+| `EVENTS_KEPT` | 1000 | `library/photo_library.py` | Luồng `/events` chậm nhận `FellBehind` và đóng. Trình duyệt kết nối lại và tải lại danh sách. |
+| `PRERENDER_KEPT_PHOTOS` | 500 | `library/prerender.py` | Ảnh cũ hơn bỏ khỏi hàng đợi làm trước. |
+| `MAX_STREAMS` | 128 mỗi server | `server/servers.py` | Luồng `/events` cũ nhất bị đóng, vì một tab bỏ quên giữ luồng của nó mãi. |
+| `RateLimit(clients=1024)` | 1024 | `server/servers.py` | Bảng đếm request của cổng album bỏ các người xem đã đầy lại token, và xóa hết nếu vẫn đầy. |
 | `DOWNLOADED_KEPT` | 5000 | `index.html` | Trình duyệt quên các dấu ✓ "đã tải" cũ nhất trong `localStorage`. |
 
 Trang cũng không giữ cả danh sách. Nó tải danh sách theo khối `PAGE` (200 ảnh), và `forgetFar()` bỏ các khối cách xa phần đang hiện, ảnh đang mở và ảnh mới nhất hơn `KEEP_AROUND` (1) khối.
@@ -275,23 +289,27 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 
 ## Chạy test
 
-Test dùng `unittest` của thư viện chuẩn và chạy trên cổng ngẫu nhiên, không cần mạng thật. Chạy từ thư mục gốc của repo, mỗi lần một file:
+Test dùng `unittest` của thư viện chuẩn và chạy trên cổng ngẫu nhiên, không cần mạng thật. Chạy từ thư mục gốc của repo:
 
 ```
-.venv/bin/python -m unittest discover -s tests -p test_e2e.py
-.venv/bin/python -m unittest discover -s tests -p test_public.py
-.venv/bin/python -m unittest discover -s tests -p test_trash.py
-.venv/bin/python -m unittest discover -s tests -p test_netaddr.py
+.venv/bin/python -m unittest discover -s tests -t .
 ```
 
-Windows dùng `.venv\Scripts\python.exe` thay cho `.venv/bin/python`.
+Windows dùng `.venv\Scripts\python.exe` thay cho `.venv/bin/python`. Muốn chạy một phần thì đổi `-s tests` thành một thư mục con, ví dụ `-s tests/share`.
 
-Đừng chạy `discover` không có `-p`. Trên macOS lệnh đó mở một hộp thoại thật.
+Test nằm trong `tests/<phần>/test_*.py`, mỗi file một mảng:
 
-- `tests/test_e2e.py` giả lập máy ảnh bằng ftplib (PASV), rồi kiểm tra trình xem, trang quản trị, đổi thư mục, xóa ảnh, cache và các giới hạn tải qua HTTP thật.
-- `tests/test_public.py` kiểm tra cổng album với một `tailscale` giả (`tests/fake_tailscale.py`), không chạm mạng thật hay tailnet của máy chạy test.
-- `tests/test_trash.py` kiểm tra thùng rác freedesktop.
-- `tests/test_netaddr.py` kiểm tra cách đọc danh sách IPv4.
-- `tests/test_folder_dialog.py` kiểm tra hộp thoại chọn thư mục, nhưng không nằm trong bốn lệnh trên.
+- `tests/camera/` giả lập máy ảnh gửi ảnh bằng ftplib (PASV) và kiểm tra FTP server.
+- `tests/library/` kiểm tra thư mục lớn, bộ nhớ có giới hạn và `FolderWatcher`.
+- `tests/server/` kiểm tra giới hạn kết nối và luồng sự kiện, `Host`, loopback và client ngắt giữa chừng.
+- `tests/folder/` kiểm tra mở thư mục, đổi thư mục và xóa ảnh.
+- `tests/admin/` kiểm tra trang quản trị: cài đặt FTP, trạng thái máy ảnh, đổi cổng, quyền.
+- `tests/launch/` kiểm tra `tether.py` lúc khởi động: mật khẩu, chọn thư mục, `--open`, giới hạn file mở.
+- `tests/share/` kiểm tra cổng album với một `tailscale` giả (`tests/fake_tailscale.py`), không chạm mạng thật hay tailnet của máy chạy test.
+- `tests/system/` kiểm tra thùng rác freedesktop và cách đọc danh sách IPv4.
+
+Hàm và lớp dùng chung giữa các phần nằm trong `tests/support.py`. Lớp nền riêng của một phần nằm trong `case.py` của phần đó (`tests/admin/case.py`, `tests/share/case.py`).
+
+`tests/system/unsafe_folder_dialog.py` kiểm tra hộp thoại chọn thư mục. Tên file cố ý không bắt đầu bằng `test`, nên lệnh trên bỏ qua nó, vì trên macOS nó mở một hộp thoại thật. Chạy riêng bằng `.venv/bin/python -m unittest tests.system.unsafe_folder_dialog` khi ngồi trước máy.
 
 Test không thay được việc thử với máy thật. Z5II mới được thử với máy Mac theo [Cách A](camera.md#cách-a-chế-độ-station-máy-ảnh-và-máy-tính-cùng-router-wi-fi). Windows, điện thoại thật, iPhone, Safari và Tailscale Funnel thật chưa được thử.

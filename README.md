@@ -8,7 +8,8 @@ Trạng thái kiểm thử:
 
 - Đã thử với Z5II thật gửi ảnh về máy Mac, theo [Cách A](docs/camera.md#cách-a-chế-độ-station-máy-ảnh-và-máy-tính-cùng-router-wi-fi) (máy ảnh và máy tính cùng router Wi-Fi).
 - [Cách B](docs/camera.md#cách-b-access-point-mode-máy-ảnh-phát-wi-fi-máy-tính-nối-vào), tab **Máy này phát Wi-Fi** và Windows chưa được thử với máy ảnh thật.
-- Chưa thử trên điện thoại hay iPad thật, iPhone, Safari, hoặc với Tailscale Funnel thật.
+- Đã chạy kiểm tra tự động trên Safari của máy Mac và Safari trong iPhone Simulator; chưa thử trên điện thoại hay iPad thật.
+- Tailscale Funnel thật đã bật và mở được album qua đường Internet công cộng từ máy Mac; chưa thử từ điện thoại qua 4G.
 - Test tự động giả lập máy ảnh bằng ftplib (PASV), xem [docs/architecture.md](docs/architecture.md#chạy-test).
 
 ## Cách nhanh nhất

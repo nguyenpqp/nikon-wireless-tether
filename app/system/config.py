@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -47,22 +48,30 @@ class ConfigFile:
                     # Without it a power cut can keep the rename but not the contents, leaving an empty file.
                     _flush_to_disk(f.fileno())
                 os.replace(partial, self.path)
-            except OSError:
+            except BaseException:
                 partial.unlink(missing_ok=True)
                 raise
-            _sync_folder(self.path.parent)
+        _sync_folder(self.path.parent)
+
+
+def _full_fsync(fd: int) -> None:
+    fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+
+
+# macOS fsync stops at the drive's own cache, which a power cut also loses.
+_FLUSHES = (_full_fsync, os.fsync) if sys.platform == "darwin" else (os.fsync,)
+# What a volume that cannot flush says, such as some network shares; it saved without a flush before, and still does.
+_UNSUPPORTED = {errno.EINVAL, errno.ENOTSUP, errno.ENOTTY}
 
 
 def _flush_to_disk(fd: int) -> None:
-    if sys.platform == "darwin":
-        # macOS fsync stops at the drive's own cache, which a power cut also loses.
+    for flush in _FLUSHES:
         try:
-            fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+            flush(fd)
             return
-        except OSError:
-            # Not every volume, a network share among them, supports it.
-            pass
-    os.fsync(fd)
+        except OSError as err:
+            if err.errno not in _UNSUPPORTED:
+                raise
 
 
 def _sync_folder(folder: Path) -> None:

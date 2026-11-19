@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import json
 import os
 import socket
@@ -93,11 +94,14 @@ class PasswordTests(unittest.TestCase):
         expected = ["flush", "replace"] if os.name == "nt" else ["flush", "replace", "flush"]
         self.assertEqual([name for name, _, _ in calls.mock_calls], expected)
 
-    @unittest.skipUnless(sys.platform == "darwin", "only macOS needs F_FULLFSYNC")
-    def test_a_volume_without_a_full_flush_still_saves(self):
-        """A home folder on a volume that refuses F_FULLFSYNC must save as it did before the flush was added."""
-        with mock.patch("app.system.config.fcntl.fcntl", side_effect=OSError(45, "Operation not supported")):
+    def test_a_volume_that_cannot_flush_still_saves_but_a_disk_error_does_not(self):
+        """Some network shares refuse to flush and saved fine before the flush was added; a real I/O error must still fail the save."""
+        refused = (mock.Mock(side_effect=OSError(errno.ENOTSUP, "not supported")), mock.Mock(side_effect=OSError(errno.EINVAL, "invalid")))
+        with mock.patch.object(config_module, "_FLUSHES", refused):
             ConfigFile(self.config).update(password="12345678")
+        self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678"})
+        with mock.patch.object(config_module, "_FLUSHES", (mock.Mock(side_effect=OSError(errno.EIO, "I/O error")),)), self.assertRaises(OSError):
+            ConfigFile(self.config).update(password="other")
         self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678"})
 
     def test_a_failed_save_keeps_the_old_file_and_leaves_nothing_beside_it(self):

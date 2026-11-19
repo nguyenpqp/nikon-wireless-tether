@@ -405,7 +405,7 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 .setup-inner { padding: 22px 24px 40px; }
 .setup-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
 .setup-head h2 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: 0.01em; }
-#setup-close { margin-left: auto; }
+#setup-close, #share-close { margin-left: auto; }
 .setup-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .setup-col { display: grid; gap: 20px; min-width: 0; }
 .setup-card { padding: 18px 20px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03) 60%); box-shadow: var(--edge), 0 30px 60px -30px rgba(0, 0, 0, 0.8); }
@@ -2498,7 +2498,7 @@ async function refreshSettings(withForm) {
   admin.settings = data.settings;
   admin.addresses = data.addresses;
   renderSetup();
-  if (withForm) fillSettingsForm();
+  if (withForm && !admin.edited) fillSettingsForm();
   if (data.saved === false) {
     $("edit").open = true;
     setNote(UNSAVED_TEXT, "error");

@@ -25,6 +25,12 @@ _PERMISSIONS = "elw"
 _CACHE_DIRS = {r.dir for r in RENDITIONS}
 FTP_CONNECTIONS = 64
 FTP_CONNECTIONS_PER_IP = 8
+# The password may be as short as 4 digits, since the camera's keypad makes long ones slow to type.
+# At 10 guesses per 10 minutes a 4-digit password holds out for about a week, and a camera that kept a typo is back in 10 minutes later.
+FAILED_LOGINS = 10
+LOCKOUT_SECONDS = 600
+# The camera logs in right after it connects; a session that has not is only holding one of the connections.
+LOGIN_SECONDS = 30
 
 
 @dataclass(frozen=True)
@@ -80,13 +86,71 @@ def _removed_empty_leftover(path: Path, since: float) -> bool:
     return False
 
 
+class _Lockout:
+    """Failed logins per IP. Only evaluated guesses count, so a lock ends LOCKOUT_SECONDS after the guess that set it, however often the camera retries."""
+
+    def __init__(self):
+        self._failures: dict[str, tuple[int, float]] = {}
+
+    def locked(self, ip: str) -> bool:
+        count, last = self._failures.get(ip, (0, 0.0))
+        return count >= FAILED_LOGINS and time.monotonic() - last < LOCKOUT_SECONDS
+
+    def failed(self, ip: str) -> bool:
+        """True for the failure that locks the IP."""
+        now = time.monotonic()
+        count, last = self._failures.get(ip, (0, now))
+        if now - last >= LOCKOUT_SECONDS:
+            count = 0
+        self._failures[ip] = (count + 1, now)
+        if len(self._failures) > 1024:
+            self._failures = {k: v for k, v in self._failures.items() if now - v[1] < LOCKOUT_SECONDS}
+        return count + 1 == FAILED_LOGINS
+
+    def succeeded(self, ip: str) -> None:
+        self._failures.pop(ip, None)
+
+
 class _TetherHandler(FTPHandler):
     library: PhotoLibrary
     user: str
     started_at: float
     on_camera: Callable[[CameraEvent], None]
+    lockout: _Lockout
+
+    def handle(self):
+        if self._refuse_locked():
+            return
+        super().handle()
+        self.ioloop.call_later(LOGIN_SECONDS, self._end_unauthenticated, _errback=self.handle_error)
+
+    def _end_unauthenticated(self):
+        if not self._closed and not self.authenticated:
+            self.respond("421 Login timed out.")
+            self.close_when_done()
+
+    def _refuse_locked(self) -> bool:
+        if not self.lockout.locked(self.remote_ip):
+            return False
+        # 421 and not 530: the password is not checked at all, so the reply says nothing about it.
+        self.respond("421 Too many failed logins, try again later.")
+        self.close_when_done()
+        return True
+
+    def ftp_PASS(self, line):
+        # Sessions opened before the lock could otherwise go on guessing.
+        if not self.authenticated and self._refuse_locked():
+            return
+        return super().ftp_PASS(line)
+
+    def handle_auth_failed(self, msg, password):
+        # Counted now, not in pyftpdlib's delayed reply, or sessions guessing side by side would all slip past the limit.
+        if self.lockout.failed(self.remote_ip):
+            log.warning("refusing FTP logins from %s for %d minutes after %d failed logins", self.remote_ip, LOCKOUT_SECONDS // 60, FAILED_LOGINS)
+        return super().handle_auth_failed(msg, password)
 
     def on_login(self, username):
+        self.lockout.succeeded(self.remote_ip)
         self.on_camera(LoggedIn(self.remote_ip, time.time(), id(self)))
 
     def on_login_failed(self, username, password):
@@ -201,6 +265,7 @@ class FtpService:
         handler.authorizer = authorizer
         handler.passive_ports = passive_ports
         handler.auth_failed_timeout = auth_failed_timeout
+        handler.lockout = _Lockout()
         # A private loop: pyftpdlib's default is a process-wide singleton.
         self._server = FTPServer((host, port), handler, ioloop=IOLoop())
         self._server.max_cons = FTP_CONNECTIONS

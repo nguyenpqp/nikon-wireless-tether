@@ -41,6 +41,14 @@ _RULES = {
 }
 
 
+def save_or_warn(config: ConfigFile, **values) -> None:
+    """A read-only home folder must not stop a launch; the values still hold for this run."""
+    try:
+        config.update(**values)
+    except OSError as err:
+        logging.warning("cannot save %s to %s, so the next launch will not remember it: %s", ", ".join(values), config.path, err)
+
+
 def resolve_password(explicit: str | None, config: ConfigFile) -> str:
     if explicit is not None:
         return explicit
@@ -49,14 +57,14 @@ def resolve_password(explicit: str | None, config: ConfigFile) -> str:
         return password
     # Digits only: the camera's keypad makes anything else slow to type.
     password = f"{secrets.randbelow(10**8):08d}"
-    config.update(password=password)
+    save_or_warn(config, password=password)
     return password
 
 
 def resolve_photo_dir(args: argparse.Namespace, config: ConfigFile) -> Path:
     if args.dir is not None:
         chosen = args.dir.expanduser().resolve()
-        config.update(last_dir=str(chosen))
+        save_or_warn(config, last_dir=str(chosen))
         return chosen
     saved = config.get("last_dir")
     initial = Path(saved) if isinstance(saved, str) and Path(saved).is_dir() else DEFAULT_DIR
@@ -65,7 +73,7 @@ def resolve_photo_dir(args: argparse.Namespace, config: ConfigFile) -> Path:
         print(f"Dùng thư mục: {initial}")
         return initial.expanduser().resolve()
     chosen = chosen.expanduser().resolve()
-    config.update(last_dir=str(chosen))
+    save_or_warn(config, last_dir=str(chosen))
     return chosen
 
 
@@ -108,7 +116,7 @@ def resolve_share_port(args: argparse.Namespace, config: ConfigFile) -> int:
         sys.exit(f"Cổng chia sẻ album (--share-port, share_port) phải là một số từ 1 đến 65535: {port!r}")
     # Sharing that is already on keeps the port it was turned on with, so the flag is saved here, not only by turning it on.
     if args.share_port is not None and port != saved:
-        config.update(share_port=port)
+        save_or_warn(config, share_port=port)
     return port
 
 

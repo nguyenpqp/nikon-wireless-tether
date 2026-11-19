@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import os
 import socket
 import sys
 import tempfile
@@ -11,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tests.support import setUpModule  # noqa: E402
+from tests.support import make_read_only, setUpModule  # noqa: E402
 import tether  # noqa: E402
 
 
@@ -101,6 +102,19 @@ class FolderChoiceTests(unittest.TestCase):
 
         self.run_main("--dir", str(self.root / "x"))
         self.assertEqual({k: v for k, v in self.saved().items() if k != "albums"}, {"password": "12345678", "last_dir": str(self.root / "x")})
+
+    @unittest.skipIf(os.name == "nt", "a read-only folder is a POSIX permission")
+    def test_read_only_config_folder_does_not_stop_the_launch(self):
+        """A home folder the program cannot write to must still give a working launch with the folder and port asked for."""
+        home = self.root / "home"
+        home.mkdir()
+        make_read_only(self, home)
+        self.chooser.return_value = self.root / "picked"
+        with mock.patch("tether.CONFIG_PATH", home / "config.json"):
+            self.assertEqual(self.run_main("--share-port", "22350"), self.root / "picked")
+            self.assertEqual(self.run_main("--dir", str(self.root / "flag"), "--share-port", "22351"), self.root / "flag")
+        self.assertEqual(self.instructions.call_args.args[3], 22351)
+        self.assertEqual(list(home.iterdir()), [])
 
     def test_corrupt_config_stops_before_any_dialog(self):
         """Overwriting an unreadable config would silently reset the password the camera already knows."""

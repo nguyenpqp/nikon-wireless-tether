@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.library.watcher import FolderWatcher  # noqa: E402
 from app.server import servers  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
-from tests.support import AppCase, SSEClient, make_jpeg, setUpModule  # noqa: E402
+from tests.support import AppCase, SSEClient, make_jpeg, make_read_only, setUpModule  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
 import tether  # noqa: E402
 
@@ -70,6 +70,17 @@ class PasswordTests(unittest.TestCase):
         self.config.write_text("")
         generated = resolve_password(None, ConfigFile(self.config))
         self.assertEqual(json.loads(self.config.read_text()), {"password": generated})
+
+    @unittest.skipIf(os.name == "nt", "a read-only folder is a POSIX permission")
+    def test_a_read_only_config_folder_still_gives_this_launch_a_password(self):
+        """A launch from a read-only home folder must still run; only the next launch loses the password."""
+        folder = self.config.parent
+        make_read_only(self, folder)
+        with self.assertLogs(level="WARNING") as logs:
+            password = resolve_password(None, ConfigFile(self.config))
+        self.assertRegex(password, r"^\d{8}$")
+        self.assertIn("password", logs.output[0])
+        self.assertEqual(list(folder.iterdir()), [])
 
     def test_save_reaches_the_disk_before_it_replaces_the_old_file(self):
         """A rename that lands before the contents is what leaves an empty file after a power cut."""

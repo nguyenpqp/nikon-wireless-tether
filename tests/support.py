@@ -6,6 +6,7 @@ import http.client
 import io
 import json
 import logging
+import os
 import queue
 import random
 import socket
@@ -36,6 +37,12 @@ def patch_trash(move, available, add_cleanup) -> None:
     patcher = mock.patch.multiple("app.system.trash", move=move, available=available)
     patcher.start()
     add_cleanup(patcher.stop)
+
+
+def make_read_only(test: unittest.TestCase, folder: Path) -> None:
+    """Stands in for a home folder the program cannot write to; the cleanup lets the temporary folder be deleted."""
+    os.chmod(folder, 0o555)
+    test.addCleanup(os.chmod, folder, 0o755)
 
 
 def setUpModule():

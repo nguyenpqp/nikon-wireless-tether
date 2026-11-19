@@ -66,14 +66,14 @@ Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 1024) 
 ### Ảnh được lưu thế nào
 
 - Ảnh vào thẳng thư mục đã chọn (không chia thư mục theo ngày).
-- Trùng tên không bao giờ ghi đè, file sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`...
+- Trùng tên không bao giờ ghi đè, file sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`... Ngoại lệ duy nhất là file cùng tên rỗng (0 byte) còn lại từ trước lần chạy này, khi máy tắt hay mất điện giữa lúc nhận. File đó được thay bằng file máy ảnh gửi lại, để ảnh giữ đúng tên.
 - Chỉ JPEG hiện trong trình xem. File khác vẫn được giữ trong thư mục nhưng không hiện.
 - File tải dở (mất kết nối giữa chừng) bị xóa và không bao giờ vào danh sách.
-- Ảnh thu nhỏ nằm trong thư mục ẩn `.thumbs`, ảnh xem trước cạnh dài 1500px nằm trong thư mục ẩn `.previews`. Mỗi ảnh thu nhỏ không quá 15 KB và mỗi ảnh xem trước không quá 200 KB.
+- Ảnh thu nhỏ nằm trong thư mục ẩn `.thumbs`, ảnh xem trước cạnh dài 1500px nằm trong thư mục ẩn `.previews`. Trên Windows hai thư mục này được đánh dấu ẩn, để Explorer và phần mềm nhập ảnh bỏ qua. Mỗi ảnh thu nhỏ không quá 15 KB và mỗi ảnh xem trước không quá 200 KB.
 - Ảnh mới từ máy ảnh có ngay ảnh thu nhỏ và ảnh xem trước. Ảnh có sẵn trong thư mục chỉ được làm khi một trình xem cần tới.
 - `.previews` của thư mục đang dùng giữ tối đa `preview_cache_mb` MB (mặc định 1024 MB, khoảng 10.000 ảnh Z5II), `.thumbs` tối đa 256 MB (khoảng 20.000 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa, xem lại thì được làm lại.
 - Ảnh gốc không bao giờ bị xóa hay tính vào các mức này.
 
 Trình xem hiện mọi ảnh JPEG có trong thư mục đã chọn, mới nhất ở đầu dải ảnh, và ảnh mới nhất được mở lớn. Ảnh mới từ máy ảnh được thêm vào ngay. Muốn bắt đầu một buổi chụp trống, chọn hoặc tạo một thư mục mới trong hộp thoại khi khởi động.
 
-Thư mục hàng nghìn ảnh vẫn mở nhanh. Khi khởi động hay đổi thư mục, chương trình chỉ đọc tên, kích thước và giờ của từng file, không mở ảnh nào; thông số EXIF được đọc khi ảnh được mở. Trang chỉ tải phần danh sách và ảnh thu nhỏ đang ở trên màn hình. Khi cuộn nhanh, ảnh thu nhỏ đợi tới lúc cuộn chậm lại mới tải, và khi máy chủ hoặc mạng trả lời chậm, trang tải ít ảnh cùng lúc hơn. Một file JPEG hỏng có sẵn trong thư mục (ví dụ tải dở trước khi chương trình tắt) vẫn có ô trong danh sách nhưng không có ảnh.
+Thư mục hàng nghìn ảnh vẫn mở nhanh. Khi khởi động hay đổi thư mục, chương trình chỉ đọc tên, kích thước và giờ của từng file, không mở ảnh nào; thông số EXIF được đọc khi ảnh được mở. Trang chỉ tải phần danh sách và ảnh thu nhỏ đang ở trên màn hình. Khi cuộn nhanh, ảnh thu nhỏ đợi tới lúc cuộn chậm lại mới tải, và khi máy chủ hoặc mạng trả lời chậm, trang tải ít ảnh cùng lúc hơn. Một file JPEG hỏng mà chương trình không vẽ được vẫn có ô trong danh sách nhưng không có ảnh, và không làm chậm các ô khác. File 0 byte không vào danh sách. File tải dở (ví dụ trước khi chương trình tắt) rời danh sách ngay lần đầu ô của nó được xem. Ảnh bị xóa hay đổi tên trong Finder hay Explorer cũng rời danh sách khi trang hỏi tới nó.

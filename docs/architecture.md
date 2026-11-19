@@ -56,7 +56,7 @@ Mọi thread mà chương trình tạo ra đều là daemon thread của `thread
 
 Những thứ được dùng chung giữa các thread:
 
-- **`PhotoLibrary._lock`** giữ danh sách ảnh (`_photos`, `_by_name`), `epoch`, thư mục hiện tại, bộ nhớ EXIF `_details`, danh sách người nghe sự kiện và tổng dung lượng cache đã biết. Mọi lần ghi các trường này đều đi qua lock. `directory` thì có chỗ đọc không qua lock (`FolderWatcher.poll`, `_LibraryAuthorizer.get_home_dir`, `_folder_info`, `Albums._built`), vì nó chỉ được thay bằng một `Path` mới. `add` đọc file (`has_jpeg_end_marker`, `describe`) trước khi lấy lock, để request khác không phải chờ việc đọc ảnh.
+- **`PhotoLibrary._lock`** giữ danh sách ảnh (`_photos`, `_by_name`), `epoch`, thư mục hiện tại, bộ nhớ EXIF `_details`, các ảnh Pillow không đọc được `_unreadable`, danh sách người nghe sự kiện và tổng dung lượng cache đã biết. Mọi lần ghi các trường này đều đi qua lock. `directory` thì có chỗ đọc không qua lock (`FolderWatcher.poll`, `_LibraryAuthorizer.get_home_dir`, `_folder_info`, `Albums._built`), vì nó chỉ được thay bằng một `Path` mới. `add` đọc file (`has_jpeg_end_marker`, `describe`) trước khi lấy lock, để request khác không phải chờ việc đọc ảnh.
 - **`PhotoLibrary._deleting`** cho phép mỗi lúc chỉ một lần xóa ảnh.
 - **`PhotoLibrary._claims`** là lock theo từng file cache. Một request và `Prerenderer` cùng muốn một ảnh thu nhỏ thì chỉ một bên làm, bên kia chờ đúng file đó, không chờ ảnh khác. Xóa ảnh giữ claim của các file cache của nó, và việc xóa bớt cache bỏ qua mọi file đang có claim.
 - **`PhotoLibrary._render_slots`** giới hạn số ảnh làm cùng lúc cho mỗi loại ở `RENDER_SLOTS_PER_KIND`, bằng nửa số CPU (ít nhất 1).
@@ -91,18 +91,27 @@ Z5II ──FTP STOR──> _TetherHandler (thread ftp)
 
 Từng bước:
 
-1. Máy ảnh gửi `STOR`. `_TetherHandler.ftp_STOR` đổi tên file nếu trùng (`unused_path`, thành `DSC_0001-1.JPG`), từ chối `REST` (gửi tiếp file dở), tên có `:` (NTFS alternate data stream) và mọi đường dẫn vào `.thumbs` hay `.previews`. User FTP chỉ có quyền `elw`: đổi thư mục, liệt kê và ghi, không xóa, không đổi tên, không tải về.
-2. pyftpdlib gọi `on_incomplete_file_received` khi kết nối đứt giữa chừng, và handler xóa file đó. Khi file nhận xong, `on_file_received` gọi `PhotoLibrary.add` nếu tên có đuôi JPEG.
-3. `PhotoLibrary.add` kiểm tra dấu kết thúc JPEG (`has_jpeg_end_marker`), vì một client đóng kết nối dữ liệu sớm trông như một lần tải xong. Thiếu dấu thì `IncompleteJpeg`, và handler xóa file. File đủ thì `describe()` đọc kích thước và EXIF, rồi ảnh nhận index kế tiếp và `Added` được phát đi.
+1. Máy ảnh gửi `STOR`. `_TetherHandler.ftp_STOR` đổi tên file nếu trùng (`unused_path`, thành `DSC_0001-1.JPG`). Riêng file trùng tên mà rỗng (0 byte) và có mtime trước lúc server FTP khởi động (`_removed_empty_leftover`) thì bị xóa để file mới lấy đúng tên, vì đó là phần còn lại của một lần tải bị cắt do tắt máy hay mất điện, và không phiên nào của lần chạy này còn giữ nó. File có dữ liệu thì không bao giờ bị xóa, kể cả khi đuôi của nó thiếu dấu kết thúc, vì đó có thể là một ảnh đủ có thêm dữ liệu ghi sau ảnh. Handler cũng từ chối `REST` (gửi tiếp file dở), tên có `:` (NTFS alternate data stream) và mọi đường dẫn vào `.thumbs` hay `.previews`. User FTP chỉ có quyền `elw`: đổi thư mục, liệt kê và ghi, không xóa, không đổi tên, không tải về.
+2. pyftpdlib gọi `on_incomplete_file_received` khi kết nối đứt giữa chừng, và handler xóa file đó. Khi file nhận xong, `on_file_received` gọi `PhotoLibrary.add` nếu `is_photo_name` nhận tên đó (đuôi JPEG, không bắt đầu bằng dấu chấm), cùng luật với `list_jpegs` khi quét thư mục. Lúc này pyftpdlib đã trả `226` (`DTPHandler.handle_close` đặt câu trả lời trước khi gọi `on_file_received`), nên file thiếu dấu kết thúc bị xóa sau khi máy ảnh đã được báo thành công. Muốn trả lỗi thay vào đó thì phải ghi đè `DTPHandler` và sửa thuộc tính riêng `_resp` của nó, và chưa ai thử máy ảnh làm gì khi nhận `426`, nên phần này giữ nguyên.
+3. `PhotoLibrary.add` kiểm tra dấu kết thúc JPEG (`has_jpeg_end_marker`), vì một client đóng kết nối dữ liệu sớm trông như một lần tải xong. Thiếu dấu thì `IncompleteJpeg`, và handler xóa file. File đủ thì `describe()` đọc kích thước và EXIF, rồi ảnh nhận index kế tiếp và `Added` được phát đi. File đủ mà Pillow không đọc được vẫn vào danh sách với chi tiết rỗng, giống như khi `scan` gặp nó (xem [Ảnh không đọc được](#ảnh-không-đọc-được)).
 4. Nếu máy ảnh vẫn giữ phiên FTP từ trước khi đổi thư mục, file nằm trong thư mục cũ. `add` chuyển nó sang thư mục hiện tại.
 5. Mỗi luồng `/events` ghi `photo-added`. Trang thêm ô vào danh sách và chỉ tải ảnh thu nhỏ khi ô hiện trên màn hình.
 6. `Prerenderer` làm ảnh thu nhỏ và ảnh xem trước ngay, nên khi trang hỏi thì file đã có.
 
-Với `--no-ftp` không có bước 1 và 2. `FolderWatcher.poll` quét thư mục mỗi giây và gọi `add` khi một file có cùng kích thước qua hai lần quét và có dấu kết thúc JPEG.
+Với `--no-ftp` không có bước 1 và 2. `FolderWatcher.poll` quét thư mục mỗi giây và gọi `add` khi một file có cùng kích thước qua hai lần quét và có dấu kết thúc JPEG. File không đọc được (như bị khóa quyền) chỉ được ghi log một lần, không phải mỗi giây. Lỗi bất ngờ trong một lần quét được ghi log và lần quét sau vẫn chạy, nên thread không bao giờ chết.
 
 ### Danh sách ảnh, index và epoch
 
-`PhotoLibrary.scan` chỉ đọc tên, kích thước và mtime, không mở ảnh nào. Ảnh xếp theo mtime rồi theo tên, index tính từ 0. Một file còn mới hơn `STILL_ARRIVING_SECONDS` (60 giây) mà thiếu dấu kết thúc JPEG thì không vào danh sách, vì có thể nó còn đang được ghi. Lần tải xong hoặc `FolderWatcher` sẽ thêm nó sau.
+`PhotoLibrary.scan` chỉ đọc tên, kích thước và mtime, không mở ảnh nào. Ảnh xếp theo mtime rồi theo tên, index tính từ 0. File 0 byte không vào danh sách. Một file còn mới hơn `STILL_ARRIVING_SECONDS` (60 giây) mà thiếu dấu kết thúc JPEG thì không vào danh sách, vì có thể nó còn đang được ghi. Lần tải xong hoặc `FolderWatcher` sẽ thêm nó sau. File cũ hơn thì không bị mở để kiểm tra, vì đọc đuôi 10.000 file mất khoảng 1,5 giây khi đĩa đã có trong cache và lâu hơn nhiều khi chưa. Nó vào danh sách, và lần đầu có người xem mà Pillow không đọc được thì nó bị bỏ khỏi danh sách (xem dưới).
+
+### Ảnh không đọc được
+
+Mọi lần Pillow đọc một ảnh đều đi qua `exif.decoded`. Mọi lỗi Pillow gây ra vì nội dung file thành `Unreadable`, ví dụ `DecompressionBombError` khi header khai hơn khoảng 179 MP, `struct.error` khi EXIF hỏng, hay `OSError` không có `errno` khi file cụt. `OSError` có `errno` là lỗi của đĩa, không phải của file, nên giữ nguyên và lần sau đọc lại.
+
+- `PhotoLibrary._decode` nhớ `(mtime_ns, size)` của file lúc nó lỗi trong `_unreadable`, riêng cho phần đầu file (kích thước, EXIF) và phần ảnh, vì ảnh hỏng phần ảnh vẫn có thể đọc được phần đầu. `MemoryError` không được nhớ, vì lần sau có thể đủ bộ nhớ. Lần hỏi sau lỗi ngay mà không giải nén lại, cho tới khi file đổi. Lỗi được ghi log một lần.
+- Ảnh thu nhỏ và ảnh xem trước của ảnh đó trả `500`, chi tiết của nó rỗng, file gốc vẫn tải về được. File `.tmp` chỉ được tạo sau khi giải nén xong, nên không còn file làm dở nào bị bỏ lại.
+- Nếu file đó đã cũ hơn `STILL_ARRIVING_SECONDS` mà thiếu dấu kết thúc JPEG thì nó không bao giờ thành ảnh được. `_unlist_if_lost` bỏ nó khỏi danh sách như khi xóa, nên mọi trang nhận `photos-deleted`, và request trả `404`. File vẫn nằm trên đĩa.
+- Ảnh bị xóa hay đổi tên ngoài chương trình (chế độ FTP không có `FolderWatcher`) cũng đi đường đó. Gặp `FileNotFoundError` khi đọc file gốc, khi làm ảnh thu nhỏ hay khi đọc chi tiết thì ảnh rời danh sách, ảnh thu nhỏ và ảnh xem trước của nó bị xóa, và request trả `404`. Riêng khi cả thư mục không còn (như ổ đã rút) thì ảnh vẫn ở lại, vì ổ có thể được cắm lại.
 
 `epoch` là một chuỗi ngẫu nhiên đặt tên cho một danh sách. Trong một epoch, index của một ảnh không đổi. Epoch đổi khi danh sách được lập lại (`scan`, `switch`) và khi xóa ảnh (`_unlist` đánh số lại liền từ 0). Trang dùng epoch để biết index nó đang giữ còn đúng không, xem [api.md](api.md).
 
@@ -121,8 +130,9 @@ Cách làm một file (`PhotoLibrary._render`, `_encoded`):
 
 - `Image.draft()` cho decoder thu nhỏ ngay khi giải nén JPEG, nhanh hơn nhiều với ảnh 24 MP. Rồi ảnh được xoay theo EXIF và thu về cạnh dài `size`.
 - `_encoded` lưu ở chất lượng đầu, giảm 5 mỗi lần nhưng không xuống dưới `MIN_QUALITY` (60). Vẫn vượt `max_bytes` thì cạnh dài nhỏ đi còn 4/5 và thử lại. Nhờ vậy ảnh nhiều chi tiết được nén mạnh hơn, và nếu ở chất lượng 60 vẫn vượt thì được làm nhỏ lại.
-- File được ghi vào `<tên>.tmp` mới tạo (không bao giờ ghi qua một symlink có sẵn) rồi `os.replace` vào chỗ.
-- `_is_fresh` coi một file là còn dùng được khi mtime của nó không cũ hơn ảnh gốc và cỡ không vượt `max_bytes`. Vì vậy file có sẵn từ bản cũ mà vượt mức thì được làm lại khi có người mở.
+- File được ghi vào `<tên>.tmp` mới tạo (không bao giờ ghi qua một symlink có sẵn), nhận mtime của ảnh gốc lúc được đọc, rồi `os.replace` vào chỗ.
+- `_is_fresh` coi một file là còn dùng được khi mtime của nó bằng đúng mtime ảnh gốc và cỡ không vượt `max_bytes`. So bằng chứ không so mới hơn, vì Finder giữ mtime của file được chép, nên một ảnh chép đè có thể cũ hơn ảnh thu nhỏ của ảnh nó thay. File có sẵn từ bản trước thay đổi này mang mtime lúc làm, nên được làm lại một lần khi có người mở.
+- Trên Windows, `make_cache_dir` đánh dấu ẩn `.thumbs` và `.previews` khi chúng chưa ẩn (`GetFileAttributesW`, rồi `SetFileAttributesW` thêm bit ẩn vào các thuộc tính sẵn có), kiểm tra mỗi lần làm một file vào đó, để cả thư mục do bản cũ tạo cũng được ẩn, vì Explorer và phần mềm nhập ảnh không coi dấu chấm đầu tên là ẩn.
 
 Ảnh mới tới được `Prerenderer` làm ngay. Hàng đợi của nó giữ nhiều nhất `PRERENDER_KEPT_PHOTOS` (500) ảnh mới nhất, ảnh mới nhất làm trước, ảnh thu nhỏ trước ảnh xem trước. Ảnh cũ hơn, và mọi ảnh có sẵn trong thư mục, chỉ được làm khi một trình xem hỏi.
 
@@ -135,6 +145,7 @@ Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào
 - Trim bỏ qua file đang có claim, tức file đang được làm, đang được gửi cho một trình xem hoặc đang bị xóa cùng ảnh gốc.
 - Trim không đi theo `.thumbs` hay `.previews` là symlink, và không đụng tới gì ngoài hai thư mục đó. Ảnh gốc không bao giờ bị xóa hay tính vào mức.
 - Thư viện riêng của từng album nhận cùng mức ảnh xem trước qua `Albums.set_preview_cap`.
+- Thư mục mà một thư viện rời đi (`switch` sang thư mục khác, hay album bị xóa qua `PhotoLibrary.leave`) được trim xuống `LEFT_FOLDER_SHARE` (10%) của mỗi mức, để mỗi thư mục từng mở không giữ đủ 256 MiB ảnh thu nhỏ và mức ảnh xem trước mãi. Thư mục chưa mở lần nào trong lần chạy này thì không được trim.
 
 ## Bộ nhớ có giới hạn
 

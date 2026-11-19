@@ -8,7 +8,7 @@ Ai có link chỉ xem, phóng to và tải ảnh gốc của đúng album đó, 
 
 Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối nhau ở đầu trang; trên màn hình hẹp là nút trong cửa sổ **Cài máy ảnh**).
 
-Mục đầu tiên trong danh sách album là **Thư mục đang chụp**, tức thư mục máy ảnh đang gửi vào. Nó trông và dùng như một album: mỗi IPv4 của máy trong mạng LAN có một link `http://<IP>:8080`, với nút **Chép link** và **Mã QR** để điện thoại, iPad cùng Wi-Fi quét. Khi cửa sổ đang mở, link tự cập nhật mỗi vài giây khi IP của máy đổi. Mã QR được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
+Mục đầu tiên trong danh sách album là **Thư mục đang chụp**, tức thư mục máy ảnh đang gửi vào. Nó trông và dùng như một album: mỗi IPv4 của máy trong mạng LAN có một link `http://<IP>:8080`, với nút **Chép link** và **Mã QR** để điện thoại, iPad cùng Wi-Fi quét. Khi cửa sổ đang mở, link tự cập nhật mỗi vài giây khi IP của máy đổi. Mã QR được vẽ ngay trong trình duyệt bằng `app/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
 
 Mục này khác album ở ba chỗ:
 

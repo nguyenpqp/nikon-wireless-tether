@@ -18,6 +18,12 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
   ```
 
   `received_at` là giây Unix: giờ sửa file với ảnh có sẵn, giờ nhận với ảnh mới. Trang thêm nó vào URL ảnh (`?v=`) để trình duyệt giữ ảnh trong cache. Danh sách không mở file ảnh nên không có EXIF.
+- `GET /api/photos?name=<tên>&name=<tên>…`: các ảnh có những tên đó trong danh sách hiện tại, ảnh cũ trước, cùng `epoch`, `total` và `id` (như `id` của `GET /api/folder`, đọc cùng lúc với danh sách). Tên không có trong danh sách thì bị bỏ qua. Tối đa 100 tên, quá thì `400`. Trang dùng route này để tìm các ảnh đã thích chưa tải, và để giữ ảnh đang mở và chỗ cuộn khi danh sách của cùng thư mục được lập lại:
+
+  ```json
+  {"epoch": "3f9c1a2b7d4e", "total": 10000, "id": "8e7cc6f3",
+   "photos": [{"index": 42, "name": "DSC_0042.JPG", "received_at": 1794988987.22, "bytes": 10483210}]}
+  ```
 - `GET /api/photos/<tên>`: các trường trên, cộng `width` và `height` (đã xoay theo EXIF Orientation) và `exif` gồm `model`, `lens`, `shutter` (như `"1/250"`), `aperture` (như `"f/2.8"`), `iso` (số nguyên), `focal_length` (như `"50mm"`). Trường nào không đọc được thì là `null`. Các trường này nằm ở đầu file, nên ảnh bị cắt ngắn vẫn có chúng; file không mở được như JPEG thì mọi trường đó `null`. Tên không có trong danh sách thì `404`. File đã bị xóa hay đổi tên ngoài chương trình cũng trả `404` và rời danh sách (mọi luồng nhận `photos-deleted`). Trang gọi route này khi hiện một ảnh, và cho hai ảnh hai bên.
 - `GET /events` (Server-Sent Events). Server gửi `retry: 2000` khi mở luồng, rồi các sự kiện sau:
   - `photo-added` có data là một mục của danh sách như trên cộng `epoch` của danh sách đó, với `index` bằng `total` trước đó, hoặc bằng index của một ảnh đã có khi file của nó đổi cỡ (với `--no-ftp`, lúc server FTP kia tải tiếp một ảnh bị ngắt từ trước khi khởi động). Khi đó trang thay mục đó, giữ nguyên chỗ của nó. Trang thấy `index` lớn hơn số ảnh nó biết thì tự tải phần thiếu.
@@ -38,7 +44,7 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
 
 Phần quản trị của trang (`app/static/admin/`, riêng nút xóa ảnh nằm trong `static/viewer/delete.js`) dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; `album: true` trên trang album, với `name` là tên album) và `GET /qrcode.js` (file `app/static/qrcode.js`, chỉ trang quản trị tải).
 
-`GET /api/folder` trả `{"name": ..., "path": ..., "can_change": ..., "local": ..., "album": ...}`. `path` là đường dẫn đầy đủ trên trang quản trị và `null` ở mọi nơi khác. `can_change` là `true` chỉ trên trang quản trị khi không chạy `--no-ftp`.
+`GET /api/folder` trả `{"name": ..., "path": ..., "can_change": ..., "local": ..., "album": ..., "id": ...}`. `path` là đường dẫn đầy đủ trên trang quản trị và `null` ở mọi nơi khác. `can_change` là `true` chỉ trên trang quản trị khi không chạy `--no-ftp`. `id` là tên mà trang dùng để lưu ảnh đã thích (và lựa chọn chỉ xem ảnh đã thích) trong localStorage: mã của album, không đổi khi đổi tên hay đổi link, hoặc trên trang quản trị là 16 ký tự hex băm từ đường dẫn thư mục.
 
 Mọi route quản trị chỉ trả lời khi kết nối đến từ loopback (`127.0.0.0/8`, `::1`); máy khác nhận `403`. Route ghi còn yêu cầu header `Origin` là `http://localhost:<cổng>`, `http://127.0.0.1:<cổng>` hoặc `http://[::1]:<cổng>` với đúng cổng trình xem, và `Content-Type: application/json`; thiếu thì `403`. Header `Host` phải là `localhost` hoặc một địa chỉ IP (chặn DNS rebinding), như mọi route khác. Thứ tự kiểm tra: `Host`, route có tồn tại (`404`), nguồn gửi (`403`), rồi mới phân tích body JSON.
 

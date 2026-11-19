@@ -33,6 +33,7 @@ Lệnh cho Windows và các tùy chọn khác nằm trong [docs/setup.md](docs/s
 - Chuyển ảnh bằng phím, vuốt hoặc bấm, phóng to và xem thông số EXIF.
 - Xoay ảnh cho to nhất trên điện thoại và iPad.
 - Tải ảnh gốc về điện thoại.
+- Thả tim ảnh bằng nút ♥ và bấm **Chỉ xem ảnh đã thích** để chỉ xem các ảnh đó. Danh sách chỉ gồm tên file, lưu trong trình duyệt của từng người xem, riêng cho từng album.
 - Trang quản trị trên máy tính để cài máy ảnh, đổi thư mục, sửa cài đặt FTP và xóa ảnh vào Thùng rác.
 - Chia sẻ album cho người nhà qua link bí mật, trong nhà hoặc ở xa qua Tailscale Funnel.
 - Chế độ `--no-ftp` chỉ chạy trình xem, cho thư mục mà một FTP server khác ghi vào.

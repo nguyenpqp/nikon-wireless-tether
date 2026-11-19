@@ -44,9 +44,8 @@ function slide(by, { quick = false } = {}) {
   const animate = !quick && !flipping && !calm() && !img.hidden && view.w && state.photos[target(by)];
   if (animate) cover(img.src);
   step(by);
-  if (!animate || !view.w) return hidePeek();
-  peek.style.opacity = "0";
-  run([tween(peek, { opacity: [1, 0] })], hidePeek);
+  if (animate && view.w) fadePeek();
+  else hidePeek();
 }
 
 function cover(src) {
@@ -61,6 +60,10 @@ function cover(src) {
 function dissolve(from) {
   if (calm() || img.hidden || img.style.visibility || !view.w || !from) return;
   cover(from);
+  fadePeek();
+}
+
+function fadePeek() {
   peek.style.opacity = "0";
   run([tween(peek, { opacity: [1, 0] })], hidePeek);
 }

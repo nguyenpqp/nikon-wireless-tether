@@ -2,6 +2,7 @@
 // version moves whenever the names or the loaded photos change, and is all the filtered order needs to know of them.
 // pick: single mode is to move to the newest shown photo once one is loaded, since the order changed under the one on screen.
 const likes = { key: null, names: new Set(), filter: false, version: 0, pick: false };
+const filterKey = () => `${likes.key}:only`;
 
 function readLikes() {
   try {
@@ -19,7 +20,7 @@ function useLikes(id) {
   likes.names = readLikes() ?? new Set();
   likes.version++;
   // Kept per album or folder across reloads, as Google Photos keeps you in Favorites.
-  setFilter(stored(`${key}:only`) === "1");
+  setFilter(stored(filterKey()) === "1");
   for (const list of lists) list.mark();
 }
 
@@ -151,7 +152,7 @@ function pickLiked() {
 $("like").onclick = () => state.current !== null && toggleLike(state.photos[state.current]);
 $("liked-only").onclick = () => {
   setFilter(!likes.filter);
-  store(`${likes.key}:only`, likes.filter ? "1" : "0");
+  store(filterKey(), likes.filter ? "1" : "0");
 };
 
 // A request takes a few KB of names at most, and never more than the server's NAMES_MAX.

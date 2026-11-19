@@ -146,7 +146,11 @@ function usePlace(epoch, { anchors, at }) {
   resetPhotos(same ? shown : now);
   state.epoch = epoch;
   if (now && !same) showImage(now);
-  return anchors.map((a) => (a?.top ? a : at.has(a?.name) ? { ...a, index: at.get(a.name).index } : null));
+  return anchors.map((a) => {
+    if (a?.top) return a;
+    const p = at.get(a?.name);
+    return p ? { ...a, index: p.index } : null;
+  });
 }
 
 // One at a time: a busy server's retries can outlast a resync or a reconnect, which would ask for the same lists beside them.
@@ -165,9 +169,8 @@ async function syncNow() {
     } while (state.epoch !== asked && page.epoch !== state.epoch);
     const place = page.epoch === state.epoch ? null : await findPlace(folder, page.epoch);
     renderFolder(folder);
-    let anchors = null;
-    if (place && page.epoch !== state.epoch) anchors = usePlace(page.epoch, place);
-    else useEpoch(page.epoch);
+    // An event may have moved the page onto this listing during the lookup.
+    const anchors = place && page.epoch !== state.epoch ? usePlace(page.epoch, place) : useEpoch(page.epoch);
     grow(page.total, page.photos);
     anchors?.forEach((a, k) => lists[k].restore(a));
     renderChrome();

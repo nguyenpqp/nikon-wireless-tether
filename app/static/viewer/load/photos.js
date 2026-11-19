@@ -32,7 +32,10 @@ function need(index) {
   if (!pages.has(block)) {
     const epoch = state.epoch;
     const forget = () => pages.get(block) === loading && pages.delete(block);
-    const later = () => setTimeout(() => forget() && lists.forEach((list) => list.render()), PAGE_RETRY_MS);
+    const later = () =>
+      setTimeout(() => {
+        if (forget()) for (const list of lists) list.render();
+      }, PAGE_RETRY_MS);
     const loading = getJson(`api/photos?before=${(block + 1) * PAGE}&limit=${PAGE}`).then((page) => {
       if (page.epoch !== epoch || epoch !== state.epoch) return later();
       if (page.total < (block + 1) * PAGE) forget();

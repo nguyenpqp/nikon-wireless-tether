@@ -21,7 +21,7 @@ function renderFolder(f) {
   if (f.album) {
     document.title = f.name;
     $("empty").textContent = "Album chưa có ảnh.";
-  }
+  } else if (f.local && !f.can_change) $("empty").textContent = "Thư mục chưa có ảnh. Ảnh JPEG mới trong thư mục sẽ tự hiện ở đây.";
   applyMode();
 }
 
@@ -126,26 +126,35 @@ function useEpoch(epoch) {
 // Another folder can hold the same file names, so a new folder starts over.
 async function findPlace(folder, epoch) {
   if (likes.key !== `likes:${folder.id}`) return null;
+  const shown = state.photos[state.current] ?? null;
   const anchors = lists.map((list) => list.anchor()).map((a) => (a?.top ? a : a && { ...a, name: state.photos[a.index]?.name }));
-  const names = new Set([state.photos[state.current]?.name, ...anchors.map((a) => a?.name)].filter(Boolean));
+  const names = new Set([shown?.name, ...anchors.map((a) => a?.name)].filter(Boolean));
   if (!names.size) return null;
   try {
     const found = await getJson(`api/photos?${asks(names)[0]}`);
-    return found.epoch === epoch ? { anchors, at: new Map(found.photos.map((p) => [p.name, p])) } : null;
+    if (found.epoch !== epoch || found.id !== folder.id) return null;
+    return { shown, anchors, at: new Map(found.photos.map((p) => [p.name, p])) };
   } catch {
     return null;
   }
 }
 
-function usePlace(epoch, { anchors, at }) {
-  const shown = state.current === null ? null : state.photos[state.current];
+// Returns the lists' anchors in the new listing, or null when the page starts over.
+function usePlace(epoch, { shown, anchors, at }) {
   const now = shown && at.get(shown.name);
-  if (shown && !now) return useEpoch(epoch);
-  const same = now?.received_at === shown?.received_at;
-  if (same && now) shown.index = now.index;
-  resetPhotos(same ? shown : now);
+  if (shown && !now) {
+    useEpoch(epoch);
+    return null;
+  }
+  if (!shown) resetPhotos();
+  else if (now.received_at === shown.received_at) {
+    shown.index = now.index;
+    resetPhotos(shown);
+  } else {
+    resetPhotos(now);
+    showImage(now);
+  }
   state.epoch = epoch;
-  if (now && !same) showImage(now);
   return anchors.map((a) => {
     if (a?.top) return a;
     const p = at.get(a?.name);
@@ -161,16 +170,18 @@ function sync() {
 
 async function syncNow() {
   try {
-    let asked, folder, page;
+    let asked, folder, page, place;
     do {
       asked = state.epoch;
       [folder, page] = await Promise.all([getJson("api/folder"), getJson(`api/photos?limit=${PAGE}`)]);
-      // A delete or a folder change landed while this was in flight, so the folder may be stale too.
-    } while (state.epoch !== asked && page.epoch !== state.epoch);
-    const place = page.epoch === state.epoch ? null : await findPlace(folder, page.epoch);
+      place = page.epoch === state.epoch ? null : await findPlace(folder, page.epoch);
+      // A delete or a folder change landed while this was in flight, so the folder may be stale too;
+      // and a viewer who moved to another photo meanwhile is looked up again.
+    } while ((state.epoch !== asked && page.epoch !== state.epoch) || (place && place.shown !== (state.photos[state.current] ?? null)));
     renderFolder(folder);
-    // An event may have moved the page onto this listing during the lookup.
-    const anchors = place && page.epoch !== state.epoch ? usePlace(page.epoch, place) : useEpoch(page.epoch);
+    let anchors = null;
+    if (place && page.epoch !== state.epoch) anchors = usePlace(page.epoch, place);
+    else useEpoch(page.epoch);
     grow(page.total, page.photos);
     anchors?.forEach((a, k) => lists[k].restore(a));
     renderChrome();

@@ -18,7 +18,7 @@ Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới 
 ## Ảnh đã thích
 
 - Khi xem ảnh to, nút ♥ trên thanh đánh dấu ảnh là đã thích, bấm lại thì bỏ thích. Ô của ảnh đã thích có trái tim nhỏ ở góc trên bên trái, trong lưới và trong danh sách ảnh.
-- Nút **Chỉ xem ảnh đã thích** (♥ ở đầu trang) hiện khi đã có ảnh được thích. Bấm nó thì lưới, danh sách và việc chuyển ảnh chỉ đi qua các ảnh đã thích, bấm lại thì xem mọi ảnh. Trong lúc lọc, ảnh mới từ máy ảnh chưa được thích nên chỉ hiện khi tắt lọc. Mở lại trang thì vẫn đang lọc, như kiểu xem và bảng (i), riêng cho từng album.
+- Nút **Chỉ xem ảnh đã thích** (♥ ở đầu trang) hiện khi đã có ảnh được thích. Bấm nó thì lưới, danh sách và việc chuyển ảnh chỉ đi qua các ảnh đã thích, bấm lại thì xem mọi ảnh. Trong lúc lọc, ảnh mới từ máy ảnh chưa được thích nên chỉ hiện khi tắt lọc. Mở lại trang thì vẫn đang lọc, như kiểu xem và bảng (i), riêng cho từng album, miễn là còn ảnh đã thích.
 - Danh sách ảnh đã thích chỉ nằm trong trình duyệt của người xem (localStorage) và chỉ gồm tên file, riêng cho từng album, hoặc từng thư mục trên máy chạy chương trình. Danh sách không gửi lên máy tính, nên mỗi người xem có danh sách của mình. Đổi tên album hay đổi link album không làm mất danh sách; ảnh bị xóa thì tự rời danh sách. Với trình duyệt, link LAN và link Funnel là hai trang khác nhau, nên ảnh thích ở link này không hiện ở link kia.
 
 ## Chuyển ảnh và phóng to
@@ -27,7 +27,7 @@ Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới 
 - Nút < hoặc > chỉ hiện thoáng qua ở mép bên đó, khi vừa chuyển ảnh hoặc khi chuột vừa rê vào 1/3 bên đó, rồi tự ẩn để không che ảnh. Khi đang phóng to thì không hiện. Lúc nút đang hiện, bấm vào nó thì chuyển ảnh ngay, bấm liên tục thì chuyển liên tục và không bao giờ bị hiểu là bấm đúp để phóng to. Rê chuột vào đúng chỗ của nút thì nút hiện lên, kể cả khi nó đã ẩn, và không ẩn cho tới khi chuột rời đi.
 - Bấm như vậy thì dấu ‹ hoặc › nháy nhẹ ở mép đó. Ở ảnh đầu hay cuối danh sách thì phía không còn ảnh không có dấu và bấm không làm gì.
 - Ảnh cũ mờ dần thành ảnh mới ngay trong khung ảnh, không có gì trượt ngang.
-- Ảnh trên màn hình không bao giờ đổi giữa lúc hiệu ứng đang chạy. Bản nét hơn (ảnh xem trước, rồi ảnh gốc) về trong lúc đó thì đợi hiệu ứng xong mới hiện dần lên; về muộn hơn thì cũng hiện dần lên, không đổi đột ngột.
+- Ảnh trên màn hình không bao giờ đổi giữa lúc hiệu ứng đang chạy hay ngón tay đang chạm ảnh. Bản nét hơn (ảnh xem trước, rồi ảnh gốc) về trong lúc đó thì đợi hiệu ứng xong, hoặc ngón tay nhấc lên, mới hiện dần lên; về muộn hơn thì cũng hiện dần lên, không đổi đột ngột.
 - Khi vuốt, ảnh đứng yên. Buông tay sau khi vuốt quá 30% bề ngang hoặc vuốt nhanh thì sang ảnh bằng hiệu ứng mờ dần như khi bấm, không thì ảnh giữ nguyên.
 - Giữ phím mũi tên hoặc chuyển thật nhanh thì ảnh đổi ngay, không có hiệu ứng. Máy đặt chế độ giảm chuyển động thì mọi hiệu ứng tắt.
 - Bấm vào vùng tối cạnh ảnh ở 1/3 bên trái hay bên phải thì chuyển ảnh ngay. Bấm lên chính ảnh thì trang đợi khoảng 0,3 giây xem có phải bấm đúp không rồi mới chuyển.

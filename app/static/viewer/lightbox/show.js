@@ -166,7 +166,8 @@ function sharpen(shown, url, sharpness, settled) {
 function swapWhenStill() {
   const s = showing;
   const next = s?.next;
-  if (!next || moving) return;
+  // A finger moving the photo would leave the fading copy behind, so the swap waits for it to lift too.
+  if (!next || moving || pointers.size) return;
   s.next = null;
   s.sharpness = next.sharpness;
   const from = img.src;

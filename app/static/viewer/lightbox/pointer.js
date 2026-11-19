@@ -74,6 +74,8 @@ const endPointer = (e) => {
 const endPress = (e) => {
   const last = pointers.get(e.pointerId);
   if (!pointers.delete(e.pointerId) || pointers.size > 0) return;
+  // After a release has started its step, which the held swap then waits for.
+  queueMicrotask(swapWhenStill);
   scroller.classList.remove("dragging");
   const [x, y] = press.at;
   const up = e.type === "pointerup";

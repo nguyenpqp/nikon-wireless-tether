@@ -39,7 +39,8 @@ function downloadOnceFull() {
   $("download").click();
 }
 
-document.addEventListener("pointerdown", hideSaveHint, true);
+// Only on iOS is the overlay a mere hint; elsewhere a download still to come keeps it, until stepping away or closing cancels that.
+document.addEventListener("pointerdown", () => showing?.whenFull === downloadOnceFull || hideSaveHint(), true);
 
 function toggleZoom(x, y) {
   if (isZoomed()) zoomTo(view.fit, x, y);

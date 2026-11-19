@@ -111,7 +111,7 @@ Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới 
 ### Chuyển ảnh và phóng to
 
 - Chuyển ảnh bằng phím mũi tên, vuốt ngang, hoặc bấm (chạm) vào 1/3 bên trái của khung ảnh để sang ảnh mới hơn, 1/3 bên phải để sang ảnh cũ hơn, kể cả vùng tối cạnh ảnh. Bấm một lần vào 1/3 ở giữa thì không làm gì.
-- Nút < hoặc > chỉ hiện thoáng qua ở mép bên đó, khi vừa chuyển ảnh hoặc khi chuột vừa rê vào 1/3 bên đó, rồi tự ẩn để không che ảnh. Khi đang phóng to thì không hiện. Lúc nút đang hiện, bấm vào nó thì chuyển ảnh ngay, bấm liên tục thì chuyển liên tục và không bao giờ bị hiểu là bấm đúp để phóng to. Rê chuột lên nút thì nút không ẩn cho tới khi chuột rời đi.
+- Nút < hoặc > chỉ hiện thoáng qua ở mép bên đó, khi vừa chuyển ảnh hoặc khi chuột vừa rê vào 1/3 bên đó, rồi tự ẩn để không che ảnh. Khi đang phóng to thì không hiện. Lúc nút đang hiện, bấm vào nó thì chuyển ảnh ngay, bấm liên tục thì chuyển liên tục và không bao giờ bị hiểu là bấm đúp để phóng to. Rê chuột vào đúng chỗ của nút thì nút hiện lên, kể cả khi nó đã ẩn, và không ẩn cho tới khi chuột rời đi.
 - Bấm như vậy thì dấu ‹ hoặc › nháy nhẹ ở mép đó. Ở ảnh đầu hay cuối danh sách thì phía không còn ảnh không có dấu và bấm không làm gì.
 - Ảnh cũ mờ dần thành ảnh mới ngay trong khung ảnh, không có gì trượt ngang.
 - Khi vuốt, ảnh đứng yên. Buông tay sau khi vuốt quá 30% bề ngang hoặc vuốt nhanh thì sang ảnh bằng hiệu ứng mờ dần như khi bấm, không thì ảnh giữ nguyên.

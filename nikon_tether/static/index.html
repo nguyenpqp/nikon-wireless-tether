@@ -133,13 +133,12 @@ header h1, #status { flex: none; white-space: nowrap; }
   background: rgba(0, 0, 0, 0.45);
   color: #fff;
   opacity: 0;
-  pointer-events: none;
   transition: opacity 0.15s ease-out;
 }
 #hint-prev { left: 12px; transform: scaleX(-1); }
 #hint-next { right: 12px; }
-/* While shown, an arrow is a button of its own: a click on it steps at once and never counts toward a double click. */
-.hint.live { pointer-events: auto; cursor: pointer; }
+/* An arrow is a button of its own, shown when the mouse reaches it: a click on it steps at once and never counts toward a double click. */
+.hint.live { cursor: pointer; }
 .hint.held { opacity: 0.9; }
 #scroller.zoomed .hint { opacity: 0; pointer-events: none; }
 #ghost { position: fixed; left: 0; top: 0; z-index: 12; max-width: none; transform-origin: 0 0; pointer-events: none; }
@@ -1851,13 +1850,13 @@ for (const [key, h] of Object.entries(hints)) {
     if (!pressed) return;
     pressed = false;
     e.stopPropagation();
-    slide(side);
+    if (canStep(side)) slide(side);
     if (!canStep(side)) h.classList.remove("held", "live");
   });
   h.addEventListener("pointerenter", (e) => {
-    if (e.pointerType !== "mouse" || !h.classList.contains("live")) return;
+    if (e.pointerType !== "mouse" || !canStep(side) || isZoomed()) return;
     h.flash?.cancel();
-    h.classList.add("held");
+    h.classList.add("held", "live");
   });
   h.addEventListener("pointerleave", () => {
     pressed = false;

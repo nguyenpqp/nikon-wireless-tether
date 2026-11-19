@@ -22,9 +22,12 @@ class FtpLoginLimitTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        library = PhotoLibrary(Path(tmp.name))
-        library.scan()
-        self.ftp = FtpService(library, USER, PASSWORD, host="127.0.0.1", port=0, auth_failed_timeout=0)
+        self.library = PhotoLibrary(Path(tmp.name))
+        self.library.scan()
+        self.serve(auth_failed_timeout=0)
+
+    def serve(self, auth_failed_timeout: float) -> None:
+        self.ftp = FtpService(self.library, USER, PASSWORD, host="127.0.0.1", port=0, auth_failed_timeout=auth_failed_timeout)
         self.ftp.start()
         self.addCleanup(self.ftp.stop)
 
@@ -107,6 +110,21 @@ class FtpLoginLimitTests(unittest.TestCase):
             silent.voidcmd("NOOP")
         self.assertTrue(str(ctx.exception).startswith("421"))
         self.assertTrue(camera.voidcmd("NOOP").startswith("200"), "a logged-in camera is left alone")
+
+    def test_a_login_failing_as_time_runs_out_is_still_answered(self):
+        """pyftpdlib parks a session while it delays a wrong password's reply, and must not wake one the timeout closed."""
+        self.enterContext(mock.patch("app.camera.ftp.LOGIN_SECONDS", 0.2))
+        self.ftp.stop()
+        self.serve(auth_failed_timeout=0.5)
+        late = self.connect()
+        late.sendcmd(f"USER {USER}")
+        with self.assertRaises(ftplib.error_perm) as ctx:
+            late.sendcmd("PASS wrong")
+        self.assertTrue(str(ctx.exception).startswith("530"))
+        with self.assertRaises(ftplib.error_temp) as ctx:
+            late.getresp()
+        self.assertTrue(str(ctx.exception).startswith("421"), "then the timeout closes it")
+        self.assertEqual(self.login(PASSWORD), "230", "the server still takes new sessions")
 
 
 if __name__ == "__main__":

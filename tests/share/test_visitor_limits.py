@@ -61,6 +61,11 @@ class VisitorLimitTests(AlbumCase):
         self.assertEqual(self.statuses(same_block), [200, 200, 429])
         self.assertEqual(self.statuses(["2001:db8:1:3::1"]), [200], "the next block is someone else")
 
+    def test_a_forwarded_name_that_is_not_an_address_still_tells_visitors_apart(self):
+        """Another proxy may name visitors some other way, and lumping them all together would put every one under one limit."""
+        self.server.rate = RateLimit(per_second=0.001, burst=1)
+        self.assertEqual(self.statuses(["visitor-a", "visitor-b", "visitor-a"]), [200, 200, 429])
+
 
 if __name__ == "__main__":
     unittest.main()

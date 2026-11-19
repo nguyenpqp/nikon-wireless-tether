@@ -86,7 +86,8 @@ def visitor_address(peer: str, forwarded: list[str] | None) -> str:
         address = forwarded[-1].rsplit(",", 1)[-1].strip()
     ip = _ip(address)
     if ip is None:
-        return peer
+        # Not a bare address, from some other proxy; still one name per visitor.
+        return address or peer
     if isinstance(ip, ipaddress.IPv6Address):
         return str(ipaddress.IPv6Network((ip, 64), strict=False))
     return str(ip)

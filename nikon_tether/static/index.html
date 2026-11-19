@@ -1697,7 +1697,6 @@ function closeOpened() {
   gridList.tile(state.current)?.focus({ preventScroll: true });
 }
 
-const onPhoto = (x, y) => x >= view.x && x <= view.x + view.w * view.scale && y >= view.y && y <= view.y + view.h * view.scale;
 
 function revealTile() {
   if (state.current === null) grid.scrollTop = 0;
@@ -1761,16 +1760,14 @@ scroller.addEventListener(
 const MOTION_MS = 220;
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 const DOUBLE_TAP_MS = 300;
-// A tap this close to either side of the stage steps at once; only taps nearer the middle wait to see if a second tap zooms.
-const STEP_BAND = 0.25;
-const waitsForSecondTap = (x, y) => onPhoto(x, y) && Math.abs(x / scroller.clientWidth - 0.5) < 0.5 - STEP_BAND;
 const peek = $("peek");
 const ghost = $("ghost");
 const hints = { [-1]: $("hint-prev"), [1]: $("hint-next") };
 const calmQuery = matchMedia("(prefers-reduced-motion: reduce)");
 const calm = () => calmQuery.matches;
 const tween = (el, keyframes) => el.animate(keyframes, { duration: MOTION_MS, easing: EASE });
-const sideOf = (x) => (x < scroller.clientWidth / 2 ? -1 : 1);
+// The outer thirds step; a tap in the middle third only counts toward a double tap.
+const sideOf = (x) => (x < scroller.clientWidth / 3 ? -1 : x > (scroller.clientWidth * 2) / 3 ? 1 : 0);
 
 // The slide, open or close on screen. Each element already holds its end state, so cutting it short only drops the animations.
 let moving = null;
@@ -1925,7 +1922,6 @@ let dismissing = false;
 let lastTap = null;
 function dropTap() {
   if (!lastTap) return;
-  clearTimeout(lastTap.timer);
   lastTap.dropped = true;
   lastTap = null;
 }
@@ -2007,22 +2003,20 @@ const endPress = (e) => {
   if (e.timeStamp - press.t > 500) return;
   // A double tap is detected here for mouse and touch alike, because touch browsers do not reliably send dblclick.
   if (lastTap && e.timeStamp - lastTap.t < DOUBLE_TAP_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
-    clearTimeout(lastTap.timer);
     lastTap = null;
     return toggleZoom(x, y);
   }
-  const tap = (lastTap = { x, y, t: e.timeStamp, timer: 0 });
-  // Kept even while zoomed, where a single tap does nothing, so that a second one zooms back out.
-  if (press.zoomed) return;
+  const tap = (lastTap = { x, y, t: e.timeStamp });
+  // Kept where a single tap does nothing (zoomed in, or the middle third), so that a second one zooms.
   const side = sideOf(x);
+  if (press.zoomed || !side) return;
   // A step that comes due while a finger is down waits for it to lift, since it could turn the frame under it.
   const go = () => {
     if (pointers.size) return void (tap.due = go);
     if (lastTap === tap) lastTap = null;
     slide(side);
   };
-  if (waitsForSecondTap(x, y)) tap.timer = setTimeout(go, DOUBLE_TAP_MS);
-  else go();
+  go();
 };
 scroller.addEventListener("pointerup", endPointer);
 scroller.addEventListener("pointercancel", endPointer);

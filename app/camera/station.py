@@ -9,10 +9,11 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .system.config import ConfigFile
+from ..library.model import PREVIEW
+from ..library.photo_library import PhotoLibrary
+from ..system.config import ConfigFile
+from ..web import CameraChanged, ViewerServer
 from .ftp import CameraEvent, Disconnected, FtpService, LoggedIn, LoginFailed, Uploaded
-from .library.model import PREVIEW
-from .library.photo_library import PhotoLibrary
 from .settings import (
     FOLDER_MISSING,
     FTP_DOWN,
@@ -27,10 +28,9 @@ from .settings import (
     parse_settings,
     settings_to_json,
 )
-from .web import CameraChanged, ViewerServer
 
 if TYPE_CHECKING:
-    from .share import Share
+    from ..share import Share
 
 log = logging.getLogger(__name__)
 _ADDRESS_IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}

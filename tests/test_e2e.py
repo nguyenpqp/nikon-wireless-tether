@@ -28,13 +28,13 @@ from PIL.TiffImagePlugin import IFDRational
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.system.config import ConfigFile  # noqa: E402
-from app.ftp import FtpService  # noqa: E402
+from app.camera.ftp import FtpService  # noqa: E402
 from app.library.model import PREVIEW, RENDITIONS, THUMB, Abandoned, Rendition  # noqa: E402
 from app.library.photo_library import RENDER_SLOTS_PER_KIND, PhotoLibrary  # noqa: E402
 from app.library.prerender import Prerenderer  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
-from app.settings import parse_settings  # noqa: E402
-from app.station import Station  # noqa: E402
+from app.camera.settings import parse_settings  # noqa: E402
+from app.camera.station import Station  # noqa: E402
 from app.web import CameraChanged, ViewerServer, is_loopback  # noqa: E402
 from app import web  # noqa: E402
 import tether  # noqa: E402
@@ -831,7 +831,7 @@ class ServingLimitTests(AppCase):
 
     def test_ftp_sessions_over_the_total_limit_are_refused(self):
         """Something on the Wi-Fi opening sessions without end must not exhaust the server the camera needs."""
-        with mock.patch.multiple("app.ftp", FTP_CONNECTIONS=3, FTP_CONNECTIONS_PER_IP=0):
+        with mock.patch.multiple("app.camera.ftp", FTP_CONNECTIONS=3, FTP_CONNECTIONS_PER_IP=0):
             ftp = FtpService(self.library, USER, PASSWORD, host="127.0.0.1", port=0)
         ftp.start()
         self.addCleanup(ftp.stop)
@@ -846,7 +846,7 @@ class ServingLimitTests(AppCase):
 
     def test_a_new_ftp_session_over_the_per_ip_limit_replaces_the_oldest(self):
         """A camera whose Wi-Fi keeps dropping leaves sessions open until they time out, and must still get back in at once."""
-        with mock.patch("app.ftp.FTP_CONNECTIONS_PER_IP", 2):
+        with mock.patch("app.camera.ftp.FTP_CONNECTIONS_PER_IP", 2):
             ftp = FtpService(self.library, USER, PASSWORD, host="127.0.0.1", port=0)
         ftp.start()
         self.addCleanup(ftp.stop)
@@ -2420,7 +2420,7 @@ class AdminCameraStatusTests(AdminCase):
 
     def test_a_session_closed_for_a_newer_one_from_the_same_ip_no_longer_reads_connected(self):
         """A camera that lost Wi-Fi comes back on the same IP; its stale session is closed for it and must not hold the state."""
-        with mock.patch("app.ftp.FTP_CONNECTIONS_PER_IP", 2):
+        with mock.patch("app.camera.ftp.FTP_CONNECTIONS_PER_IP", 2):
             self.assertEqual(self.save({}, {"password": "other-pw"})[0], 200)
         port = self.raw["ftp"]["port"]
         self.login(port, USER, "other-pw")

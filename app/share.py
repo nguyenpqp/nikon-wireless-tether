@@ -21,7 +21,7 @@ from .library.files import folder_name, list_jpegs, same_dir
 from .library.model import PREVIEW, FolderChanged
 from .library.photo_library import PhotoLibrary
 from .library.watcher import FolderWatcher
-from .station import _listening_on_loopback
+from .camera.station import _listening_on_loopback
 from .web import AlbumServer, EndStream, ShareChanged
 
 log = logging.getLogger(__name__)

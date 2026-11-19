@@ -21,13 +21,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import web  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
-from app.ftp import FtpService  # noqa: E402
+from app.camera.ftp import FtpService  # noqa: E402
 from app.library.model import PREVIEW  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.system.netaddr import local_ipv4_addresses  # noqa: E402
-from app.settings import parse_settings  # noqa: E402
+from app.camera.settings import parse_settings  # noqa: E402
 from app.share import Albums, Share, Tailscale  # noqa: E402
-from app.station import Station  # noqa: E402
+from app.camera.station import Station  # noqa: E402
 from app.web import AlbumServer, CameraChanged, RateLimit, ShareChanged, ViewerServer  # noqa: E402
 from test_e2e import SSEClient, free_port, make_jpeg, post_from_viewer, wait_until  # noqa: E402
 

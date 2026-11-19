@@ -24,11 +24,11 @@ from .system import folder_dialog, trash
 from .library.files import folder_name, same_dir
 from .library.model import PREVIEW, RENDITIONS, THUMB, Abandoned, Added, FellBehind, FolderChanged, Refused, Rendition
 from .library.photo_library import PhotoLibrary
-from .settings import INVALID, Busy, InvalidSettings
+from .camera.settings import INVALID, Busy, InvalidSettings
 
 if TYPE_CHECKING:
     from .share import Album, Albums, Share
-    from .station import Station
+    from .camera.station import Station
 
 log = logging.getLogger(__name__)
 

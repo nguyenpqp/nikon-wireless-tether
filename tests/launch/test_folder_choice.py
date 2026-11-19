@@ -1,0 +1,185 @@
+from __future__ import annotations
+
+import http.client
+import json
+import socket
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from tests.support import setUpModule  # noqa: E402
+import tether  # noqa: E402
+
+
+class FolderChoiceTests(unittest.TestCase):
+    """Each launch asks where to save. Cancel, --no-dialog and --dir must all land on a sensible folder."""
+
+    class _Interrupt:
+        def wait(self, timeout=None):
+            raise KeyboardInterrupt
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.config = self.root / "config.json"
+        self.default = self.root / "default"
+        self.chooser = mock.Mock(return_value=None)
+        for patcher in (
+            mock.patch("tether.CONFIG_PATH", self.config),
+            mock.patch("tether.DEFAULT_DIR", self.default),
+            mock.patch("tether.choose_folder", self.chooser),
+            mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.instructions = mock.patch("tether.print_instructions").start()
+        self.addCleanup(mock.patch.stopall)
+
+    def run_main(self, *flags: str) -> Path:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        self.assertEqual(tether.main(["--no-ftp", "--http-port", str(port), *flags]), 0)
+        return self.instructions.call_args.args[0]
+
+    def saved(self) -> dict:
+        return json.loads(self.config.read_text())
+
+    def test_chosen_folder_is_used_and_remembered(self):
+        """The point of the dialog: the pick decides where photos go, and seeds the next launch."""
+        picked = self.root / "shoot1"
+        self.chooser.return_value = picked
+
+        self.assertEqual(self.run_main(), picked)
+        self.assertEqual(self.saved()["last_dir"], str(picked))
+
+    def test_cancel_reuses_the_last_folder(self):
+        """Cancel must not strand the photographer without a folder, and the dialog opens where they last were."""
+        last = self.root / "last"
+        last.mkdir()
+        self.config.write_text(json.dumps({"last_dir": str(last)}))
+
+        self.assertEqual(self.run_main(), last)
+        self.chooser.assert_called_once_with(last)
+
+    def test_cancel_on_first_run_falls_back_to_the_default_folder(self):
+        self.assertEqual(self.run_main(), self.default)
+        self.chooser.assert_called_once_with(self.default)
+
+    def test_last_folder_that_vanished_is_not_recreated(self):
+        """An unplugged drive's old path must not be silently recreated as an empty folder on the boot disk."""
+        self.config.write_text(json.dumps({"last_dir": str(self.root / "gone")}))
+
+        self.assertEqual(self.run_main(), self.default)
+        self.assertFalse((self.root / "gone").exists())
+
+    def test_dir_flag_skips_the_dialog_and_is_remembered(self):
+        """Scripted launches name the folder themselves, and a later interactive launch should open there."""
+        explicit = self.root / "explicit"
+
+        self.assertEqual(self.run_main("--dir", str(explicit)), explicit)
+        self.chooser.assert_not_called()
+        self.assertEqual(self.saved()["last_dir"], str(explicit))
+
+    def test_no_dialog_flag_skips_the_dialog_for_headless_use(self):
+        """Over ssh there is no screen to show a dialog on, so it must never be attempted."""
+        last = self.root / "last"
+        last.mkdir()
+        self.config.write_text(json.dumps({"last_dir": str(last)}))
+
+        self.assertEqual(self.run_main("--no-dialog"), last)
+        self.chooser.assert_not_called()
+
+    def test_saving_the_folder_keeps_the_ftp_password(self):
+        """The camera profile stores the password, so losing it when last_dir is written would break the camera."""
+        self.config.write_text(json.dumps({"password": "12345678"}))
+
+        self.run_main("--dir", str(self.root / "x"))
+        self.assertEqual(self.saved(), {"password": "12345678", "last_dir": str(self.root / "x")})
+
+    def test_corrupt_config_stops_before_any_dialog(self):
+        """Overwriting an unreadable config would silently reset the password the camera already knows."""
+        self.config.write_text("{not json")
+
+        with self.assertRaises(SystemExit):
+            self.run_main()
+        self.chooser.assert_not_called()
+        self.assertEqual(self.config.read_text(), "{not json")
+
+
+class FolderSwitchLaunchTests(unittest.TestCase):
+    """main() decides whether the viewer may switch folders and where the choice is remembered."""
+
+    class _Interrupt:
+        def wait(self, timeout=None):
+            raise KeyboardInterrupt
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.config = self.root / "config.json"
+        self.config.write_text(json.dumps({"password": "12345678"}))
+        self.other = self.root / "shoot2"
+
+    @staticmethod
+    def free_port() -> int:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
+
+    def run_main(self, *flags: str, while_running) -> None:
+        self.http_port = self.free_port()
+        with mock.patch("tether.webbrowser.open", side_effect=lambda url: while_running()), \
+                mock.patch("tether.print_instructions"), \
+                mock.patch("tether.CONFIG_PATH", self.config), \
+                mock.patch("app.system.folder_dialog.choose_folder", return_value=self.other), \
+                mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)):
+            code = tether.main(["--open", "--dir", str(self.root / "photos"), "--http-port", str(self.http_port), *flags])
+        self.assertEqual(code, 0)
+
+    def request(self, method: str, path: str) -> tuple[int, bytes]:
+        conn = http.client.HTTPConnection("127.0.0.1", self.http_port, timeout=10)
+        try:
+            headers = {"Origin": f"http://localhost:{self.http_port}", "Content-Type": "application/json"}
+            conn.request(method, path, body=b"{}" if method == "POST" else None, headers=headers)
+            r = conn.getresponse()
+            return r.status, r.read()
+        finally:
+            conn.close()
+
+    def test_switched_folder_is_remembered_for_the_next_launch(self):
+        results = []
+        self.run_main("--ftp-port", str(self.free_port()), while_running=lambda: results.append(self.request("POST", "/api/folder/choose")))
+
+        self.assertEqual(results[0][0], 200)
+        self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678", "last_dir": str(self.other)})
+
+    def test_no_ftp_mode_cannot_switch_because_the_external_server_keeps_its_folder(self):
+        """IIS keeps writing to the folder it was set up with, so a switch would split the shoot in two."""
+        results = []
+        self.run_main("--no-ftp", while_running=lambda: results.extend(
+            [self.request("GET", "/api/folder"), self.request("POST", "/api/folder/choose")]
+        ))
+
+        folder = json.loads(results[0][1])
+        self.assertEqual(folder["can_change"], False)
+        self.assertEqual(folder["local"], True, "the PC's own viewer still opens in single-photo mode")
+        self.assertEqual(results[1][0], 403)
+        self.assertEqual(json.loads(self.config.read_text())["last_dir"], str(self.root / "photos"))
+
+    def test_no_ftp_mode_still_opens_the_folder_on_this_computer(self):
+        results = []
+        with mock.patch("app.system.folder_dialog.open_folder") as opener:
+            self.run_main("--no-ftp", while_running=lambda: results.append(self.request("POST", "/api/folder/open")))
+        self.assertEqual(results[0][0], 204)
+        opener.assert_called_once_with((self.root / "photos").resolve())
+
+
+if __name__ == "__main__":
+    unittest.main()

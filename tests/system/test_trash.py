@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import unquote
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.system import trash  # noqa: E402
 

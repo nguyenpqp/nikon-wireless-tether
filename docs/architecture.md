@@ -23,7 +23,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/camera/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
 | `app/camera/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào thư mục cache và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
 | `app/camera/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
-| `app/server/servers.py` | `ViewerServer` (trình xem trong LAN và trang quản trị), `AlbumServer` (cổng album), `RateLimit`, các giới hạn kết nối và trang báo lỗi của album. |
+| `app/server/servers.py` | `ViewerServer` (trang quản trị trên máy này, trang báo `LAN_PAGE` cho máy khác), `AlbumServer` (cổng album), `RateLimit`, các giới hạn kết nối và trang báo lỗi của album. |
 | `app/server/handler.py` | `_Handler`, phần chung của mọi request (gửi trả lời, phân quyền, `_sent_by_this_viewer`), và bảng route `_GET_ROUTES`, `_POST_ROUTES`. |
 | `app/server/access.py` | `Role`, `Scope`, `Reply` và các kiểm tra `host_allowed`, `is_loopback`, `same_machine_origin`. |
 | `app/server/photo_api.py` | Route ảnh của `_Handler`: danh sách, chi tiết, file ảnh và rendition, xóa ảnh. |
@@ -31,7 +31,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/server/admin_api.py` | Route quản trị của `_Handler`: cài đặt, trạng thái máy ảnh, chia sẻ. |
 | `app/server/events.py` | Route `/events` của `_Handler` và các tin đi trong luồng (`CameraChanged`, `ShareChanged`, `EndStream`). |
 | `app/share/albums.py` | `Albums`, album đã lưu và thư viện ảnh của từng album. |
-| `app/share/sharing.py` | `Share`, bật tắt cổng album và chia sẻ thư mục đang chụp trong LAN. |
+| `app/share/sharing.py` | `Share`, bật tắt cổng album và Funnel, và thẻ chia sẻ của trang quản trị. |
 | `app/share/tailscale.py` | `Tailscale`, gọi CLI `tailscale` để bật tắt Funnel. |
 | `app/server/page.py` | Ghép trang một lần lúc chạy: khung `static/index.html`, CSS trong `static/css/` vào một `<style>`, JavaScript trong `static/viewer/` và `static/admin/` nối theo thứ tự `SCRIPTS` thành một `<script>`. Chỉ trang quản trị có `admin/`. Gửi gzip khi trình duyệt nhận, và 304 khi ETag khớp. Sửa trang thì chạy lại chương trình. |
 | `app/static/` | Giao diện, không framework: `index.html` (HTML), `css/`, `viewer/` (trình xem, trang quản trị và trang album) và `admin/` (cài máy ảnh, chia sẻ, đổi thư mục), mỗi file một phần. |
@@ -151,34 +151,36 @@ Chương trình phải chạy cả buổi chụp với hàng chục nghìn ảnh
 
 Trang cũng không giữ cả danh sách. Nó tải danh sách theo khối `PAGE` (200 ảnh), và `forgetFar()` bỏ các khối cách xa phần đang hiện, ảnh đang mở và ảnh mới nhất hơn `KEEP_AROUND` (1) khối.
 
-## Ba vai và hai server
+## Hai vai và hai server
 
-Mỗi request nhận một `Scope` với một `Role`. Bảng route ghi vai nào được dùng route nào, bằng một trong ba tập `EVERYONE`, `LAN` (quản trị và người xem trong LAN) và `ADMIN`.
+Mỗi request nhận một `Scope` với một `Role`. Bảng route ghi vai nào được dùng route nào, bằng một trong hai tập `EVERYONE` và `ADMIN`.
 
 ```text
                      ViewerServer (cổng 8080)                 AlbumServer (cổng 8090)
 Host phải là         localhost hoặc IP, không thì 403         không kiểm tra
 Vai                  ADMIN nếu từ loopback và không có        luôn VISITOR
-                     X-Forwarded-For, không thì VIEWER
-                     (VIEWER khi share_folder tắt: 403)
+                     X-Forwarded-For, không thì LAN_PAGE 403
 Đường dẫn            /...                                     /a/<mã>/... (mã sai: 403)
 Route không đủ vai   403                                      404
 ```
 
-`ViewerServer.scope` kiểm tra `Host` trước (`host_allowed`), để một trang web lạ không tới được server qua DNS rebinding. Rồi request từ loopback (`127.0.0.0/8`, `::1`) không có `X-Forwarded-For` là `ADMIN`, còn lại là `VIEWER`. Tailscale Funnel cũng đi vào từ loopback nhưng thêm `X-Forwarded-For`, nên dù có ai trỏ Funnel vào cổng trình xem thì request đó cũng không thành quản trị.
+`ViewerServer.scope` kiểm tra `Host` trước (`host_allowed`), để một trang web lạ không tới được server qua DNS rebinding. Rồi request từ loopback (`127.0.0.0/8`, `::1`) không có `X-Forwarded-For` là `ADMIN`. Mọi request khác nhận `403` với `LAN_PAGE`, một trang báo xin link album, trước khi tới bảng route, nên máy khác không thấy ảnh hay API nào ở cổng này. Trang đó không chứa link album, vì ai trong mạng cũng mở được nó. Tailscale Funnel cũng đi vào từ loopback nhưng thêm `X-Forwarded-For`, nên dù có ai trỏ Funnel vào cổng trình xem thì request đó cũng chỉ nhận trang báo.
 
-### Chia sẻ thư mục đang chụp
+### Album của thư mục đang chụp
 
-Trang quản trị cho thư mục đang chụp hiện như album đầu tiên trong danh sách, nhưng nó không phải `Album`. Nó là cổng trình xem với vai `VIEWER`, không có mã bí mật, nên chỉ có link trong nhà và không bao giờ qua Funnel (Funnel chỉ trỏ vào cổng album). `Share.folder_on` giữ lựa chọn, đọc từ `share_folder` lúc khởi động (thiếu khóa thì bật, để cài đặt cũ giữ cách chạy cũ). `Share` nằm qua mọi lần đổi cổng trình xem, còn `ViewerServer` thì không, nên cờ ở `Share` và `ViewerServer.folder_shared()` hỏi nó (`share=None` nghĩa là bật).
+Thư mục đang chụp là một `Album` thường. `Albums` không lưu album nào là album đang chụp; `Albums.shooting()` tìm album có `folder` trùng `camera.directory` (`same_dir`) mỗi lần được hỏi, ngoài khóa, vì một ổ mạng treo có thể làm `realpath` chờ vài giây. Đổi thư mục vì vậy không phải sửa cờ nào: album cũ tự thành album thường, và quay lại một thư mục đã có album thì album đó tự thành album đang chụp.
 
-Khi cờ tắt:
+Mỗi thư mục có tối đa một album, và chỉ `Albums` giữ quy tắc này, bằng `_for_folder`:
 
-- `ViewerServer.scope` trả `403` với `FOLDER_OFF_PAGE` cho mọi request không phải `ADMIN`, trước khi tới bảng route. Trang đang mở nhận `403` ở `resync` và tải lại thành trang báo đó, trang này tự tải lại sau 30 giây.
-- `Share._share_folder` tắt cờ rồi gửi `ShareChanged` lên thư viện máy ảnh. Luồng `/events` của `VIEWER` nhận nó, thấy cờ tắt và đóng. Luồng của `ADMIN` và của album trên cùng thư mục chỉ nhận như mọi lần.
-- Luồng nào đăng ký sau khi `ShareChanged` đã gửi thì tự kiểm tra cờ ngay sau `subscribe()`, như luồng album kiểm tra `Albums.serves`.
-- Bật hay tắt không ghi được file cấu hình thì vẫn có hiệu lực cho lần chạy đó, và trang báo `unsaved_for_run`. Tắt phải giữ để máy khác không còn xem được, còn bật phải giữ để không khóa thư mục tới lần chạy sau.
+- `add` từ chối thư mục đã có album (`409 duplicate`).
+- `_keep_shooting_locked` thêm album cho `camera.directory` khi nó chưa có. `start` gọi nó lúc khởi động, `_camera_moved` gọi sau mỗi `FolderChanged`. Ghi file cấu hình lỗi thì album vẫn có cho lần chạy đó, để khởi động hay đổi thư mục không dừng.
+- Lúc đọc file cấu hình, album trùng thư mục với một album đứng trước bị bỏ. Album được lưu theo thứ tự thêm vào, nên album giữ lại là album có link cũ nhất. `start` ghi lại danh sách đã gộp.
+- Đổi tên, đổi link, bật tắt không đổi `folder`, nên không tạo được album trùng.
+- `remove` từ chối album đang chụp (`409 shooting`), vì máy ảnh vẫn gửi vào đó và `_camera_moved` sẽ chỉ tạo lại một album với link mới.
 
-`Share` không biết cổng trình xem, nên handler thêm `viewer_port` (cổng của chính server đó) vào mỗi câu trả lời `200` của thẻ chia sẻ.
+Album có `on`. Album tắt bị `Albums.find` bỏ qua, nên link của nó trả `GONE_PAGE` như link đã bỏ, và `serves()` trả `false` cho luồng đăng ký muộn. `switch(id, False)` còn gửi `EndStream` cho các luồng đang mở. Bật lại thì cùng mã dùng tiếp.
+
+Khóa `share_folder` của bản trước (công tắc riêng của thư mục đang chụp trong LAN) chỉ được đọc một lần ở `Albums.start`. `false` nghĩa là album tự thêm lúc đó bắt đầu tắt. Album đã có trên thư mục đó giữ nguyên. Khóa bị xóa trong cùng lần ghi `albums` (`ConfigFile.update(drop=...)`).
 
 Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kết nối từ loopback. Vì vậy mọi route ghi còn đòi header `Origin` là `http://localhost`, `http://127.0.0.1` hoặc `http://[::1]` với đúng cổng trình xem, và `Content-Type: application/json` (`_sent_by_this_viewer`).
 
@@ -271,9 +273,8 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 | `user`, `ftp_port`, `passive_ports`, `http_port`, `preview_cache_mb` | `Station._save` | Cài đặt lưu từ trang quản trị. Chỉ khóa vừa đổi được ghi. |
 | `share_port` | `--share-port`, bật chia sẻ | Cổng album. |
 | `share_on` | `Share._turn_on`, `Share._turn_off` | Chia sẻ đang bật không. |
-| `share_folder` | `Share._share_folder` | `false` khi thư mục đang chụp đã tắt chia sẻ trong LAN. Thiếu khóa nghĩa là bật. |
 | `share_funnel` | `Share._remember` | Cổng mà chương trình đã trỏ Funnel vào, hoặc `null`. |
-| `albums` | `Albums._save_locked` | Mảng `{"id", "name", "folder", "secret"}`. |
+| `albums` | `Albums._save_locked` | Mảng `{"id", "name", "folder", "secret", "on"}`, theo thứ tự thêm vào. Thiếu `on` nghĩa là bật. Khóa `share_folder` của bản trước bị xóa lúc khởi động. |
 
 `ConfigFile` là nơi duy nhất ghi file này. Mỗi lần `update` nó đọc lại file (để giữ chỗ người dùng sửa tay trong lúc chương trình chạy), gộp khóa mới, ghi vào `.nikon-tether.json.tmp` với quyền `0600` rồi `os.replace`. Một lần tắt giữa chừng vì vậy không để lại file hỏng. File không phải JSON hợp lệ lúc khởi động thì chương trình dừng và in lỗi. Album có dòng không đọc được thì bị bỏ qua với một cảnh báo trong log.
 
@@ -302,7 +303,7 @@ Test nằm trong `tests/<phần>/test_*.py`, mỗi file một mảng:
 
 - `tests/camera/` giả lập máy ảnh gửi ảnh bằng ftplib (PASV) và kiểm tra FTP server.
 - `tests/library/` kiểm tra thư mục lớn, bộ nhớ có giới hạn và `FolderWatcher`.
-- `tests/server/` kiểm tra giới hạn kết nối và luồng sự kiện, `Host`, loopback và client ngắt giữa chừng, và cách ghép trang (gzip, 304, trang LAN và trang album không có `admin/`).
+- `tests/server/` kiểm tra giới hạn kết nối và luồng sự kiện, `Host`, loopback và client ngắt giữa chừng, và cách ghép trang (gzip, 304, trang album không có `admin/`, máy khác ở cổng trình xem chỉ nhận trang báo).
 - `tests/folder/` kiểm tra mở thư mục, đổi thư mục và xóa ảnh.
 - `tests/admin/` kiểm tra trang quản trị: cài đặt FTP, trạng thái máy ảnh, đổi cổng, quyền.
 - `tests/launch/` kiểm tra `tether.py` lúc khởi động: mật khẩu, chọn thư mục, `--open`, giới hạn file mở.

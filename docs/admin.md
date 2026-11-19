@@ -1,6 +1,6 @@
 # Trang trên máy tính chạy chương trình
 
-Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Mọi máy khác trong mạng chỉ xem ảnh, và chỉ khi thư mục đang chụp đang được chia sẻ (mặc định là có, xem [Bật chia sẻ](sharing.md#bật-chia-sẻ)). Chúng không thấy nút, không thấy mật khẩu, và khi thư mục còn trống chỉ hiện "Đang chờ ảnh từ máy ảnh…". Không cần đăng nhập.
+Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Máy khác mở cổng này chỉ nhận trang báo xin link album, và xem ảnh qua link album (xem [Bật chia sẻ](sharing.md#bật-chia-sẻ)). Người xem album không thấy nút, không thấy mật khẩu. Không cần đăng nhập.
 
 **Cài máy ảnh** và **Chia sẻ album** mở thành cửa sổ nổi đè lên trình xem, có nền tối phía sau (trên điện thoại thì phủ cả màn hình). Trình xem bên dưới vẫn nhận ảnh mới. Đóng bằng nút ×, Esc, hoặc bấm vào nền tối (kể cả lên nút đã mở nó, nếu nút đó không bị cửa sổ che); riêng khi đang sửa cài đặt mà chưa lưu, bấm vào nền tối không đóng, trừ khi bấm đúng nút **Cài máy ảnh**, để không mất phần đang gõ.
 
@@ -26,9 +26,9 @@ Bấm **Lưu và áp dụng** thì FTP server khởi động lại với giá tr
 - Giá trị sai, hoặc cổng đang có chương trình khác dùng, thì báo lỗi ngay dưới ô đó và server cũ vẫn chạy như trước.
 - Chỉ những giá trị vừa đổi được lưu vào `~/.nikon-tether.json`, và Terminal in lại toàn bộ hướng dẫn với giá trị mới.
 
-Khi đổi cổng trình xem, cổng mới được mở trước, rồi trang quản trị tự chuyển sang `http://localhost:<cổng mới>`. Cổng cũ được đóng, nên điện thoại và iPad đang xem báo mất kết nối và phải mở lại bằng địa chỉ mới (mã QR trong cửa sổ **Chia sẻ album** đã đổi theo). Nhớ mở cổng mới trong tường lửa.
+Khi đổi cổng trình xem, cổng mới được mở trước, rồi trang quản trị tự chuyển sang `http://localhost:<cổng mới>`. Cổng cũ được đóng. Link album nằm ở cổng album riêng, nên không đổi.
 
-Ở chế độ `--no-ftp`, cửa sổ chỉ nói rằng FTP đang tắt và cho đổi cổng trình xem và dung lượng ảnh xem trước. Link và mã QR cho điện thoại nằm ở mục **Thư mục đang chụp** trong cửa sổ **Chia sẻ album**.
+Ở chế độ `--no-ftp`, cửa sổ chỉ nói rằng FTP đang tắt và cho đổi cổng trình xem và dung lượng ảnh xem trước. Link và mã QR cho điện thoại là link album, trong cửa sổ **Chia sẻ album**.
 
 Giới hạn đã biết:
 

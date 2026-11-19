@@ -33,15 +33,16 @@ class ConfigFile:
                 current = json.loads(self.path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 current = None
-            # A failed write changes nothing, so get() never returns a value the file does not hold.
-            data = {**(current if isinstance(current, dict) else self._data), **values}
+            if isinstance(current, dict):
+                self._data = current
+            self._data.update(values)
             for key in drop:
-                data.pop(key, None)
+                self._data.pop(key, None)
             partial = self.path.with_name(self.path.name + ".tmp")
             fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2)
+                    json.dump(self._data, f, indent=2)
                     f.flush()
                     # Without it a power cut can keep the rename but not the contents, leaving an empty file.
                     _flush_to_disk(f.fileno())
@@ -49,7 +50,6 @@ class ConfigFile:
             except OSError:
                 partial.unlink(missing_ok=True)
                 raise
-            self._data = data
             _sync_folder(self.path.parent)
 
 

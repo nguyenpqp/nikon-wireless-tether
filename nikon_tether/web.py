@@ -80,6 +80,8 @@ MAX_CONNECTIONS = 256
 # Half the connections, so open event streams can never take the slots that images need.
 MAX_STREAMS = MAX_CONNECTIONS // 2
 IDLE_SECONDS = 60
+# A connection answered more recently than this is about to carry the browser's next request, so it is not closed for a new one.
+RECLAIM_IDLE_SECONDS = 1
 PAGE_DEFAULT, PAGE_MAX = 200, 1000
 BODY_MAX = 65536
 # Deleting every photo of a large folder at once lists each index.
@@ -177,6 +179,19 @@ class _Handler(BaseHTTPRequestHandler):
         super().setup()
         # Nagle plus delayed ACK adds tens of milliseconds to a small SSE event.
         self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+    def handle_one_request(self):
+        try:
+            # The first byte of a request, left unread, marks the connection busy before it is all in.
+            self.rfile.peek(1)
+        except TimeoutError:
+            self.close_connection = True
+            return
+        self.server.working(self.request)
+        super().handle_one_request()
+        # Only a connection that has been answered is waiting; a new one is about to send its first request.
+        if not self.close_connection:
+            self.server.waiting(self.request)
 
     def log_message(self, format, *args):
         # An album's secret is the access to it.
@@ -607,6 +622,8 @@ class ViewerServer(ThreadingHTTPServer):
         self.share = share
         self.dialog_lock = dialog_lock or threading.Lock()
         self._connections: set[socket.socket] = set()
+        # Connections waiting for their next request and since when, the longest waiting first.
+        self._idle: dict[socket.socket, float] = {}
         self._connections_lock = threading.Lock()
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         # Oldest first; the scope names the library each stream listens to, which differs per album.
@@ -652,8 +669,34 @@ class ViewerServer(ThreadingHTTPServer):
         if not isinstance(sys.exc_info()[1], ConnectionError):
             super().handle_error(request, client_address)
 
+    def waiting(self, connection: socket.socket) -> None:
+        with self._connections_lock:
+            self._idle[connection] = time.monotonic()
+
+    def working(self, connection: socket.socket) -> None:
+        with self._connections_lock:
+            self._idle.pop(connection, None)
+
+    def _close_idle(self) -> bool:
+        """A browser keeps up to six connections open between requests, so a phone that joins late is not turned away while others idle."""
+        with self._connections_lock:
+            oldest = next(iter(self._idle), None)
+            if oldest is None or time.monotonic() - self._idle[oldest] < RECLAIM_IDLE_SECONDS:
+                return False
+            del self._idle[oldest]
+        try:
+            oldest.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        return True
+
+    def _take_slot(self) -> bool:
+        if self._slots.acquire(blocking=False):
+            return True
+        return self._close_idle() and self._slots.acquire(timeout=1)
+
     def process_request(self, request, client_address):
-        if not self._slots.acquire(blocking=False):
+        if not self._take_slot():
             try:
                 request.settimeout(1)
                 request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 2\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -685,6 +728,7 @@ class ViewerServer(ThreadingHTTPServer):
         finally:
             with self._connections_lock:
                 self._connections.discard(request)
+                self._idle.pop(request, None)
 
     def stop(self) -> None:
         """Also ends open event streams and kept-alive connections, which closing the listening socket alone leaves running."""

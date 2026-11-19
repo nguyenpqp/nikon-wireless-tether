@@ -763,18 +763,63 @@ class ServingLimitTests(AppCase):
             while b"photo-added" not in got:
                 got += stream.recv(4096)
 
-    def test_connections_over_the_limit_get_a_503_and_idle_ones_are_closed(self):
-        """Each connection holds a thread, and browsers keep idle ones open for minutes."""
+    def _full_viewer(self, limit):
+        """A viewer with every one of its <limit> connections kept alive after one answered request."""
+        with mock.patch("nikon_tether.web.MAX_CONNECTIONS", limit):
+            viewer = ViewerServer(self.library, "127.0.0.1", 0)
+        viewer.start()
+        self.addCleanup(viewer.stop)
+        kept = []
+        for _ in range(limit):
+            conn = http.client.HTTPConnection("127.0.0.1", viewer.port, timeout=5)
+            self.addCleanup(conn.close)
+            conn.request("GET", "/api/folder")
+            conn.getresponse().read()
+            kept.append(conn)
+        return viewer, kept
+
+    def test_a_viewer_over_the_limit_takes_the_place_of_the_longest_idle_connection(self):
+        """Each phone keeps up to six connections open between requests, so 43 phones would fill the server and the next get 503."""
+        self.enterContext(mock.patch("nikon_tether.web.RECLAIM_IDLE_SECONDS", 0.1))
+        viewer, kept = self._full_viewer(2)
+        time.sleep(0.2)
+        self.assertEqual(get_json(viewer.port, "/api/folder")[0], 200)
+        self.assertEqual(kept[0].sock.recv(1), b"", "the connection idle the longest is closed")
+        kept[1].request("GET", "/api/folder")
+        self.assertEqual(kept[1].getresponse().status, 200, "the other idle connection is kept")
+
+    def test_a_connection_that_has_begun_its_next_request_is_not_closed_for_a_new_one(self):
+        """Closing it would lose that request; the browser sees an error for a photo it asked for."""
+        self.enterContext(mock.patch("nikon_tether.web.RECLAIM_IDLE_SECONDS", 0.1))
+        viewer, kept = self._full_viewer(2)
+        kept[0].sock.sendall(b"GET /api/fol")
+        time.sleep(0.2)
+        self.assertEqual(get_json(viewer.port, "/api/folder")[0], 200)
+        self.assertEqual(kept[1].sock.recv(1), b"", "the connection with nothing on the way is closed instead")
+        kept[0].sock.sendall(b"der HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        self.assertTrue(kept[0].sock.recv(12).startswith(b"HTTP/1.1 200"), "the request already on its way is answered")
+
+    def test_a_connection_answered_a_moment_ago_is_not_closed_for_a_new_one(self):
+        """A browser sends its next request on a connection right after the last answer, so closing it then would lose that request."""
+        viewer, (kept,) = self._full_viewer(1)
+        self.assertEqual(get_json(viewer.port, "/api/folder")[0], 503)
+        kept.request("GET", "/api/folder")
+        self.assertEqual(kept.getresponse().status, 200)
+        time.sleep(web.RECLAIM_IDLE_SECONDS + 0.2)
+        self.assertEqual(get_json(viewer.port, "/api/folder")[0], 200, "once it has been idle a while it makes room")
+
+    def test_connections_over_the_limit_get_a_503_when_none_is_idle_and_idle_ones_are_closed(self):
+        """Each connection holds a thread; one that has not been answered yet is about to send its request and is never closed for another."""
         with mock.patch("nikon_tether.web.MAX_CONNECTIONS", 2):
             viewer = ViewerServer(self.library, "127.0.0.1", 0)
         viewer.start()
         self.addCleanup(viewer.stop)
-        idle = [socket.create_connection(("127.0.0.1", viewer.port), timeout=5) for _ in range(2)]
-        for sock in idle:
+        held = [socket.create_connection(("127.0.0.1", viewer.port), timeout=5) for _ in range(2)]
+        for sock in held:
             self.addCleanup(sock.close)
         time.sleep(0.2)
         self.assertEqual(get_json(viewer.port, "/api/folder")[0], 503)
-        idle.pop().close()
+        held.pop().close()
         self.assertTrue(wait_until(lambda: get_json(viewer.port, "/api/folder")[0] == 200))
 
         self.assertTrue(0 < web._Handler.timeout <= 300, "idle connections must be closed by default")

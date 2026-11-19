@@ -39,14 +39,14 @@ function pumpThumbs() {
     const t = thumbs.queue.shift();
     if (!t.isConnected || t.src) continue;
     const started = performance.now();
-    const done = (ok) => {
+    const done = (ok, busy = false) => {
       if (!thumbs.active.delete(t)) return;
       const ms = performance.now() - started;
       if (ok && ms < 250) thumbs.limit = Math.min(THUMB_MAX, thumbs.limit + 1 / thumbs.limit);
-      else if (!ok || ms > 1000) thumbs.limit = Math.max(1, thumbs.limit / 2);
+      else if (busy || ms > 1000) thumbs.limit = Math.max(1, thumbs.limit / 2);
       // A busy server turns every thumb away just as fast, so the whole queue waits rather than each thumb in turn.
       const tries = t.tries ?? 0;
-      if (!ok && tries < BUSY_RETRIES) {
+      if (busy && tries < BUSY_RETRIES) {
         t.removeAttribute("src");
         t.removeAttribute("alt");
         thumbs.queue.unshift(t);
@@ -59,7 +59,19 @@ function pumpThumbs() {
       pumpThumbs();
     };
     t.onload = () => done(true);
-    t.onerror = () => done(false);
+    // An image's error does not say why, and a photo the server cannot draw must not hold back the thumbs of every other one.
+    // A thumb already retried was turned away by a busy server, which asking again would only load more.
+    t.onerror = () => {
+      if (!thumbs.active.has(t)) return;
+      if (t.tries) return done(false, true);
+      fetch(t.src, { cache: "no-store" }).then(
+        (r) => {
+          r.body?.cancel();
+          done(false, r.ok || r.status === 503 || r.status === 429);
+        },
+        () => done(false, true),
+      );
+    };
     thumbs.active.add(t);
     t.alt = t.parentNode.title;
     t.src = t.dataset.src;

@@ -218,7 +218,7 @@ Nếu máy ảnh không chịu kết nối, phương án dự phòng:
 
 ## API danh sách ảnh
 
-Trang xem ảnh dùng các route dưới đây, với đường dẫn tương đối, nên cùng một trang chạy ở `/` (trình xem trong LAN) và ở `/a/<mã>/` (album; mọi route bên dưới nằm sau tiền tố đó). Một server khác phục vụ cùng trang (ví dụ app Android) cần làm đúng như vậy.
+Trang xem ảnh dùng các route dưới đây, với đường dẫn tương đối, nên cùng một trang chạy ở `/` (trình xem trong LAN) và ở `/a/<mã>/` (album; mọi route bên dưới nằm sau tiền tố đó).
 
 Ngoài `/events`, trang hỏi `GET api/photos?limit=1` mỗi 10 giây (khi tab đang hiện), khi tab hiện lại, khi cửa sổ được chọn, khi có mạng lại, và khi luồng sự kiện bị server từ chối; `epoch` hoặc `total` khác với trang đang có thì nó đồng bộ lại. Trả `403` thì trang tải lại, để hiện trang báo link không dùng được. Trả `503` (thư mục album tạm thời không đọc được) thì trang giữ nguyên và hỏi lại lần sau.
 
@@ -242,7 +242,7 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
 
 ## API của trang quản trị
 
-Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; `album: true` trên trang album, với `name` là tên album) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải). Một server khác (ví dụ app Android) phục vụ cùng trang đó cần làm đúng các route này, ngoài các route xem ảnh ở [API danh sách ảnh](#api-danh-sách-ảnh) và `/`.
+Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; `album: true` trên trang album, với `name` là tên album) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải).
 
 Mọi route quản trị chỉ trả lời khi kết nối đến từ loopback (`127.0.0.0/8`, `::1`); máy khác nhận `403`. Route ghi còn yêu cầu header `Origin` là `http://localhost:<cổng>`, `http://127.0.0.1:<cổng>` hoặc `http://[::1]:<cổng>` với đúng cổng trình xem, và `Content-Type: application/json`; thiếu thì `403`. Header `Host` phải là `localhost` hoặc một địa chỉ IP (chặn DNS rebinding), như mọi route khác. Thứ tự kiểm tra: `Host`, route có tồn tại (`404`), nguồn gửi (`403`), rồi mới phân tích body JSON.
 

@@ -609,8 +609,7 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
               <li data-mode="hotspot">
                 <span data-os="windows">Trên máy tính này: <span class="menu">Settings › Network &amp; Internet › Mobile hotspot</span>. Mobile hotspot chỉ bật được khi máy đang có kết nối khác để chia sẻ (dây mạng, Wi-Fi hoặc dữ liệu di động); không có thì dùng một trong hai cách kia. Bật Mobile hotspot; tên Wi-Fi (Network name) và mật khẩu (Network password) hiện ngay ở đó, bấm Edit để đổi. Nếu Windows hỏi cho Python qua tường lửa, cho phép cả mạng này; đã lỡ chặn thì mở <span class="menu">Windows Defender Firewall › Allow an app through firewall</span> và tích Python.</span>
                 <span data-os="mac">Trên máy Mac này: <span class="menu">System Settings › General › Sharing › Internet Sharing</span>, bấm (i). Ở <span class="menu">Share your connection from</span> chọn kết nối đang có Internet (dây mạng, iPhone qua USB…), ở <span class="menu">To devices using</span> chọn Wi-Fi, đặt tên và mật khẩu ở <span class="menu">Wi-Fi Options</span>, rồi bật Internet Sharing. Mac cần một kết nối khác ngoài Wi-Fi, vì Wi-Fi không chia sẻ được qua chính nó; Mac chỉ có Wi-Fi thì dùng một trong hai cách kia.</span>
-                <span data-os="android">Trên điện thoại này: <span class="menu">Cài đặt › Mạng và Internet › Điểm phát sóng và chia sẻ kết nối › Điểm phát sóng Wi-Fi</span> (tên mục khác nhau tùy hãng máy). Bật điểm phát sóng, xem tên Wi-Fi và mật khẩu ở đó. Phát Wi-Fi tốn pin, nên cắm sạc.</span>
-                <span class="os-pick">Máy khác: <button type="button" data-pick="windows">Windows</button><button type="button" data-pick="mac">macOS</button><button type="button" data-pick="android">Android</button></span>
+                <span class="os-pick">Máy khác: <button type="button" data-pick="windows">Windows</button><button type="button" data-pick="mac">macOS</button></span>
               </li>
               <li data-mode="hotspot">Trên máy ảnh: <span class="menu">Network menu › Connect to FTP server › Network settings › Create profile › Connection wizard</span>. Đặt tên profile, chọn <span class="menu">Search for Wi-Fi network</span>, chọn tên Wi-Fi máy này phát và nhập mật khẩu. Máy ảnh không hiện tên Wi-Fi có ký tự nó không gõ được, nên đặt tên chỉ gồm chữ không dấu và số.</li>
               <li>
@@ -2416,7 +2415,7 @@ function setHotspotOs(os) {
 
 for (const b of $("setup-ftp").querySelectorAll("[data-pick]")) b.onclick = () => setHotspotOs(b.dataset.pick);
 // Only the machine running tether sees this card, so its browser names the OS that would host the Wi-Fi.
-setHotspotOs(/Android/.test(navigator.userAgent) ? "android" : /Macintosh|Mac OS X/.test(navigator.userAgent) ? "mac" : "windows");
+setHotspotOs(/Macintosh|Mac OS X/.test(navigator.userAgent) ? "mac" : "windows");
 
 function openSetup(auto) {
   closeShare();

@@ -4,34 +4,10 @@ async function renderAlbums(data) {
       await loadQr();
     } catch {}
   }
-  const albums = data.albums.length ? data.albums.map((album) => albumRow(album, data)) : [hint("Chưa có album nào. Bấm Thêm album… và chọn một thư mục ảnh.")];
-  $("album-list").replaceChildren(folderRow(data), ...albums);
+  $("album-list").replaceChildren(...data.albums.map((album) => albumRow(album, data)));
 }
 
 const IN_HOUSE = "Trong nhà (cùng Wi-Fi với máy này)";
-
-function folderRow(data) {
-  const { folder } = data;
-  const row = document.createElement("div");
-  row.className = "album";
-  const name = document.createElement("div");
-  name.className = "album-name";
-  name.textContent = "Thư mục đang chụp";
-  const path = document.createElement("div");
-  path.className = "album-path";
-  path.textContent = `${folder.path} · ${folder.count} ảnh`;
-  row.append(name, path);
-  if (!folder.on) row.append(hint("Đang tắt: điện thoại, iPad trong nhà không mở được thư mục này."));
-  else if (data.addresses.length === 0) row.append(hint(NO_LAN_HINT));
-  else for (const ip of data.addresses) row.append(albumLink(IN_HOUSE, `http://${ip}:${data.viewer_port}`));
-  const actions = document.createElement("div");
-  actions.className = "album-row";
-  const toggle = pill(folder.on ? "Tắt chia sẻ" : "Bật chia sẻ", (b) => shareAction(folder.on ? "folder/off" : "folder/on", {}, b));
-  toggle.setAttribute("aria-label", `${toggle.textContent} thư mục đang chụp`);
-  actions.append(toggle);
-  row.append(actions);
-  return row;
-}
 
 function albumLinks(album, data) {
   if (!data.on || !data.listening) return [];
@@ -54,15 +30,27 @@ function albumRow(album, data) {
   const path = document.createElement("div");
   path.className = "album-path";
   path.textContent = album.count === null ? `${album.path} · không thấy thư mục (ổ đĩa đã rút?)` : `${album.path} · ${album.count} ảnh`;
+  if (album.shooting) {
+    const badge = document.createElement("div");
+    badge.className = "album-badge";
+    badge.textContent = "Thư mục đang chụp";
+    row.append(badge);
+  }
   row.append(name, path);
-  for (const [label, url] of albumLinks(album, data)) row.append(albumLink(label, url));
-  if (data.on && !data.listening) row.append(hint("Link chưa mở được, xem phần Bật chia sẻ."));
+  if (!album.on) row.append(hint("Đang tắt: link của album này không mở được. Bật lại thì link cũ dùng tiếp."));
+  else for (const [label, url] of albumLinks(album, data)) row.append(albumLink(label, url));
+  if (album.on && data.on && !data.listening) row.append(hint("Link chưa mở được, xem phần Bật chia sẻ."));
   const actions = document.createElement("div");
   actions.className = "album-row";
+  const toggle = pill(album.on ? "Tắt album" : "Bật album", (b) => shareAction(album.on ? "albums/off" : "albums/on", { id: album.id }, b));
+  toggle.setAttribute("aria-label", `${toggle.textContent} "${album.name}"`);
   actions.append(
+    toggle,
     pill("Đổi link", (b) => confirm(`Đổi link của album "${album.name}"? Link cũ sẽ không dùng được nữa, kể cả với người đang xem.`) && shareAction("albums/link", { id: album.id }, b)),
-    pill("Bỏ chia sẻ", (b) => confirm(`Bỏ album "${album.name}"? Link của nó sẽ không dùng được nữa. Ảnh trong thư mục vẫn giữ nguyên.`) && shareAction("albums/remove", { id: album.id }, b), "danger"),
   );
+  if (!album.shooting) {
+    actions.append(pill("Bỏ chia sẻ", (b) => confirm(`Bỏ album "${album.name}"? Link của nó sẽ không dùng được nữa. Ảnh trong thư mục vẫn giữ nguyên.`) && shareAction("albums/remove", { id: album.id }, b), "danger"));
+  }
   row.append(actions);
   return row;
 }

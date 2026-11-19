@@ -120,6 +120,7 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 div.album-name { border-color: transparent; background: none; }
 .album-name:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 .album-path { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+.album-badge { justify-self: start; padding: 2px 8px; border-radius: 999px; background: var(--stage); color: var(--accent); font-size: 12px; font-weight: 600; }
 .album-link { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--stage); }
 .album-link > span { color: var(--dim); font-size: 12px; }
 .album-link a { min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 600 13px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-decoration: none; }

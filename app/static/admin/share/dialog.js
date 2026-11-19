@@ -5,7 +5,7 @@ const ALBUM_ERROR = {
   invalid_name: "Tên album cần từ 1 đến 80 ký tự.",
   no_album: "Album này không còn nữa.",
   unsaved: "Chưa ghi được vào file cài đặt (xem log ở Terminal), nên chưa đổi gì.",
-  unsaved_for_run: "Đã đổi cho lần chạy này, nhưng chưa ghi được vào file cài đặt (xem log ở Terminal), nên lần chạy sau sẽ dùng lựa chọn cũ.",
+  shooting: "Máy ảnh đang gửi ảnh vào thư mục này, nên không bỏ được album của nó. Đổi thư mục chụp trước.",
 };
 const INSTALL_TAILSCALE = {
   darwin: ["Cài Tailscale cho macOS từ ", ["tailscale.com/download", "https://tailscale.com/download/mac"], ", mở ứng dụng và đăng nhập."],
@@ -71,10 +71,7 @@ async function shareAction(action, body, button) {
     const data = r.headers.get("Content-Type") === "application/json" ? await r.json() : null;
     if (r.ok) renderShare(data);
     else if (r.status === 409 && !data) $("album-note").textContent = "Hộp thoại chọn thư mục đang mở trên máy tính này.";
-    else {
-      $("album-note").textContent = ALBUM_ERROR[data?.error] ?? `Không làm được (lỗi ${r.status}).`;
-      if (data?.error === "unsaved_for_run") refreshShare();
-    }
+    else $("album-note").textContent = ALBUM_ERROR[data?.error] ?? `Không làm được (lỗi ${r.status}).`;
   } catch {
     $("album-note").textContent = "Mất kết nối tới máy chủ.";
   } finally {

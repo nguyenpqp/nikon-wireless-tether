@@ -115,7 +115,7 @@ function releaseY(dy, v) {
 function photoBox() {
   if (img.hidden || !view.w || viewName() === "grid") return null;
   const r = img.getBoundingClientRect();
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: view.w * view.scale, deg: view.rotated ? 90 : 0, size: [view.w * view.fit, view.h * view.fit], src: img.src };
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: view.w * view.scale, deg: view.rotated ? 90 : 0, round: 0, size: [view.w * view.fit, view.h * view.fit], src: img.src };
 }
 
 function tileBox(i) {
@@ -125,19 +125,31 @@ function tileBox(i) {
   const g = grid.getBoundingClientRect();
   if (r.bottom <= g.top || r.top >= g.bottom) return null;
   const k = Math.min(r.width / t.naturalWidth, r.height / t.naturalHeight);
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: t.naturalWidth * k, deg: 0, src: t.src, img: t };
+  const w = t.naturalWidth * k;
+  const reachesCorners = w > r.width - 1 && t.naturalHeight * k > r.height - 1;
+  const s = getComputedStyle(t.parentNode);
+  const round = reachesCorners ? parseFloat(s.borderTopLeftRadius) - parseFloat(s.borderTopWidth) : 0;
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, w, deg: 0, round, src: t.src, img: t };
 }
 
 // The photo and its tile live in different layers, so a fixed stand-in makes the trip between them.
 const place = (b, w) => `translate(${b.x}px, ${b.y}px) rotate(${b.deg}deg) scale(${b.w / w}) translate(-50%, -50%)`;
+function corners(b, w) {
+  const r = (b.round * w) / b.w;
+  return `${r}px ${r}px 0 0`;
+}
 function fly(from, to, src, [w, h], fade) {
   ghost.src = src;
   ghost.style.width = `${w}px`;
   ghost.style.height = `${h}px`;
   ghost.style.transform = place(to, w);
+  ghost.style.borderRadius = corners(to, w);
   ghost.style.opacity = fade ? "0" : "";
   ghost.hidden = false;
-  return tween(ghost, { transform: [place(from, w), place(to, w)], opacity: [1, fade ? 0 : 1] });
+  const flight = [tween(ghost, { transform: [place(from, w), place(to, w)], opacity: [1, fade ? 0 : 1] })];
+  // A separate animation, since one that also changed the corners would take the move off the compositor.
+  if (from.round || to.round) flight.push(tween(ghost, { borderRadius: [corners(from, w), corners(to, w)] }));
+  return flight;
 }
 
 function hideGhost() {
@@ -150,7 +162,7 @@ function outOfTile(from) {
   if (calm() || !to) return;
   if (!from) return run([tween(frame, { opacity: [0, 1] })]);
   img.style.visibility = "hidden";
-  run([fly(from, to, from.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
+  run([...fly(from, to, from.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
     img.style.visibility = "";
     hideGhost();
   });
@@ -165,7 +177,7 @@ function intoTile(showGrid) {
   if (calm() || !from) return;
   const to = tileBox(state.current);
   to?.img.classList.add("backdrop-only");
-  run([fly(from, to ?? from, from.src, from.size, !to)], () => {
+  run(fly(from, to ?? from, from.src, from.size, !to), () => {
     to?.img.classList.remove("backdrop-only");
     hideGhost();
   });

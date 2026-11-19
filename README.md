@@ -171,9 +171,8 @@ Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://l
 Cửa sổ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở hoặc đã gõ vào phần sửa cài đặt). Khi đã có ảnh, nút **Cài máy ảnh** (hình máy ảnh trên màn hình hẹp) ở đầu trang mở lại cửa sổ. Cửa sổ có:
 
 - Các bước trong menu Z5II, với ba tab: **Cùng router Wi-Fi** (mặc định), **Máy ảnh phát Wi-Fi (Access point)** và **Máy này phát Wi-Fi** (máy tính bật Mobile hotspot trên Windows hoặc Internet Sharing trên macOS, máy ảnh nối vào đó). Trình duyệt nhớ tab đã chọn.
-- Các giá trị cần nhập vào profile FTP, chung cho mọi tab: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi cửa sổ đang mở, danh sách IPv4 và mã QR tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
+- Các giá trị cần nhập vào profile FTP, chung cho mọi tab: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi cửa sổ đang mở, danh sách IPv4 tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
 - Trạng thái máy ảnh, cập nhật ngay khi đổi: chưa kết nối, đang kết nối hay đã ngắt (kèm IP và giờ đăng nhập), hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.
-- Một mã QR cho mỗi địa chỉ trình xem trong mạng LAN, để điện thoại quét. Mã được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
 - **Sửa cài đặt**, với các ô sau:
   - User (1 đến 32 ký tự: chữ không dấu, số, `.` `_` `-`; không dùng `anonymous`, vì pyftpdlib cho tên đó vào với mật khẩu bất kỳ).
   - Password (4 đến 32 ký tự ASCII, không dấu cách).
@@ -191,9 +190,9 @@ Bấm **Lưu và áp dụng** thì FTP server khởi động lại với giá tr
 - Giá trị sai, hoặc cổng đang có chương trình khác dùng, thì báo lỗi ngay dưới ô đó và server cũ vẫn chạy như trước.
 - Chỉ những giá trị vừa đổi được lưu vào `~/.nikon-tether.json`, và Terminal in lại toàn bộ hướng dẫn với giá trị mới.
 
-Khi đổi cổng trình xem, cổng mới được mở trước, rồi trang quản trị tự chuyển sang `http://localhost:<cổng mới>`. Cổng cũ được đóng, nên điện thoại và iPad đang xem báo mất kết nối và phải mở lại bằng địa chỉ mới (mã QR đã đổi theo). Nhớ mở cổng mới trong tường lửa.
+Khi đổi cổng trình xem, cổng mới được mở trước, rồi trang quản trị tự chuyển sang `http://localhost:<cổng mới>`. Cổng cũ được đóng, nên điện thoại và iPad đang xem báo mất kết nối và phải mở lại bằng địa chỉ mới (mã QR trong cửa sổ **Chia sẻ album** đã đổi theo). Nhớ mở cổng mới trong tường lửa.
 
-Ở chế độ `--no-ftp`, cửa sổ chỉ nói rằng FTP đang tắt, hiện mã QR và cho đổi cổng trình xem và dung lượng ảnh xem trước.
+Ở chế độ `--no-ftp`, cửa sổ chỉ nói rằng FTP đang tắt và cho đổi cổng trình xem và dung lượng ảnh xem trước. Link và mã QR cho điện thoại nằm ở mục **Thư mục đang chụp** trong cửa sổ **Chia sẻ album**.
 
 Giới hạn đã biết:
 
@@ -226,7 +225,11 @@ Ai có link chỉ xem, phóng to và tải ảnh gốc của đúng album đó, 
 
 ### Bật chia sẻ
 
-Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối nhau ở đầu trang; trên màn hình hẹp là nút trong cửa sổ **Cài máy ảnh**):
+Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối nhau ở đầu trang; trên màn hình hẹp là nút trong cửa sổ **Cài máy ảnh**).
+
+Mục đầu tiên, **Thư mục đang chụp**, luôn có sẵn mà không cần bật gì: một link `http://<IP>:8080` cho mỗi IPv4 của máy trong mạng LAN, mỗi link có nút chép và mã QR để điện thoại, iPad cùng Wi-Fi quét. Link mở trình xem của thư mục máy ảnh đang gửi vào. Khi cửa sổ đang mở, danh sách tự cập nhật mỗi vài giây khi IP của máy đổi. Mã QR được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
+
+Chia sẻ album cho người ở xa hay cho một thư mục khác:
 
 1. **Thêm album…**, chọn thư mục. Tên album mặc định là tên thư mục, sửa ngay trong ô tên.
 2. **Bật chia sẻ**. Mỗi album có hai link, mỗi link có nút chép và mã QR:
@@ -318,7 +321,7 @@ Máy ảnh tự phát Wi-Fi, máy tính nối vào đó và vẫn là nơi chạ
    - Destination folder: `/`
 6. Lưu profile. Khi tên profile trong Connect to FTP server chuyển xanh là đã nối; nếu chưa, nối lại Wi-Fi của máy ảnh trên máy tính.
 7. Options > Auto upload: ON, Options > Upload RAW + JPEG as: JPEG only.
-8. Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR trên cửa sổ **Cài máy ảnh** dùng địa chỉ mới.
+8. Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR ở mục **Thư mục đang chụp** trong cửa sổ **Chia sẻ album** dùng địa chỉ mới.
 
 Tên menu theo sách hướng dẫn Nikon Z5II, có thể khác nhẹ theo firmware.
 

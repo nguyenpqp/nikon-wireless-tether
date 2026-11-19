@@ -66,7 +66,7 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 {"settings": {...settings...}, "addresses": ["192.168.1.20"], "saved": true}
 ```
 
-`addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address và mã QR `http://<ip>:<http_port>`. `saved` là `false` khi lần lưu gần nhất đã áp dụng nhưng không ghi được vào file cấu hình.
+`addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address trong cửa sổ **Cài máy ảnh** và cho link, mã QR `http://<ip>:<http_port>` ở mục **Thư mục đang chụp** trong cửa sổ **Chia sẻ album**. `saved` là `false` khi lần lưu gần nhất đã áp dụng nhưng không ghi được vào file cấu hình.
 
 `GET /api/admin/status` trả `200` với trạng thái máy ảnh: các trường của sự kiện `camera` trên `/events`, cộng `ip` và `at` (giây Unix) của lần đăng nhập thành công gần nhất khi `state` là `connected` hoặc `idle`. Có thêm trạng thái `login_failed` khi không còn phiên nào mà lần đăng nhập gần nhất bị từ chối, với `ip`, `at` và `wrong` của lần đó; trạng thái này còn tới lần đăng nhập thành công sau. Mật khẩu đã thử không bao giờ có trong đây. Trạng thái về `none` mỗi khi cài đặt FTP đổi, và là `ftp_down` khi server FTP đang dừng (xem mã `ftp_down` bên dưới). Trang quản trị không gọi route này mà đọc cùng dữ liệu đó từ `/events`.
 

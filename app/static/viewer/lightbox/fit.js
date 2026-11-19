@@ -57,6 +57,7 @@ function clampAxis(pos, size, room) {
 // Zooms to scale s so that the image point under (fromX, fromY) lands at (x, y), in scroller coordinates.
 function zoomTo(s, x, y, fromX = x, fromY = y) {
   if (state.current === null || !view.w) return;
+  cut();
   const target = clampScale(s);
   view.x = x - ((fromX - view.x) / view.scale) * target;
   view.y = y - ((fromY - view.y) / view.scale) * target;

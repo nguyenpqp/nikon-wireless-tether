@@ -161,9 +161,17 @@ function outOfTile(from) {
   const to = photoBox();
   if (calm() || !to) return;
   if (!from) return run([tween(frame, { opacity: [0, 1] })]);
+  const revealPhoto = () => (img.style.visibility = "");
   img.style.visibility = "hidden";
-  run([...fly(from, to, from.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
-    img.style.visibility = "";
+  const [move, ...rounding] = fly(from, to, from.src, to.size, false);
+  move.onfinish = () => {
+    revealPhoto();
+    if (img.src === ghost.src) cut();
+  };
+  ghost.style.opacity = "0";
+  const thumbDissolvesIntoPhoto = ghost.animate({ opacity: [1, 0] }, { duration: MOTION_MS, delay: MOTION_MS });
+  run([move, ...rounding, tween($("bar"), { opacity: [0, 1] }), thumbDissolvesIntoPhoto], () => {
+    revealPhoto();
     hideGhost();
   });
 }

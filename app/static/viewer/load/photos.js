@@ -24,16 +24,20 @@ async function getJson(url) {
 
 const PAGE = 200;
 const pages = new Map();
+// Every render of a block's placeholders asks for it, so one that failed or came from another listing waits before it is asked again.
+const PAGE_RETRY_MS = 5000;
 
 function need(index) {
   const block = Math.floor(index / PAGE);
   if (!pages.has(block)) {
     const epoch = state.epoch;
     const forget = () => pages.get(block) === loading && pages.delete(block);
+    const later = () => setTimeout(() => forget() && lists.forEach((list) => list.render()), PAGE_RETRY_MS);
     const loading = getJson(`api/photos?before=${(block + 1) * PAGE}&limit=${PAGE}`).then((page) => {
+      if (page.epoch !== epoch || epoch !== state.epoch) return later();
       if (page.total < (block + 1) * PAGE) forget();
-      if (page.epoch === epoch && epoch === state.epoch) fill(page.photos);
-    }, forget);
+      fill(page.photos);
+    }, later);
     pages.set(block, loading);
   }
   return pages.get(block);

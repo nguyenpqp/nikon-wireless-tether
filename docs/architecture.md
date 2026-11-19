@@ -233,7 +233,7 @@ Mỗi giới hạn dưới đây áp dụng cho từng server riêng, nên trìn
 | Kết nối HTTP cùng lúc | `MAX_CONNECTIONS` = 256 | `process_request` trả ngay `503` với `Retry-After: 2` rồi đóng. |
 | Kết nối im lặng | `IDLE_SECONDS` = 60 | Kết nối bị đóng. |
 | Thời gian gửi dòng request và header | `HEAD_SECONDS` = 10, tính từ lúc kết nối mở hoặc từ byte đầu của request sau | `service_actions` đóng kết nối, và `parse_request` không chạy request bị cắt giữa header. |
-| Chỗ cho người mới khi hết kết nối | `RECLAIM_IDLE_SECONDS` = 1, `RECLAIM_HEAD_SECONDS` = 2 | `_close_idle` đóng kết nối đã trả lời và chờ lâu nhất, nếu không có thì kết nối đang gửi header lâu nhất. |
+| Chỗ cho người mới khi hết kết nối | `RECLAIM_IDLE_SECONDS` = 1, `RECLAIM_HEAD_SECONDS` = 2 | `_reclaim` đóng kết nối đã trả lời và chờ lâu nhất, nếu không có thì kết nối đang gửi header lâu nhất. |
 | Thời gian gửi câu trả lời có `Content-Length` | `SEND_GRACE_SECONDS` = 10 cộng độ dài chia `SEND_MIN_BYTES_PER_SECOND` = 16 KiB/s | Kết nối bị đóng. Luồng `/events` không có độ dài nên không bị tính giờ. |
 | Luồng `/events` cùng lúc | `MAX_STREAMS` = `MAX_CONNECTIONS // 2` = 128 | Luồng cũ nhất bị đóng, luồng mới vẫn mở. Một nửa số kết nối luôn còn cho ảnh. |
 | Request mỗi người xem album | `RATE_PER_SECOND` = 200, `RATE_BURST` = 2000 | `429` với `Retry-After: 1`. Chỉ trên cổng album. |

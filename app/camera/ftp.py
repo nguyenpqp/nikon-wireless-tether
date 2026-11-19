@@ -117,12 +117,13 @@ class _TetherHandler(FTPHandler):
     started_at: float
     on_camera: Callable[[CameraEvent], None]
     lockout: _Lockout
+    _login_timer = None
 
     def handle(self):
         if self._refuse_locked():
             return
         super().handle()
-        self.ioloop.call_later(LOGIN_SECONDS, self._end_unauthenticated, _errback=self.handle_error)
+        self._login_timer = self.ioloop.call_later(LOGIN_SECONDS, self._end_unauthenticated, _errback=self.handle_error)
 
     def _end_unauthenticated(self):
         if not self._closed and not self.authenticated:
@@ -149,7 +150,14 @@ class _TetherHandler(FTPHandler):
             log.warning("refusing FTP logins from %s for %d minutes after %d failed logins", self.remote_ip, LOCKOUT_SECONDS // 60, FAILED_LOGINS)
         return super().handle_auth_failed(msg, password)
 
+    def close(self):
+        # The timer would keep a closed session alive until it fires.
+        if self._login_timer is not None and not self._login_timer.cancelled:
+            self._login_timer.cancel()
+        super().close()
+
     def on_login(self, username):
+        self._login_timer.cancel()
         self.lockout.succeeded(self.remote_ip)
         self.on_camera(LoggedIn(self.remote_ip, time.time(), id(self)))
 

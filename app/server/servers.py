@@ -68,9 +68,9 @@ REQUESTS_PER_CLIENT = 32
 
 
 class Phase(enum.Enum):
-    HEAD = "head"
-    WORKING = "working"
-    IDLE = "idle"
+    HEAD = enum.auto()
+    WORKING = enum.auto()
+    IDLE = enum.auto()
 
 
 @dataclass
@@ -81,6 +81,9 @@ class _Connection:
     deadline: float | None
     # The album visitor whose request this connection carries; Funnel's proxy carries any visitor's request on any connection.
     client: str | None = None
+
+    def begin_head(self, now: float) -> None:
+        self.phase, self.since, self.deadline = Phase.HEAD, now, now + HEAD_SECONDS
 
 
 class ViewerServer(ThreadingHTTPServer):
@@ -159,8 +162,7 @@ class ViewerServer(ThreadingHTTPServer):
         with self._connections_lock:
             state = self._connections.get(connection)
             if state is not None and state.phase is Phase.IDLE:
-                now = time.monotonic()
-                state.phase, state.since, state.deadline = Phase.HEAD, now, now + HEAD_SECONDS
+                state.begin_head(time.monotonic())
 
     def working(self, connection: socket.socket) -> bool:
         """False for a connection closed while its head was coming, whose request must not run on half its headers."""
@@ -203,27 +205,26 @@ class ViewerServer(ThreadingHTTPServer):
         for connection in late:
             _hang_up(connection)
 
-    def _close_idle(self) -> bool:
+    def _reclaim(self) -> bool:
         """A browser keeps up to six connections open between requests, so a phone that joins late is not turned away while others idle.
         Failing that, a head that has been coming for a while is closed, or connections that never finish one would keep every newcomer out."""
         now = time.monotonic()
         with self._connections_lock:
-            oldest = None
-            for phase, wait in ((Phase.IDLE, RECLAIM_IDLE_SECONDS), (Phase.HEAD, RECLAIM_HEAD_SECONDS)):
-                waited = [(state.since, c) for c, state in self._connections.items() if state.phase is phase and now - state.since >= wait]
-                if waited:
-                    oldest = min(waited, key=lambda pair: pair[0])[1]
-                    break
+            oldest = self._oldest(Phase.IDLE, RECLAIM_IDLE_SECONDS, now) or self._oldest(Phase.HEAD, RECLAIM_HEAD_SECONDS, now)
             if oldest is None:
                 return False
             del self._connections[oldest]
         _hang_up(oldest)
         return True
 
+    def _oldest(self, phase: Phase, wait: float, now: float) -> socket.socket | None:
+        waited = [(state.since, c) for c, state in self._connections.items() if state.phase is phase and now - state.since >= wait]
+        return min(waited, key=lambda pair: pair[0])[1] if waited else None
+
     def _take_slot(self) -> bool:
         if self._slots.acquire(blocking=False):
             return True
-        return self._close_idle() and self._slots.acquire(timeout=1)
+        return self._reclaim() and self._slots.acquire(timeout=1)
 
     def process_request(self, request, client_address):
         if not self._take_slot():
@@ -251,9 +252,10 @@ class ViewerServer(ThreadingHTTPServer):
             self._slots.release()
 
     def finish_request(self, request, client_address):
-        now = time.monotonic()
+        state = _Connection(Phase.HEAD, 0, None)
+        state.begin_head(time.monotonic())
         with self._connections_lock:
-            self._connections[request] = _Connection(Phase.HEAD, now, now + HEAD_SECONDS)
+            self._connections[request] = state
         try:
             super().finish_request(request, client_address)
         finally:

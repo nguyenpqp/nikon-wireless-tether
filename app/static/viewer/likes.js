@@ -19,8 +19,11 @@ function useLikes(id) {
   likes.key = key;
   likes.names = readLikes() ?? new Set();
   likes.version++;
-  // Kept per album or folder across reloads, as Google Photos keeps you in Favorites.
-  setFilter(likes.names.size > 0 && stored(filterKey()) === "1");
+  // Kept per album or folder across reloads, as Google Photos keeps you in Favorites, while anything is liked;
+  // once nothing is, it is dropped, so a photo liked later does not turn it back on.
+  const kept = stored(filterKey()) === "1";
+  if (kept && !likes.names.size) store(filterKey(), "0");
+  setFilter(kept && likes.names.size > 0);
   for (const list of lists) list.mark();
 }
 

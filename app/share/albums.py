@@ -50,13 +50,13 @@ def _parse_album(raw: object) -> Album | None:
     if not isinstance(raw, dict):
         return None
     album_id, name, folder, secret = (raw.get(key) for key in ("id", "name", "folder", "secret"))
-    on = raw.get("on", True)
+    # A value other than true or false, written by hand, keeps the link but shares nothing until the admin turns it on.
+    on = raw.get("on", True) is True
     if not (
         isinstance(album_id, str) and _ID.fullmatch(album_id)
         and isinstance(name, str) and 0 < len(name) <= NAME_MAX
         and isinstance(folder, str) and folder
         and isinstance(secret, str) and _SECRET.fullmatch(secret)
-        and isinstance(on, bool)
     ):
         return None
     return Album(album_id, name, Path(folder), secret, on)
@@ -84,9 +84,12 @@ class Albums:
         self._lock = threading.Lock()
         self._build_lock = threading.Lock()
         saved = config.get("albums")
-        albums = [_parse_album(raw) for raw in saved] if isinstance(saved, list) else []
+        saved = saved if isinstance(saved, list) else []
+        albums = [_parse_album(raw) for raw in saved]
         if None in albums:
             log.warning("skipping unreadable albums in %s", config.path)
+        # Kept in the file on every save, since the launch now saves by itself and a hand edit with a typo would be lost.
+        self._unparsed = [raw for raw, album in zip(saved, albums) if album is None]
         self._albums: dict[str, Album] = {}
         self._merged = False
         for album in albums:
@@ -257,7 +260,7 @@ class Albums:
         return album
 
     def _save_locked(self, albums: dict[str, Album], drop: tuple[str, ...] = ()) -> None:
-        self.config.update(albums=[_album_to_config(a) for a in albums.values()], drop=drop)
+        self.config.update(albums=[_album_to_config(a) for a in albums.values()] + self._unparsed, drop=drop)
         self._albums = albums
 
     def _keep_shooting_locked(self, on: bool = True, save: bool = False, drop: tuple[str, ...] = ()) -> None:

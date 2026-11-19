@@ -168,7 +168,7 @@ Route không đủ vai   403                                      404
 
 ### Album của thư mục đang chụp
 
-Thư mục đang chụp là một `Album` thường. `Albums` không lưu album nào là album đang chụp; `Albums.shooting()` tìm album có `folder` trùng `camera.directory` (`same_dir`) mỗi lần được hỏi, ngoài khóa, vì một ổ mạng treo có thể làm `realpath` chờ vài giây. Đổi thư mục vì vậy không phải sửa cờ nào: album cũ tự thành album thường, và quay lại một thư mục đã có album thì album đó tự thành album đang chụp.
+Thư mục đang chụp là một `Album` thường. `Albums` không lưu album nào là album đang chụp; `Albums.shooting()` tìm album có `folder` trùng `camera.directory` mỗi lần được hỏi, ngoài khóa, vì một ổ mạng treo có thể làm việc đọc đĩa chờ vài giây. `same_dir` so hai thư mục bằng `os.path.samefile`, vì macOS giữ nguyên chữ hoa, chữ thường và dạng Unicode (NFC, NFD) của tên đã gõ, nên `CAMERA` và `camera` là một thư mục mà chuỗi khác nhau. Thư mục không còn (ổ đã rút) thì so `realpath`. Đổi thư mục vì vậy không phải sửa cờ nào: album cũ tự thành album thường, và quay lại một thư mục đã có album thì album đó tự thành album đang chụp.
 
 Mỗi thư mục có tối đa một album, và chỉ `Albums` giữ quy tắc này, bằng `_for_folder`:
 
@@ -276,7 +276,7 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 | `share_funnel` | `Share._remember` | Cổng mà chương trình đã trỏ Funnel vào, hoặc `null`. |
 | `albums` | `Albums._save_locked` | Mảng `{"id", "name", "folder", "secret", "on"}`, theo thứ tự thêm vào. Thiếu `on` nghĩa là bật. Khóa `share_folder` của bản trước bị xóa lúc khởi động. |
 
-`ConfigFile` là nơi duy nhất ghi file này. Mỗi lần `update` nó đọc lại file (để giữ chỗ người dùng sửa tay trong lúc chương trình chạy), gộp khóa mới, ghi vào `.nikon-tether.json.tmp` với quyền `0600` rồi `os.replace`. Một lần tắt giữa chừng vì vậy không để lại file hỏng. File không phải JSON hợp lệ lúc khởi động thì chương trình dừng và in lỗi. Album có dòng không đọc được thì bị bỏ qua với một cảnh báo trong log.
+`ConfigFile` là nơi duy nhất ghi file này. Mỗi lần `update` nó đọc lại file (để giữ chỗ người dùng sửa tay trong lúc chương trình chạy), gộp khóa mới, ghi vào `.nikon-tether.json.tmp` với quyền `0600` rồi `os.replace`. Một lần tắt giữa chừng vì vậy không để lại file hỏng. File không phải JSON hợp lệ lúc khởi động thì chương trình dừng và in lỗi. Album có dòng không đọc được thì bị bỏ qua với một cảnh báo trong log, nhưng dòng đó được giữ nguyên trong file ở mỗi lần ghi, để sửa tay được. `on` khác `true` và `false` được đọc là tắt.
 
 `DEFAULTS` trong `tether.py` giữ giá trị mặc định với cùng tên khóa. Với `user`, `password`, `ftp_port`, `passive_ports`, `http_port` và `preview_cache_mb`, cờ dòng lệnh thắng cho lần chạy đó mà không được lưu, rồi tới giá trị đã lưu, rồi mặc định, và kết quả đi qua `parse_settings`. `--dir` và `--share-port` thì được lưu (`last_dir`, `share_port`). `resolve_share_port` tự kiểm tra cổng album, còn `albums` được `_parse_album` kiểm tra từng dòng.
 

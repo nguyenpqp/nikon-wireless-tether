@@ -12,7 +12,12 @@ def folder_name(directory: Path) -> str:
 
 
 def same_dir(a: Path, b: Path) -> bool:
-    # realpath folds case, trailing dots and 8.3 short names on Windows, so "PROGRA~1" matches "Program Files".
+    # macOS keeps the case and Unicode form a folder was typed in, so "CAMERA" and "camera" are told apart only by the disk.
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        pass
+    # A folder that is gone, such as on an unplugged drive; realpath folds case, trailing dots and 8.3 short names on Windows.
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 
 

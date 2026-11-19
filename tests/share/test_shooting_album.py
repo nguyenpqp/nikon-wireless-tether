@@ -181,6 +181,24 @@ class MigrationTests(ShareCase):
         self.assertEqual([(a["id"], a["on"], a["shooting"]) for a in albums], [("0123abcd", True, True)])
         self.assertNotIn("share_folder", self.saved())
 
+    def test_a_hand_edited_on_that_is_not_true_or_false_keeps_the_link_switched_off(self):
+        odd = {"id": "0123abcd", "name": "Studio", "folder": str(self.camera_dir), "secret": "s" * 24, "on": "false"}
+        self.restart_with({"albums": [odd]})
+        self.assertEqual([(a["id"], a["on"]) for a in self.share.state()["albums"]], [("0123abcd", False)])
+
+    def test_an_unreadable_entry_stays_in_the_file_when_the_launch_saves(self):
+        broken = {"id": "0123abcd", "name": "", "folder": str(self.a_dir), "secret": "short"}
+        self.restart_with({"share_folder": True, "albums": [broken]})
+        self.assertIn(broken, self.saved()["albums"], "a hand edit with a typo can still be fixed")
+        self.assertEqual([a["path"] for a in self.share.state()["albums"]], [str(self.camera_dir)])
+
+    def test_another_spelling_of_a_folder_is_the_same_folder(self):
+        if not (self.root / "CAMERA").exists():
+            self.skipTest("the disk tells upper and lower case apart")
+        old = {"id": "0123abcd", "name": "Studio", "folder": str(self.root / "CAMERA"), "secret": "s" * 24}
+        self.restart_with({"albums": [old, {**old, "id": "4567cdef", "folder": str(self.camera_dir), "secret": "t" * 24}]})
+        self.assertEqual([(a["id"], a["shooting"]) for a in self.share.state()["albums"]], [("0123abcd", True)])
+
     def test_duplicates_in_an_old_config_merge_into_the_oldest_link(self):
         first = {"id": "0000aaaa", "name": "A cũ", "folder": str(self.a_dir), "secret": "a" * 24}
         again = {"id": "1111bbbb", "name": "A mới", "folder": str(self.a_dir / ".." / "album-a"), "secret": "b" * 24}

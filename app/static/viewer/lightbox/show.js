@@ -60,7 +60,7 @@ function showImage(p) {
   const flipping = now - shownAt < STEP_PAUSE_MS;
   shownAt = now;
   dropShowing();
-  const shown = (showing = { p, sharpness: 0, loaders: [], pending: 0, full: false, whenFull: null, dwell: 0, pause: 0 });
+  const shown = (showing = { p, sharpness: 0, next: null, loaders: [], pending: 0, full: false, whenFull: null, dwell: 0, pause: 0 });
   img.hidden = false;
   img.alt = p.name;
   img.src = thumbUrl(p);
@@ -144,11 +144,9 @@ function sharpen(shown, url, sharpness, settled) {
     if (showing !== shown) return;
     shown.pending--;
     $("loading").hidden = shown.pending === 0;
-    if (ok && sharpness > shown.sharpness) {
-      shown.sharpness = sharpness;
-      img.src = loader.src;
-      img.classList.toggle("full", sharpness === 2);
-      showNote();
+    if (ok && sharpness > Math.max(shown.sharpness, shown.next?.sharpness ?? 0)) {
+      shown.next = { src: loader.src, sharpness };
+      swapWhenStill();
     }
     settled(ok, loader);
   };
@@ -164,6 +162,27 @@ function sharpen(shown, url, sharpness, settled) {
   shown.loaders.push(loader);
 }
 
+// A sharper copy that lands during an effect would change the picture under it, so it waits for the effect to end and dissolves in.
+function swapWhenStill() {
+  const s = showing;
+  const next = s?.next;
+  if (!next || moving) return;
+  s.next = null;
+  s.sharpness = next.sharpness;
+  const from = img.src;
+  img.src = next.src;
+  img.classList.toggle("full", next.sharpness === 2);
+  showNote();
+  dissolve(from);
+  if (next.sharpness === 2) fullSettled(s);
+}
+
+function fullSettled(s) {
+  const then = s.whenFull;
+  s.whenFull = null;
+  then?.();
+}
+
 function loadFull(shown) {
   if (showing !== shown || shown.full) return;
   // The original waits for the preview, so a slow link shows a sharp preview first instead of a thumbnail behind 5 MB.
@@ -173,11 +192,10 @@ function loadFull(shown) {
   }
   shown.full = true;
   sharpen(shown, fullUrl(shown.p), 2, (ok) => {
-    if (!ok) {
-      loadError = true;
-      showNote();
-    }
-    shown.whenFull?.();
+    if (ok) return;
+    loadError = true;
+    showNote();
+    fullSettled(shown);
   });
 }
 

@@ -25,6 +25,8 @@ function cut() {
   moving = null;
   for (const a of m.anims) a.cancel();
   m.done?.();
+  // After the caller has had its chance to start the next effect, which the swap would then wait for.
+  queueMicrotask(swapWhenStill);
 }
 
 function hidePeek() {
@@ -40,15 +42,25 @@ function slide(by, { quick = false } = {}) {
   flashHint(Math.sign(by));
   const flipping = performance.now() - shownAt < MOTION_MS;
   const animate = !quick && !flipping && !calm() && !img.hidden && view.w && state.photos[target(by)];
-  if (animate) {
-    peek.src = img.src;
-    peek.style.width = `${view.w}px`;
-    peek.style.height = `${view.h}px`;
-    peek.style.transform = img.style.transform;
-    peek.hidden = false;
-  }
+  if (animate) cover(img.src);
   step(by);
   if (!animate || !view.w) return hidePeek();
+  peek.style.opacity = "0";
+  run([tween(peek, { opacity: [1, 0] })], hidePeek);
+}
+
+function cover(src) {
+  peek.src = src;
+  peek.style.width = img.style.width;
+  peek.style.height = img.style.height;
+  peek.style.transform = img.style.transform;
+  peek.hidden = false;
+}
+
+// The copy on screen fades out on top of the sharper one, which never moves.
+function dissolve(from) {
+  if (calm() || img.hidden || img.style.visibility || !view.w || !from) return;
+  cover(from);
   peek.style.opacity = "0";
   run([tween(peek, { opacity: [1, 0] })], hidePeek);
 }
@@ -161,17 +173,10 @@ function outOfTile(from) {
   const to = photoBox();
   if (calm() || !to) return;
   if (!from) return run([tween(frame, { opacity: [0, 1] })]);
-  const revealPhoto = () => (img.style.visibility = "");
   img.style.visibility = "hidden";
-  const [move, ...rounding] = fly(from, to, from.src, to.size, false);
-  move.onfinish = () => {
-    revealPhoto();
-    if (img.src === ghost.src) cut();
-  };
-  ghost.style.opacity = "0";
-  const thumbDissolvesIntoPhoto = ghost.animate({ opacity: [1, 0] }, { duration: MOTION_MS, delay: MOTION_MS });
-  run([move, ...rounding, tween($("bar"), { opacity: [0, 1] }), thumbDissolvesIntoPhoto], () => {
-    revealPhoto();
+  // The photo lands as the tile's thumbnail, and a sharper copy that arrived in flight dissolves in after.
+  run([...fly(from, to, from.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
+    img.style.visibility = "";
     hideGhost();
   });
 }

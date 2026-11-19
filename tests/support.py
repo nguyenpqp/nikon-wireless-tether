@@ -41,6 +41,8 @@ def patch_trash(move, available, add_cleanup) -> None:
 
 def make_read_only(test: unittest.TestCase, folder: Path) -> None:
     """Stands in for a home folder the program cannot write to; the cleanup lets the temporary folder be deleted."""
+    if os.name == "nt" or os.geteuid() == 0:
+        test.skipTest("only POSIX permissions make a folder read-only, and root writes past them")
     os.chmod(folder, 0o555)
     test.addCleanup(os.chmod, folder, 0o755)
 

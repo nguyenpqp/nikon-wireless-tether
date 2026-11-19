@@ -104,7 +104,6 @@ class FolderChoiceTests(unittest.TestCase):
         self.run_main("--dir", str(self.root / "x"))
         self.assertEqual({k: v for k, v in self.saved().items() if k != "albums"}, {"password": "12345678", "last_dir": str(self.root / "x")})
 
-    @unittest.skipIf(os.name == "nt", "a read-only folder is a POSIX permission")
     def test_read_only_config_folder_does_not_stop_the_launch(self):
         """A home folder the program cannot write to must still give a working launch with the folder and port asked for."""
         home = self.root / "home"
@@ -117,7 +116,6 @@ class FolderChoiceTests(unittest.TestCase):
         self.assertEqual(self.instructions.call_args.args[3], 22351)
         self.assertEqual(list(home.iterdir()), [])
 
-    @unittest.skipIf(os.name == "nt", "a read-only folder is a POSIX permission")
     def test_photo_folder_that_cannot_be_made_stops_with_a_message(self):
         """Without a folder there is nowhere for the camera's photos to go, so the launch stops and says which folder."""
         locked = self.root / "locked"
@@ -188,7 +186,6 @@ class FolderSwitchLaunchTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in saved.items() if k != "albums"}, {"password": "12345678", "last_dir": str(self.other)})
         self.assertEqual([a["folder"] for a in saved["albums"]], [str(self.root / "photos"), str(self.other)], "each shooting folder got an album")
 
-    @unittest.skipIf(os.name == "nt", "a read-only folder is a POSIX permission")
     def test_switch_that_cannot_be_remembered_still_answers_and_says_so(self):
         """The switch already happened, so the page must hear back, and learn the next launch will not reopen this folder."""
         home = self.root / "home"

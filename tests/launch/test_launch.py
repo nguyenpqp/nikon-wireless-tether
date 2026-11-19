@@ -74,7 +74,6 @@ class PasswordTests(unittest.TestCase):
                 generated = resolve_password(None, ConfigFile(self.config))
                 self.assertEqual(json.loads(self.config.read_text()), {"password": generated})
 
-    @unittest.skipIf(os.name == "nt", "a read-only folder is a POSIX permission")
     def test_a_read_only_config_folder_still_gives_this_launch_a_password(self):
         """A launch from a read-only home folder must still run; only the next launch loses the password."""
         folder = self.config.parent

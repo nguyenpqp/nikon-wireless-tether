@@ -80,8 +80,8 @@ def _read(path: Path) -> dict:
         return {}
     try:
         text = path.read_text(encoding="utf-8")
-        if not text.strip():
-            # What a power cut during a save can leave behind; there is nothing in it to keep.
+        if not text.replace("\0", "").strip():
+            # What a power cut during a save can leave behind, sometimes as zero bytes; there is nothing in it to keep.
             log.warning("%s is empty, so this launch starts from the defaults", path)
             return {}
         config = json.loads(text)

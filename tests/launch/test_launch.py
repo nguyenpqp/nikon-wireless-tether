@@ -68,9 +68,11 @@ class PasswordTests(unittest.TestCase):
 
     def test_empty_config_starts_from_the_defaults(self):
         """A power cut during a save can leave the file empty; nothing in it is worth keeping, so it must not stop every launch."""
-        self.config.write_text("")
-        generated = resolve_password(None, ConfigFile(self.config))
-        self.assertEqual(json.loads(self.config.read_text()), {"password": generated})
+        for left in ("", "\0" * 64):
+            with self.subTest(left=left):
+                self.config.write_text(left)
+                generated = resolve_password(None, ConfigFile(self.config))
+                self.assertEqual(json.loads(self.config.read_text()), {"password": generated})
 
     @unittest.skipIf(os.name == "nt", "a read-only folder is a POSIX permission")
     def test_a_read_only_config_folder_still_gives_this_launch_a_password(self):

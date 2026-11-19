@@ -19,7 +19,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import web  # noqa: E402
+from app.server import access, handler, servers  # noqa: E402
+from app.server.events import EndStream  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
 from app.camera.ftp import FtpService  # noqa: E402
 from app.library.model import PREVIEW  # noqa: E402
@@ -28,7 +29,8 @@ from app.system.netaddr import local_ipv4_addresses  # noqa: E402
 from app.camera.settings import parse_settings  # noqa: E402
 from app.share import Albums, Share, Tailscale  # noqa: E402
 from app.camera.station import Station  # noqa: E402
-from app.web import AlbumServer, CameraChanged, RateLimit, ShareChanged, ViewerServer  # noqa: E402
+from app.server.events import CameraChanged, ShareChanged  # noqa: E402
+from app.server.servers import AlbumServer, RateLimit, ViewerServer  # noqa: E402
 from test_e2e import SSEClient, free_port, make_jpeg, post_from_viewer, wait_until  # noqa: E402
 
 FAKE_TAILSCALE = Path(__file__).with_name("fake_tailscale.py")
@@ -118,7 +120,7 @@ class AlbumCase(unittest.TestCase):
         return f"/a/{album.secret}/{rest}"
 
 
-def paths_of(route: web.Route) -> str:
+def paths_of(route: handler.Route) -> str:
     return route.path + ("DSC_0001.JPG" if route.path.endswith("/") and route.path != "/" else "")
 
 
@@ -142,11 +144,11 @@ class NeverAdminTests(AlbumCase):
         return {"Host": "localhost", "Origin": f"http://localhost:{port}", "Content-Type": "application/json"}
 
     def test_every_lan_route_and_method_from_loopback_with_localhost_headers(self):
-        visitor_ok = {r.path for r in web._GET_ROUTES if web.Role.VISITOR in r.roles}
+        visitor_ok = {r.path for r in handler._GET_ROUTES if access.Role.VISITOR in r.roles}
         forbidden_text = [str(self.camera_dir).encode(), self.b.secret.encode(), b'"local": true', b"192.0.2.7", PASSWORD.encode()]
         for origin_port in (self.server.port, 8080):
             headers = self.admin_like_headers(origin_port)
-            for route in (*web._GET_ROUTES, *web._POST_ROUTES):
+            for route in (*handler._GET_ROUTES, *handler._POST_ROUTES):
                 for prefix in ("", f"/a/{self.a.secret}"):
                     for method in ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"):
                         path = prefix + paths_of(route)
@@ -156,7 +158,7 @@ class NeverAdminTests(AlbumCase):
                             status, _, body = self.get(path, method=method, headers=headers, body=b"{}")
                             if not prefix:
                                 self.assertIn(status, (403, 501), "outside an album link nothing is served")
-                            elif method == "GET" and route.path in visitor_ok and route in web._GET_ROUTES:
+                            elif method == "GET" and route.path in visitor_ok and route in handler._GET_ROUTES:
                                 self.assertIn(status, (200, 404))
                             else:
                                 self.assertIn(status, (404, 501))
@@ -174,7 +176,7 @@ class NeverAdminTests(AlbumCase):
         )
 
     def test_role_ignores_the_peer_address(self):
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             self.assertEqual(self.get_json(self.link(self.a, "api/folder"))["local"], False)
             status, _, _ = self.get(self.link(self.a, "api/admin/settings"), headers=self.admin_like_headers(self.server.port))
             self.assertEqual(status, 404)
@@ -194,7 +196,7 @@ class NeverAdminTests(AlbumCase):
         self.assertEqual(response.getheader("Referrer-Policy"), "no-referrer")
 
     def test_the_secret_stays_out_of_the_log(self):
-        with self.assertLogs("app.web", logging.DEBUG) as logs:
+        with self.assertLogs("app.server.handler", logging.DEBUG) as logs:
             self.get(self.link(self.a, "api/photos"))
         self.assertTrue(logs.output)
         self.assertNotIn(self.a.secret, "\n".join(logs.output))
@@ -299,7 +301,7 @@ class AlbumBoundaryTests(AlbumCase):
         shutil.rmtree(gone)
         status, _, body = self.get(self.link(album))
         self.assertEqual(status, 503, "a drive may come back, so the link is not shown as gone")
-        self.assertNotEqual(body, web.GONE_PAGE)
+        self.assertNotEqual(body, servers.GONE_PAGE)
         self.assertFalse(gone.exists())
 
     def test_an_unreadable_folder_is_unavailable_and_the_other_albums_still_work(self):
@@ -372,7 +374,7 @@ class RateLimitTests(AlbumCase):
     def test_a_lan_visitor_cannot_dodge_the_limit_with_a_forwarded_header(self):
         self.server.rate = RateLimit(per_second=0.001, burst=2)
         path = self.link(self.a, "api/folder")
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             statuses = [self.get(path, headers={"X-Forwarded-For": f"203.0.113.{i}"})[0] for i in range(3)]
         self.assertEqual(statuses, [200, 200, 429])
 
@@ -386,7 +388,7 @@ class RateLimitTests(AlbumCase):
     def test_a_fast_scroll_through_a_big_album_fits_the_limit(self):
         """A visitor flicking through 3000 photos asks for every thumbnail in about 15 s, and a tile refused once stays broken."""
         now = [0.0]
-        limit = RateLimit(web.RATE_PER_SECOND, web.RATE_BURST, clock=lambda: now[0])
+        limit = RateLimit(servers.RATE_PER_SECOND, servers.RATE_BURST, clock=lambda: now[0])
         allowed = 0
         for i in range(3000):
             now[0] = i * 15 / 3000
@@ -396,7 +398,7 @@ class RateLimitTests(AlbumCase):
     def test_one_visitor_cannot_hold_every_server_thread(self):
         """Each open event stream holds a thread, so a leaked link must not open them without end."""
         path = self.link(self.a, "events")
-        held = [self.stream(path) for _ in range(web.STREAMS_PER_CLIENT)]
+        held = [self.stream(path) for _ in range(servers.STREAMS_PER_CLIENT)]
         extra = Stream(self.server.port, path)
         self.addCleanup(extra.close)
         self.assertEqual(extra.status, 429)
@@ -420,7 +422,7 @@ class AlbumBoundsTests(AlbumCase):
 
     def test_streams_over_the_cap_end_the_oldest_on_its_own_album(self):
         """Each album's pages listen to that album's library, so the oldest stream is ended on the library it listens to."""
-        with mock.patch("app.web.MAX_STREAMS", 2):
+        with mock.patch("app.server.servers.MAX_STREAMS", 2):
             oldest = self.open_stream(self.a, "198.51.100.1")
             kept = self.open_stream(self.b, "198.51.100.2")
             newest = self.open_stream(self.b, "198.51.100.3")
@@ -431,7 +433,7 @@ class AlbumBoundsTests(AlbumCase):
             self.assert_hears_a_new_photo(stream)
 
     def test_a_visitor_turned_away_from_a_stream_ends_nobody_elses(self):
-        with mock.patch("app.web.MAX_STREAMS", 2), mock.patch.object(AlbumServer, "streams_per_client", 1):
+        with mock.patch("app.server.servers.MAX_STREAMS", 2), mock.patch.object(AlbumServer, "streams_per_client", 1):
             mine = self.open_stream(self.a, "198.51.100.1")
             theirs = self.open_stream(self.b, "198.51.100.2")
             self.assertEqual(self.open_stream(self.a, "198.51.100.1").status, 429)
@@ -442,13 +444,13 @@ class AlbumBoundsTests(AlbumCase):
 
     def test_album_visitors_cannot_take_the_lan_viewers_streams_or_connections(self):
         """A leaked link may fill the album listener; the family at home and the admin page must still get in."""
-        with mock.patch("app.web.MAX_CONNECTIONS", 2):
+        with mock.patch("app.server.servers.MAX_CONNECTIONS", 2):
             album_server = AlbumServer(self.albums, "127.0.0.1", 0)
             lan = ViewerServer(self.camera, "127.0.0.1", 0)
         for server in (album_server, lan):
             server.start()
             self.addCleanup(server.stop)
-        with mock.patch("app.web.MAX_STREAMS", 1):
+        with mock.patch("app.server.servers.MAX_STREAMS", 1):
             lan_stream = SSEClient(lan.port)
             self.addCleanup(lan_stream.close)
             self.stream(self.link(self.a, "events"))
@@ -597,7 +599,7 @@ class LiveAlbumTests(AlbumCase):
 
         with mock.patch.object(self.albums, "library", picked_then_moved):
             stream = self.stream(self.link(self.b, "events"))
-        self.assertEqual([type(item) for item in heard], [web.EndStream], "the own library was retired before the stream subscribed")
+        self.assertEqual([type(item) for item in heard], [EndStream], "the own library was retired before the stream subscribed")
         self.assertTrue(stream.closed.wait(5), "the page reconnects to the camera's live library")
 
     def test_the_camera_moving_onto_an_album_during_its_first_scan_leaves_one_library(self):
@@ -764,7 +766,7 @@ class AlbumPreviewCapTests(ShareCase):
 class ShareAdminTests(ShareCase):
     def test_only_the_admin_sees_or_changes_sharing(self):
         album = self.add_album(self.a_dir)
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             status, _, body = request(self.lan.port, "/api/admin/share")
             self.assertEqual(status, 403)
             self.assertNotIn(album["secret"].encode(), body)
@@ -791,7 +793,7 @@ class ShareAdminTests(ShareCase):
     def test_admin_stream_hears_of_changes_and_viewers_do_not(self):
         admin = Stream(self.lan.port, "/events")
         self.addCleanup(admin.close)
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             viewer = Stream(self.lan.port, "/events")
         self.addCleanup(viewer.close)
         self.add_album(self.a_dir)
@@ -804,12 +806,12 @@ class FolderShareTests(ShareCase):
     VIEWER_PATHS = ("/", "/api/folder", "/api/photos", "/api/photos/CAM_0001.JPG", "/thumbs/CAM_0001.JPG", "/photos/CAM_0001.JPG", "/events")
 
     def from_lan(self, path: str) -> tuple[int, bytes]:
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             status, _, body = request(self.lan.port, path)
         return status, body
 
     def lan_stream(self) -> Stream:
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             stream = Stream(self.lan.port, "/events")
         self.addCleanup(stream.close)
         self.assertEqual(stream.status, 200)
@@ -881,7 +883,7 @@ class FolderShareTests(ShareCase):
         lan = ViewerServer(self.camera, "127.0.0.1", 0, share=again)
         lan.start()
         self.addCleanup(lan.stop)
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             self.assertEqual(request(lan.port, "/api/folder")[0], 403)
 
     def test_a_choice_that_cannot_be_saved_holds_for_the_run_both_ways(self):
@@ -898,7 +900,7 @@ class FolderShareTests(ShareCase):
         self.assertTrue(self.make_share().folder_on, "the next run uses the choice last saved")
 
     def test_only_the_admin_turns_it_off_or_on(self):
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             self.assertEqual(self.act("folder/off")[0], 403)
         self.assertEqual(post_from_viewer(self.lan.port, "/api/admin/share/folder/off", "http://evil.example")[0], 403)
         self.assertTrue(self.state()["folder"]["on"])

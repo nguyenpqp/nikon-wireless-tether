@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import json
+import logging
+import re
+import shutil
+import socket
+from collections.abc import Callable
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from ..library.model import PREVIEW, THUMB
+from .access import ADMIN, EVERYONE, LAN, Reply, Role, Scope, same_machine_origin
+from .admin_api import AdminApi
+from .events import EventStream
+from .folder_api import FolderApi
+from .photo_api import PhotoApi
+
+if TYPE_CHECKING:
+    from .servers import ViewerServer
+
+log = logging.getLogger(__name__)
+
+STATIC = Path(__file__).parent.parent / "static"
+INDEX = STATIC / "index.html"
+QR_SCRIPT = STATIC / "qrcode.js"
+IDLE_SECONDS = 60
+BODY_MAX = 65536
+# Deleting every photo of a large folder at once lists each index.
+DELETE_BODY_MAX = 1 << 20
+_ALBUM_IN_LOG = re.compile(r"/a/[^/\s]+")
+
+
+@dataclass(frozen=True)
+class Route:
+    path: str
+    roles: frozenset[Role]
+    send: Callable
+    server_attr: str | None = None
+
+    def match(self, path: str) -> str | None:
+        if path == self.path:
+            return ""
+        if self.path.endswith("/") and self.path != "/" and path.startswith(self.path):
+            return path.removeprefix(self.path)
+        return None
+
+
+class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    timeout = IDLE_SECONDS
+    server: "ViewerServer"
+    scope: Scope
+
+    def setup(self):
+        super().setup()
+        # Nagle plus delayed ACK adds tens of milliseconds to a small SSE event.
+        self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+    def handle_one_request(self):
+        try:
+            # The first byte of a request, left unread, marks the connection busy before it is all in.
+            self.rfile.peek(1)
+        except TimeoutError:
+            self.close_connection = True
+            return
+        self.server.working(self.request)
+        super().handle_one_request()
+        # Only a connection that has been answered is waiting; a new one is about to send its first request.
+        if not self.close_connection:
+            self.server.waiting(self.request)
+
+    def log_message(self, format, *args):
+        # An album's secret is the access to it.
+        log.debug("%s %s", self.address_string(), _ALBUM_IN_LOG.sub("/a/…", format % args))
+
+    def end_headers(self):
+        for name, value in self.server.extra_headers:
+            self.send_header(name, value)
+        super().end_headers()
+
+    def do_GET(self):
+        if self._begin():
+            self._dispatch(_GET_ROUTES)
+
+    def do_POST(self):
+        self.close_connection = True
+        if not self._begin():
+            return
+        body = b""
+        # An album visitor may post nothing, and a body promised but never sent would hold this thread.
+        if self.scope.role is not Role.VISITOR:
+            # Closing a socket with unread request bytes makes Windows send a reset, which can
+            # destroy the response before the client reads it.
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            body = self.rfile.read(min(max(length, 0), DELETE_BODY_MAX if self.scope.path == "/api/photos/delete" else BODY_MAX))
+        self._dispatch(_POST_ROUTES, body)
+
+    def _begin(self) -> bool:
+        scope = self.server.scope(self)
+        if isinstance(scope, Reply):
+            self._send(scope.status, scope.body, scope.content_type, headers=scope.headers)
+            return False
+        self.scope = scope
+        return True
+
+    def _dispatch(self, routes: tuple[Route, ...], *body: bytes):
+        for route in routes:
+            tail = route.match(self.scope.path)
+            if tail is not None and (route.server_attr is None or getattr(self.server, route.server_attr) is not None):
+                break
+        else:
+            self._send(404, b"not found", "text/plain")
+            return
+        if self.scope.role not in route.roles:
+            # An album visitor is not told what else this program serves.
+            if self.scope.role is Role.VISITOR:
+                self._send(404, b"not found", "text/plain")
+            else:
+                self._send(403, b"only the viewer on this computer can " + (b"do this" if body else b"see this"), "text/plain")
+        elif body and not self._sent_by_this_viewer():
+            self._send(403, b"only the viewer on this computer can do this", "text/plain")
+        else:
+            route.send(self, tail, *body)
+
+    def _send_index(self, tail: str):
+        self._send_file(INDEX, "text/html; charset=utf-8", "no-cache")
+
+    def _send_qr_script(self, tail: str):
+        self._send_file(QR_SCRIPT, "text/javascript; charset=utf-8", "no-cache")
+
+    def _sent_by_this_viewer(self) -> bool:
+        """Any web page open in the PC's browser also connects from loopback, so Origin and a JSON body tell this viewer apart."""
+        return (
+            self.scope.role is Role.ADMIN
+            and same_machine_origin(self.headers.get("Origin"), self.server.port)
+            and self.headers.get_content_type() == "application/json"
+        )
+
+    def _send_json(self, status: int, data: dict):
+        self._send(status, json.dumps(data).encode(), "application/json")
+
+    def _send(self, status: int, body: bytes, content_type: str, cache: str = "no-store", headers: tuple[tuple[str, str], ...] = ()):
+        self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_file(self, path: Path, content_type: str, cache: str):
+        with path.open("rb") as f:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(path.stat().st_size))
+            self.send_header("Cache-Control", cache)
+            self.end_headers()
+            shutil.copyfileobj(f, self.wfile)
+
+
+_GET_ROUTES = (
+    Route("/", EVERYONE, _Handler._send_index),
+    Route("/qrcode.js", LAN, _Handler._send_qr_script),
+    Route("/api/folder", EVERYONE, _Handler._send_folder),
+    Route("/api/folder/trash", ADMIN, _Handler._send_trash),
+    Route("/api/admin/settings", ADMIN, _Handler._send_settings, server_attr="station"),
+    Route("/api/admin/status", ADMIN, _Handler._send_camera, server_attr="station"),
+    Route("/api/admin/share", ADMIN, _Handler._send_share, server_attr="share"),
+    Route("/api/photos", EVERYONE, _Handler._send_page),
+    Route("/api/photos/", EVERYONE, _Handler._send_details),
+    Route("/events", EVERYONE, _Handler._stream_events),
+    Route("/photos/", EVERYONE, lambda handler, name: handler._send_photo(name, None)),
+    Route("/thumbs/", EVERYONE, lambda handler, name: handler._send_photo(name, THUMB)),
+    Route("/previews/", EVERYONE, lambda handler, name: handler._send_photo(name, PREVIEW)),
+)
+_POST_ROUTES = (
+    Route("/api/folder/choose", ADMIN, _Handler._choose_folder),
+    Route("/api/folder/open", ADMIN, _Handler._open_folder),
+    Route("/api/photos/delete", ADMIN, _Handler._delete_photos),
+    Route("/api/admin/settings", ADMIN, _Handler._apply_settings, server_attr="station"),
+    Route("/api/admin/share/", ADMIN, _Handler._act_on_share, server_attr="share"),
+)

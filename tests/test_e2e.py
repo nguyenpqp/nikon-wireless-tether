@@ -35,8 +35,10 @@ from app.library.prerender import Prerenderer  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
 from app.camera.settings import parse_settings  # noqa: E402
 from app.camera.station import Station  # noqa: E402
-from app.web import CameraChanged, ViewerServer, is_loopback  # noqa: E402
-from app import web  # noqa: E402
+from app.server.access import is_loopback  # noqa: E402
+from app.server.events import CameraChanged  # noqa: E402
+from app.server.servers import ViewerServer  # noqa: E402
+from app.server import access, handler, servers  # noqa: E402
 import tether  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
 
@@ -710,8 +712,8 @@ class ServingLimitTests(AppCase):
 
     def test_ending_a_full_stream_for_a_newer_one_never_holds_up_the_camera(self):
         """A stream at its event limit can also be the oldest over the stream limit; ending it twice must not block an upload."""
-        with mock.patch("app.library.photo_library.EVENTS_KEPT", 3), mock.patch("app.web.MAX_STREAMS", 1):
-            scope = web.Scope(web.Role.VIEWER, self.library, "/events")
+        with mock.patch("app.library.photo_library.EVENTS_KEPT", 3), mock.patch("app.server.servers.MAX_STREAMS", 1):
+            scope = access.Scope(access.Role.VIEWER, self.library, "/events")
             stalled = self.library.subscribe()
             self.web.open_stream(scope, stalled)
             for i in range(3):
@@ -753,7 +755,7 @@ class ServingLimitTests(AppCase):
                 opened += stream.recv(4096)
             return stream
 
-        with mock.patch("app.web.MAX_STREAMS", 2):
+        with mock.patch("app.server.servers.MAX_STREAMS", 2):
             oldest, kept = open_stream(), open_stream()
             newest = open_stream()
         while oldest.recv(4096):
@@ -766,7 +768,7 @@ class ServingLimitTests(AppCase):
 
     def _full_viewer(self, limit):
         """A viewer with every one of its <limit> connections kept alive after one answered request."""
-        with mock.patch("app.web.MAX_CONNECTIONS", limit):
+        with mock.patch("app.server.servers.MAX_CONNECTIONS", limit):
             viewer = ViewerServer(self.library, "127.0.0.1", 0)
         viewer.start()
         self.addCleanup(viewer.stop)
@@ -781,7 +783,7 @@ class ServingLimitTests(AppCase):
 
     def test_a_viewer_over_the_limit_takes_the_place_of_the_longest_idle_connection(self):
         """Each phone keeps up to six connections open between requests, so 43 phones would fill the server and the next get 503."""
-        self.enterContext(mock.patch("app.web.RECLAIM_IDLE_SECONDS", 0.1))
+        self.enterContext(mock.patch("app.server.servers.RECLAIM_IDLE_SECONDS", 0.1))
         viewer, kept = self._full_viewer(2)
         time.sleep(0.2)
         self.assertEqual(get_json(viewer.port, "/api/folder")[0], 200)
@@ -791,7 +793,7 @@ class ServingLimitTests(AppCase):
 
     def test_a_connection_that_has_begun_its_next_request_is_not_closed_for_a_new_one(self):
         """Closing it would lose that request; the browser sees an error for a photo it asked for."""
-        self.enterContext(mock.patch("app.web.RECLAIM_IDLE_SECONDS", 0.1))
+        self.enterContext(mock.patch("app.server.servers.RECLAIM_IDLE_SECONDS", 0.1))
         viewer, kept = self._full_viewer(2)
         kept[0].sock.sendall(b"GET /api/fol")
         time.sleep(0.2)
@@ -806,12 +808,12 @@ class ServingLimitTests(AppCase):
         self.assertEqual(get_json(viewer.port, "/api/folder")[0], 503)
         kept.request("GET", "/api/folder")
         self.assertEqual(kept.getresponse().status, 200)
-        time.sleep(web.RECLAIM_IDLE_SECONDS + 0.2)
+        time.sleep(servers.RECLAIM_IDLE_SECONDS + 0.2)
         self.assertEqual(get_json(viewer.port, "/api/folder")[0], 200, "once it has been idle a while it makes room")
 
     def test_connections_over_the_limit_get_a_503_when_none_is_idle_and_idle_ones_are_closed(self):
         """Each connection holds a thread; one that has not been answered yet is about to send its request and is never closed for another."""
-        with mock.patch("app.web.MAX_CONNECTIONS", 2):
+        with mock.patch("app.server.servers.MAX_CONNECTIONS", 2):
             viewer = ViewerServer(self.library, "127.0.0.1", 0)
         viewer.start()
         self.addCleanup(viewer.stop)
@@ -823,8 +825,8 @@ class ServingLimitTests(AppCase):
         held.pop().close()
         self.assertTrue(wait_until(lambda: get_json(viewer.port, "/api/folder")[0] == 200))
 
-        self.assertTrue(0 < web._Handler.timeout <= 300, "idle connections must be closed by default")
-        with mock.patch.object(web._Handler, "timeout", 0.3):
+        self.assertTrue(0 < handler._Handler.timeout <= 300, "idle connections must be closed by default")
+        with mock.patch.object(handler._Handler, "timeout", 0.3):
             quiet = socket.create_connection(("127.0.0.1", self.web.port), timeout=5)
             self.addCleanup(quiet.close)
             self.assertEqual(quiet.recv(1), b"", "an idle connection is closed by the server")
@@ -897,7 +899,7 @@ class OpenFileLimitTests(unittest.TestCase):
         self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
         resource.setrlimit(resource.RLIMIT_NOFILE, (256, hard))
         tether.raise_open_file_limit()
-        self.assertGreater(resource.getrlimit(resource.RLIMIT_NOFILE)[0], 2 * 2 * web.MAX_CONNECTIONS)
+        self.assertGreater(resource.getrlimit(resource.RLIMIT_NOFILE)[0], 2 * 2 * servers.MAX_CONNECTIONS)
 
 
 class ViewerSecurityTests(AppCase):
@@ -1442,7 +1444,7 @@ class FolderOpenTests(AppCase):
 
     def test_lan_viewer_cannot_open_the_folder(self):
         """A phone on the shoot's Wi-Fi must not be able to pop windows up on the PC."""
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             self.assertEqual(self.open()[0], 403)
         self.opener.assert_not_called()
 
@@ -1497,7 +1499,7 @@ class FolderSwitchTests(AppCase):
 
     def test_lan_viewer_sees_only_the_folder_name_and_cannot_change_it(self):
         """Anyone on the shoot's Wi-Fi can open the viewer; they must not learn the PC's paths or move the shoot."""
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False, "local": False, "album": False})
             self.assertEqual(self.choose()[0], 403)
         self.chooser.assert_not_called()
@@ -1713,7 +1715,7 @@ class DeleteTests(AppCase):
 
     def test_lan_viewer_cannot_delete(self):
         """Anyone on the shoot's Wi-Fi can open the viewer; only the PC's own browser may throw photos away."""
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             self.assertEqual(self.delete([0])[0], 403)
             self.assertEqual(self.http_get("/api/folder/trash")[0], 403)
         self.assertEqual(len(self.on_disk()), 4)
@@ -2444,7 +2446,7 @@ class AdminCameraStatusTests(AdminCase):
         port = self.raw["ftp"]["port"]
         admin = SSEClient(self.http_port)
         self.addCleanup(admin.close)
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             viewer = SSEClient(self.http_port)
             self.addCleanup(viewer.close)
             self.assertEqual(next_camera(viewer), {"state": "none", "last_sent": None})
@@ -2641,7 +2643,7 @@ class AdminWildcardHostTests(AdminCase):
 class AdminAccessTests(AdminCase):
     def test_lan_viewer_cannot_read_or_change_settings_or_status(self):
         """Anyone on the shoot's Wi-Fi can open the viewer, and the FTP password is write access to the PC."""
-        with mock.patch("app.web.is_loopback", return_value=False):
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
             for path in ("/api/admin/settings", "/api/admin/status"):
                 with self.subTest(path):
                     status, body = get_json(self.http_port, path)

@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING
 from ..library.model import PREVIEW
 from ..library.photo_library import PhotoLibrary
 from ..system.config import ConfigFile
-from ..web import CameraChanged, ViewerServer
+from ..server.events import CameraChanged
+from ..server.servers import ViewerServer
 from .ftp import CameraEvent, Disconnected, FtpService, LoggedIn, LoginFailed, Uploaded
 from .settings import (
     FOLDER_MISSING,

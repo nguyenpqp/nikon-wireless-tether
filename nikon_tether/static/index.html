@@ -1280,6 +1280,15 @@ function sizeTiles() {
 if (Number(stored("tile-size"))) tileZoom.value = stored("tile-size");
 sizeTiles();
 tileZoom.oninput = sizeTiles;
+// A tap outside closes the phone's size popover, and must not also open the tile under the finger.
+let dismissTap = false;
+document.addEventListener("pointerdown", (e) => (dismissTap = $("tile-size").matches(":popover-open") && !$("tile-size").contains(e.target) && !$("tile-size-open").contains(e.target)), true);
+document.addEventListener("click", (e) => {
+  if (!dismissTap) return;
+  dismissTap = false;
+  e.preventDefault();
+  e.stopPropagation();
+}, true);
 tileZoom.onchange = () => store("tile-size", tileZoom.value);
 tileZoom.onpointerup = function giveArrowKeysBackToPhotos() {
   tileZoom.blur();

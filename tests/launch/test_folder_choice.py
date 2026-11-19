@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import os
 import socket
@@ -115,6 +116,17 @@ class FolderChoiceTests(unittest.TestCase):
             self.assertEqual(self.run_main("--dir", str(self.root / "flag"), "--share-port", "22351"), self.root / "flag")
         self.assertEqual(self.instructions.call_args.args[3], 22351)
         self.assertEqual(list(home.iterdir()), [])
+
+    @unittest.skipIf(os.name == "nt", "a read-only folder is a POSIX permission")
+    def test_photo_folder_that_cannot_be_made_stops_with_a_message(self):
+        """Without a folder there is nowhere for the camera's photos to go, so the launch stops and says which folder."""
+        locked = self.root / "locked"
+        locked.mkdir()
+        make_read_only(self, locked)
+        with mock.patch("sys.stderr", new=io.TextIOWrapper(io.BytesIO(), encoding="utf-8")) as err:
+            self.assertEqual(tether.main(["--no-ftp", "--http-port", "22352", "--dir", str(locked / "shoot")]), 1)
+            err.flush()
+            self.assertIn(str(locked / "shoot"), err.buffer.getvalue().decode())
 
     def test_corrupt_config_stops_before_any_dialog(self):
         """Overwriting an unreadable config would silently reset the password the camera already knows."""

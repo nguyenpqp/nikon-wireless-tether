@@ -233,8 +233,12 @@ def main(argv: list[str] | None = None) -> int:
     settings = resolve_settings(args, config)
     share_port = resolve_share_port(args, config)
     photo_dir = resolve_photo_dir(args, config)
-    library = PhotoLibrary(photo_dir)
-    library.scan()
+    try:
+        library = PhotoLibrary(photo_dir)
+        library.scan()
+    except OSError as err:
+        print(f"Không dùng được thư mục ảnh {photo_dir}: {err}", file=sys.stderr)
+        return 1
 
     # Created now so they see every photo from here on, started once the station has put the saved cache caps in force.
     services = [Prerenderer(library)] + ([FolderWatcher(library)] if args.no_ftp else [])

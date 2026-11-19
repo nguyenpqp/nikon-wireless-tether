@@ -1546,7 +1546,7 @@ function renderInfo(p) {
   const info = p.details ?? {};
   const e = info.exif ?? {};
   const d = new Date(p.received_at * 1000);
-  const time = `${ymd(d)} ${d.toLocaleTimeString("vi-VN")}`;
+  const time = `${ymd(d)} · ${d.toLocaleTimeString("vi-VN")}`;
   $("filename").textContent = p.name;
   $("filename").title = p.name;
   $("time").textContent = time;
@@ -2695,7 +2695,7 @@ $("settings-form").onsubmit = async (e) => {
 function clock(seconds) {
   const d = new Date(seconds * 1000);
   const time = d.toLocaleTimeString("vi-VN");
-  return d.toDateString() === new Date().toDateString() ? time : `${time} ${ymd(d)}`;
+  return d.toDateString() === new Date().toDateString() ? time : `${ymd(d)} · ${time}`;
 }
 
 

@@ -11,12 +11,13 @@ import time
 import unittest
 import warnings
 from pathlib import Path
+from unittest import mock
 
 from PIL import Image, ImageOps
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.library import photo_library  # noqa: E402
+from app.library import files, photo_library  # noqa: E402
 from app.library.model import PREVIEW, THUMB  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
 from tests.support import AppCase, SSEClient, make_jpeg, setUpModule, wait_until  # noqa: E402
@@ -253,6 +254,25 @@ class WatcherBadFileTests(AppCase):
 
 
 class CacheFolderTests(AppCase):
+    def test_cache_folders_are_marked_hidden_on_windows(self):
+        """Explorer and photo importers ignore the leading dot on Windows, so they would show and import every thumbnail."""
+        (self.photos_dir / "DSC_0001.JPG").write_bytes(make_jpeg(seed=1, size=(60, 40)))
+        (self.photos_dir / "DSC_0002.JPG").write_bytes(make_jpeg(seed=2, size=(60, 40)))
+        self.library.scan()
+        (self.photos_dir / THUMB.dir).mkdir()
+        attributes = {}
+        fake_ctypes = mock.Mock()
+        kernel32 = fake_ctypes.windll.kernel32
+        kernel32.GetFileAttributesW.side_effect = lambda path: attributes.get(path, 0x10 | 0x1)
+        kernel32.SetFileAttributesW.side_effect = lambda path, value: attributes.__setitem__(path, value) or 1
+        with mock.patch.object(files, "_WINDOWS", True), mock.patch.object(files, "ctypes", fake_ctypes):
+            for name in ("DSC_0001.JPG", "DSC_0002.JPG"):
+                for kind in ("thumbs", "previews"):
+                    self.assertEqual(self.http_get(f"/{kind}/{name}")[0], 200)
+        self.assertEqual({Path(path).name: value for path, value in attributes.items()}, {PREVIEW.dir: 0x13, THUMB.dir: 0x13},
+                         "a folder made by an older version is hidden too, and keeps the attributes it had")
+        self.assertEqual(kernel32.SetFileAttributesW.call_count, 2, "a folder already hidden is left alone")
+
     def test_folder_left_behind_keeps_only_a_small_cache(self):
         """Every folder ever opened kept its full thumbnail and preview caps until it was opened again."""
         for i in range(6):

@@ -16,7 +16,7 @@ from typing import BinaryIO, Literal, TypeVar
 
 from ..system import trash
 from .exif import describe
-from .files import cut_off_before, folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
+from .files import cut_off_before, folder_name, has_jpeg_end_marker, list_jpegs, make_cache_dir, same_dir, unused_path
 from .model import RENDITIONS, Added, Deleted, Deletion, Details, FellBehind, FolderChanged, IncompleteJpeg, Photo, Refused, Rendition, Unreadable
 from .render import _PARTIAL, _acquired, _is_fresh, _mark_served, _partial, _rendered
 
@@ -351,7 +351,7 @@ class PhotoLibrary:
                 return _rendered(source, kind)
 
         data = self._decode(name, "pixels", signature, render)
-        target.parent.mkdir(exist_ok=True)
+        make_cache_dir(target.parent)
         partial = _partial(target)
         # A new file, never one already there: a symlink in its place would be written through, onto a file elsewhere.
         partial.unlink(missing_ok=True)

@@ -104,19 +104,19 @@ Máy tính chạy chương trình mặc định xem từng ảnh, máy khác m�
 
 ### Thanh nút và bảng thông số
 
-Khi xem ảnh to, mọi nút nằm trên một thanh ngang phía trên ảnh (tên file, giờ, nút (i), nút xoay, nút Mới nhất), nên không có gì che ảnh. Nút (i) mở bảng thông số (tốc độ, khẩu, ISO, tiêu cự, máy, ống kính, kích thước) đè lên góc ảnh. Bấm lại (i), Esc hoặc bấm chỗ khác để đóng.
+Khi xem ảnh to, mọi nút nằm trên một thanh ngang phía trên ảnh (nút ←, tên file, ngày giờ dạng `2026-11-19 14:03:22`, nút (i), nút xoay, nút Mới nhất, nút ✕), nên không có gì che ảnh. Nút ← ở đầu thanh và nút ✕ ở cuối thanh làm cùng một việc là đóng ảnh, để tay nào cũng bấm được. Nút (i) mở bảng thông số (tốc độ, khẩu, ISO, tiêu cự, máy, ống kính, kích thước) đè lên góc ảnh. Bấm lại (i), Esc hoặc bấm chỗ khác để đóng.
 
-Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới trong lúc bạn đang xem ảnh cũ.
+Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới trong lúc bạn đang xem ảnh cũ. Kiểu Lưới ảnh không có nút này, vì ảnh mới luôn hiện ở đầu lưới.
 
 ### Chuyển ảnh và phóng to
 
-- Chuyển ảnh bằng phím mũi tên, vuốt ngang, hoặc bấm (chạm) vào nửa trái của khung ảnh để sang ảnh mới hơn, nửa phải để sang ảnh cũ hơn, kể cả vùng tối cạnh ảnh.
-- Nút < hoặc > chỉ hiện thoáng qua ở mép bên đó, khi vừa chuyển ảnh hoặc khi chuột vừa rê sang nửa bên đó, rồi tự ẩn để không che ảnh.
+- Chuyển ảnh bằng phím mũi tên, vuốt ngang, hoặc bấm (chạm) vào 1/3 bên trái của khung ảnh để sang ảnh mới hơn, 1/3 bên phải để sang ảnh cũ hơn, kể cả vùng tối cạnh ảnh. Bấm một lần vào 1/3 ở giữa thì không làm gì.
+- Nút < hoặc > chỉ hiện thoáng qua ở mép bên đó, khi vừa chuyển ảnh hoặc khi chuột vừa rê vào 1/3 bên đó, rồi tự ẩn để không che ảnh. Khi đang phóng to thì không hiện.
 - Bấm như vậy thì dấu ‹ hoặc › nháy nhẹ ở mép đó. Ở ảnh đầu hay cuối danh sách thì phía không còn ảnh không có dấu và bấm không làm gì.
-- Ảnh mới vào bằng một cú trượt ngắn có mờ dần, không quét cả màn hình (nếu ảnh mới xoay khác ảnh cũ thì chỉ mờ dần).
-- Khi vuốt, ảnh đứng yên. Buông tay sau khi vuốt quá 30% bề ngang hoặc vuốt nhanh thì sang ảnh bằng cú trượt ngắn như khi bấm, không thì ảnh giữ nguyên.
+- Ảnh cũ mờ dần thành ảnh mới ngay trong khung ảnh, không có gì trượt ngang.
+- Khi vuốt, ảnh đứng yên. Buông tay sau khi vuốt quá 30% bề ngang hoặc vuốt nhanh thì sang ảnh bằng hiệu ứng mờ dần như khi bấm, không thì ảnh giữ nguyên.
 - Giữ phím mũi tên hoặc chuyển thật nhanh thì ảnh đổi ngay, không có hiệu ứng. Máy đặt chế độ giảm chuyển động thì mọi hiệu ứng tắt.
-- Bấm gần hai mép thì chuyển ảnh ngay. Bấm vào phần giữa ảnh thì trang đợi khoảng 0,3 giây xem có phải bấm đúp không.
+- Bấm vào 1/3 bên trái hay bên phải thì chuyển ảnh ngay.
 - Bấm đúp vào phần giữa ảnh hoặc chụm hai ngón để phóng to. Khi đang phóng to, kéo để di chuyển ảnh và bấm một lần không làm gì.
 - Ở kiểu Xem từng ảnh trên máy cảm ứng, vuốt ảnh lên hoặc xuống thì chuyển sang Lưới ảnh, như nút Lưới.
 

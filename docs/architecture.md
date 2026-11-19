@@ -29,7 +29,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/server/photo_api.py` | Route ảnh của `_Handler`: danh sách, chi tiết, file ảnh và rendition, xóa ảnh. |
 | `app/server/folder_api.py` | Route thư mục của `_Handler`: thư mục nào, có Thùng rác không, chọn thư mục khác, mở thư mục. |
 | `app/server/admin_api.py` | Route quản trị của `_Handler`: cài đặt, trạng thái máy ảnh, chia sẻ. |
-| `app/server/events.py` | Route `/events` của `_Handler` và các tin đi trong luồng (`CameraChanged`, `ShareChanged`, `EndStream`). |
+| `app/server/events.py` | Route `/events` của `_Handler` và các tin đi trong luồng (`CameraChanged`, `ShareChanged`, `EndStream`, `AlbumRenamed`). |
 | `app/share/albums.py` | `Albums`, album đã lưu và thư viện ảnh của từng album. |
 | `app/share/sharing.py` | `Share`, bật tắt cổng album và Funnel, và thẻ chia sẻ của trang quản trị. |
 | `app/share/tailscale.py` | `Tailscale`, gọi CLI `tailscale` để bật tắt Funnel. |
@@ -65,7 +65,7 @@ Những thứ được dùng chung giữa các thread:
 - **`dialog_lock`** của `Station` dùng chung cho mọi `ViewerServer`, nên mỗi lúc chỉ có một hộp thoại chọn thư mục (đổi thư mục hoặc thêm album).
 - **`ConfigFile._lock`** giữ mọi lần ghi file cấu hình, vì chúng đều đi qua `ConfigFile.update`. Xem [File cấu hình](#file-cấu-hình).
 
-Các thread không gọi nhau mà nói chuyện qua sự kiện. `PhotoLibrary._publish_locked` đặt mỗi sự kiện vào queue của từng người nghe. Sự kiện về ảnh là `Added`, `FolderChanged` và `Deleted`. `notify()` gửi thêm `CameraChanged`, `ShareChanged` và `EndStream` trên cùng đường đó. Mỗi luồng `/events` nghe bằng `subscribe()`, một queue có giới hạn. `Prerenderer` và `Albums` nghe bằng `subscribe_unbounded()`, vì chúng không được phép lỡ sự kiện nào.
+Các thread không gọi nhau mà nói chuyện qua sự kiện. `PhotoLibrary._publish_locked` đặt mỗi sự kiện vào queue của từng người nghe. Sự kiện về ảnh là `Added`, `FolderChanged` và `Deleted`. `notify()` gửi thêm `CameraChanged`, `ShareChanged`, `EndStream` và `AlbumRenamed` trên cùng đường đó. Mỗi luồng `/events` nghe bằng `subscribe()`, một queue có giới hạn. `Prerenderer` và `Albums` nghe bằng `subscribe_unbounded()`, vì chúng không được phép lỡ sự kiện nào.
 
 ## Ảnh đi từ máy ảnh tới trình duyệt
 
@@ -211,7 +211,7 @@ Mã album là `secrets.token_urlsafe(18)`, 144 bit. Album có `id` 8 ký tự he
 
 Album nằm đúng thư mục máy ảnh đang dùng thì dùng chung `PhotoLibrary` của máy ảnh, nên ảnh mới và ảnh xóa tới người xem cùng lúc. Album khác có `PhotoLibrary` và `FolderWatcher` riêng (`WATCH_SECONDS`, 1 giây), chỉ được dựng lần đầu có người mở (`Albums._build`), để thẻ chia sẻ không chạy watcher cho album chưa ai xem.
 
-Khi thư mục máy ảnh đổi sang thư mục của một album, `Albums._camera_moved` dừng thư viện riêng của album đó và gửi `EndStream`. Trang đang mở kết nối lại và nhận thư viện của máy ảnh. Hai thư viện trên một thư mục sẽ làm và xóa cùng các file cache, nên mã tránh điều đó. Đổi mã hay bỏ album cũng gửi `EndStream` để luồng đang mở đóng lại.
+Khi thư mục máy ảnh đổi sang thư mục của một album, `Albums._camera_moved` dừng thư viện riêng của album đó và gửi `EndStream`. Trang đang mở kết nối lại và nhận thư viện của máy ảnh. Hai thư viện trên một thư mục sẽ làm và xóa cùng các file cache, nên mã tránh điều đó. Đổi mã hay bỏ album cũng gửi `EndStream` để luồng đang mở đóng lại. Thư viện mới lập lại danh sách với `epoch` mới, nên `syncNow` trong `sync.js` hỏi lại theo tên (`GET api/photos?name=`) ảnh đang mở và ảnh ở đầu lưới, danh sách ảnh, khi `id` của thư mục không đổi. Tìm thấy thì trang giữ ảnh đang mở và chỗ cuộn theo index mới; ảnh đang mở không còn thì trang bắt đầu lại từ đầu như trước.
 
 ### Tailscale Funnel
 

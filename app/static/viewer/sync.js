@@ -25,7 +25,8 @@ function renderFolder(f) {
   applyMode();
 }
 
-function resetPhotos() {
+// open, when given, is the photo on screen as listed anew, and stays on screen.
+function resetPhotos(open = null) {
   state.photos = [];
   state.total = 0;
   state.current = null;
@@ -36,6 +37,11 @@ function resetPhotos() {
   sel.picked.clear();
   sel.last = null;
   renderSel();
+  if (open) {
+    state.photos[open.index] = open;
+    state.current = wanted = open.index;
+    return;
+  }
   clearPhoto();
   closeOpened();
 }
@@ -116,6 +122,33 @@ function useEpoch(epoch) {
   state.epoch = epoch;
 }
 
+// The same folder listed anew, as when the camera moves on from an album's folder, keeps its photos where the viewer had them.
+// Another folder can hold the same file names, so a new folder starts over.
+async function findPlace(folder, epoch) {
+  if (likes.key !== `likes:${folder.id}`) return null;
+  const anchors = lists.map((list) => list.anchor()).map((a) => (a?.top ? a : a && { ...a, name: state.photos[a.index]?.name }));
+  const names = new Set([state.photos[state.current]?.name, ...anchors.map((a) => a?.name)].filter(Boolean));
+  if (!names.size) return null;
+  try {
+    const found = await getJson(`api/photos?${asks(names)[0]}`);
+    return found.epoch === epoch ? { anchors, at: new Map(found.photos.map((p) => [p.name, p])) } : null;
+  } catch {
+    return null;
+  }
+}
+
+function usePlace(epoch, { anchors, at }) {
+  const shown = state.current === null ? null : state.photos[state.current];
+  const now = shown && at.get(shown.name);
+  if (shown && !now) return useEpoch(epoch);
+  const same = now?.received_at === shown?.received_at;
+  if (same && now) shown.index = now.index;
+  resetPhotos(same ? shown : now);
+  state.epoch = epoch;
+  if (now && !same) showImage(now);
+  return anchors.map((a) => (a?.top ? a : at.has(a?.name) ? { ...a, index: at.get(a.name).index } : null));
+}
+
 // One at a time: a busy server's retries can outlast a resync or a reconnect, which would ask for the same lists beside them.
 let syncing = null;
 function sync() {
@@ -130,9 +163,13 @@ async function syncNow() {
       [folder, page] = await Promise.all([getJson("api/folder"), getJson(`api/photos?limit=${PAGE}`)]);
       // A delete or a folder change landed while this was in flight, so the folder may be stale too.
     } while (state.epoch !== asked && page.epoch !== state.epoch);
+    const place = page.epoch === state.epoch ? null : await findPlace(folder, page.epoch);
     renderFolder(folder);
-    useEpoch(page.epoch);
+    let anchors = null;
+    if (place && page.epoch !== state.epoch) anchors = usePlace(page.epoch, place);
+    else useEpoch(page.epoch);
     grow(page.total, page.photos);
+    anchors?.forEach((a, k) => lists[k].restore(a));
     renderChrome();
     focusNewest();
     if (folder.local && !admin.on) startAdmin();

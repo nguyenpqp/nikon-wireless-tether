@@ -11,7 +11,7 @@ Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối 
 Thư mục đang chụp, tức thư mục máy ảnh đang gửi vào, tự có một album. Album này nằm đầu danh sách, có nhãn **Thư mục đang chụp**, và dùng y như mọi album khác. Điểm khác duy nhất là nó không có nút **Xoá album**.
 
 - Lần chạy đầu tiên, chương trình tự thêm thư mục đang chụp làm album, tên là tên thư mục.
-- Đổi thư mục chụp thì album cũ ở lại thành album thường (có nút **Xoá album**, link không đổi), và thư mục mới được thêm làm album mới với link mới.
+- Đổi thư mục chụp thì album cũ ở lại thành album thường (có nút **Xoá album**, link không đổi), và thư mục mới được thêm làm album mới với link mới. Người đang xem một album có thư mục không đổi ảnh vẫn ở nguyên ảnh đang mở và chỗ đang cuộn.
 - Mỗi thư mục chỉ có tối đa một album. Thư mục mới đã là album thì album đó thành album đang chụp, không thêm gì. Thêm album cho thư mục đã có album thì cửa sổ báo "Thư mục này đã là một album".
 - Bản trước có nút **Tắt chia sẻ** riêng cho thư mục đang chụp (`share_folder` trong `~/.nikon-tether.json`). Nếu nút đó đang tắt, album tự thêm lúc nâng cấp bắt đầu ở trạng thái tắt, và khóa `share_folder` được xóa. Album đã có sẵn trên thư mục đó giữ nguyên.
 

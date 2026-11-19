@@ -445,10 +445,8 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 :is(#camera, #camera-status):is([data-state="login_failed"], [data-state="ftp_down"]) .dot { background: var(--warn); }
 #camera-status:is([data-state="login_failed"], [data-state="ftp_down"]) #camera-text { color: var(--warn); }
 #camera-photo { grid-column: 2; color: var(--dim); font-size: 13px; }
-#qr-list { display: flex; flex-wrap: wrap; gap: 16px; }
 .qr { display: grid; gap: 8px; justify-items: center; }
-.qr svg { display: block; width: 168px; height: 168px; border-radius: 12px; box-shadow: 0 10px 30px -12px rgba(79, 163, 255, 0.6); }
-.qr a { color: var(--text); font: 600 13px/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-decoration: none; white-space: nowrap; }
+.qr svg { display: block; width: 148px; height: 148px; border-radius: 12px; box-shadow: 0 10px 30px -12px rgba(79, 163, 255, 0.6); }
 #edit summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; }
 #edit summary::-webkit-details-marker { display: none; }
 #edit summary::before { content: "›"; display: inline-block; width: 12px; color: var(--dim); font-size: 18px; line-height: 1; transition: transform 0.15s; }
@@ -486,12 +484,12 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 .album { display: grid; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
 .album:first-child { padding-top: 0; border-top: 0; }
 .album-name { width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--stage); color: var(--text); font: inherit; font-size: 15px; font-weight: 600; }
+div.album-name { border-color: transparent; background: none; }
 .album-name:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 .album-path { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
 .album-link { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--stage); }
 .album-link > span { color: var(--dim); font-size: 12px; }
 .album-link a { min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 600 13px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-decoration: none; }
-.album-link .qr svg { width: 148px; height: 148px; }
 .album-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .album-row .pill.danger { color: var(--danger); }
 #settings-note.error { color: var(--warn); }
@@ -706,13 +704,8 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
       <div class="setup-cols">
         <div class="setup-col">
           <div class="setup-card">
-            <h3>Thư mục đang chụp</h3>
-            <p>Điện thoại, iPad cùng mạng Wi-Fi với máy này quét mã hoặc mở link để xem ảnh máy ảnh đang gửi về. Link này luôn mở, không cần bật chia sẻ.</p>
-            <div id="qr-list"></div>
-          </div>
-          <div class="setup-card">
             <h3>Album</h3>
-            <p>Mỗi album là một thư mục trên máy này và có link riêng. Ai có link chỉ xem và tải ảnh của đúng album đó, không xóa hay sửa được gì.</p>
+            <p>Mỗi album là một thư mục trên máy này và có link riêng. Ai có link chỉ xem và tải ảnh của đúng album đó, không xóa hay sửa được gì. Thư mục đang chụp chỉ mở được trong nhà và không cần bật chia sẻ.</p>
             <div id="album-list"></div>
             <div class="form-end"><button id="album-add" class="pill" type="button">Thêm album…</button><span id="album-note" aria-live="polite"></span></div>
           </div>
@@ -2582,11 +2575,10 @@ async function pollAddresses() {
   if (!addresses || JSON.stringify(addresses) === JSON.stringify(admin.addresses)) return;
   admin.addresses = addresses;
   renderAddresses();
-  renderQr();
+  if ($("share").open && !shareView.acting) refreshShare();
 }
 
 const NO_LAN_HINT = "Chưa thấy mạng LAN nào. Nối máy tính vào Wi-Fi, địa chỉ sẽ hiện ở đây sau vài giây.";
-const viewerUrl = (ip) => `http://${ip}:${admin.settings.http_port}`;
 
 function renderSetup() {
   const { ftp } = admin.settings;
@@ -2600,7 +2592,6 @@ function renderSetup() {
     $("v-password").textContent = ftp.password;
     renderCameraStatus();
   }
-  renderQr();
 }
 
 function renderAddresses() {
@@ -2617,26 +2608,6 @@ function hint(text) {
   const small = document.createElement("small");
   small.textContent = text;
   return small;
-}
-
-async function renderQr() {
-  const list = $("qr-list");
-  const urls = admin.addresses.map(viewerUrl);
-  if (urls.length === 0) {
-    list.replaceChildren(hint(NO_LAN_HINT));
-    return;
-  }
-  try {
-    await loadQr();
-  } catch {}
-  list.replaceChildren(...urls.map((url, i) => {
-    const tile = qrTile(url, `qr-alt-${i}`);
-    const link = document.createElement("a");
-    link.href = url;
-    link.textContent = url;
-    tile.append(link, copyPill(url));
-    return tile;
-  }));
 }
 
 function qrTile(url, altId) {
@@ -2875,7 +2846,10 @@ async function shareAction(action, body, button) {
     const data = r.headers.get("Content-Type") === "application/json" ? await r.json() : null;
     if (r.ok) renderShare(data);
     else if (r.status === 409 && !data) $("album-note").textContent = "Hộp thoại chọn thư mục đang mở trên máy tính này.";
-    else $("album-note").textContent = ALBUM_ERROR[data?.error] ?? `Không làm được (lỗi ${r.status}).`;
+    else {
+      $("album-note").textContent = ALBUM_ERROR[data?.error] ?? `Không làm được (lỗi ${r.status}).`;
+      refreshShare();
+    }
   } catch {
     $("album-note").textContent = "Mất kết nối tới máy chủ.";
   } finally {
@@ -2905,21 +2879,42 @@ function renderShare(data) {
   box.replaceChildren(...(on && remote ? [richText(REMOTE_TEXT[remote.state](remote, data.platform))] : []));
   $("share-check").hidden = !on || remote?.state === "on";
   // Typing a new name must not be undone by a refresh that another change set off.
-  if (!$("album-list").contains(document.activeElement)) renderAlbums(data);
+  if (!document.activeElement.matches("#album-list input")) renderAlbums(data);
 }
 
 async function renderAlbums(data) {
-  const list = $("album-list");
-  if (data.albums.length === 0) {
-    list.replaceChildren(hint("Chưa có album nào. Bấm Thêm album… và chọn một thư mục ảnh."));
-    return;
-  }
   if (shareView.qr.size) {
     try {
       await loadQr();
     } catch {}
   }
-  list.replaceChildren(...data.albums.map((album) => albumRow(album, data)));
+  const albums = data.albums.length ? data.albums.map((album) => albumRow(album, data)) : [hint("Chưa có album nào. Bấm Thêm album… và chọn một thư mục ảnh.")];
+  $("album-list").replaceChildren(folderRow(data), ...albums);
+}
+
+const IN_HOUSE = "Trong nhà (cùng Wi-Fi với máy này)";
+
+function folderRow(data) {
+  const { folder } = data;
+  const row = document.createElement("div");
+  row.className = "album";
+  const name = document.createElement("div");
+  name.className = "album-name";
+  name.textContent = "Thư mục đang chụp";
+  const path = document.createElement("div");
+  path.className = "album-path";
+  path.textContent = `${folder.path} · ${folder.count} ảnh`;
+  row.append(name, path);
+  if (!folder.on) row.append(hint("Đang tắt: điện thoại, iPad trong nhà không mở được thư mục này."));
+  else if (data.addresses.length === 0) row.append(hint(NO_LAN_HINT));
+  else for (const ip of data.addresses) row.append(albumLink(IN_HOUSE, `http://${ip}:${data.viewer_port}`));
+  const actions = document.createElement("div");
+  actions.className = "album-row";
+  const toggle = pill(folder.on ? "Tắt chia sẻ" : "Bật chia sẻ", (b) => shareAction(folder.on ? "folder/off" : "folder/on", {}, b));
+  toggle.setAttribute("aria-label", `${toggle.textContent} thư mục đang chụp`);
+  actions.append(toggle);
+  row.append(actions);
+  return row;
 }
 
 function albumLinks(album, data) {
@@ -2927,7 +2922,7 @@ function albumLinks(album, data) {
   const path = `/a/${album.secret}/`;
   const links = [];
   if (data.remote?.state === "on") links.push(["Ở xa (qua Internet)", data.remote.url + path]);
-  for (const ip of data.addresses) links.push(["Trong nhà (cùng Wi-Fi với máy này)", `http://${ip}:${data.port}${path}`]);
+  for (const ip of data.addresses) links.push([IN_HOUSE, `http://${ip}:${data.port}${path}`]);
   return links;
 }
 

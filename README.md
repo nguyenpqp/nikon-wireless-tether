@@ -166,7 +166,7 @@ Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Khi
 
 ## Trang trên máy tính chạy chương trình
 
-Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Mọi máy khác trong mạng chỉ xem ảnh. Chúng không thấy nút, không thấy mật khẩu, và khi thư mục còn trống chỉ hiện "Đang chờ ảnh từ máy ảnh…". Không cần đăng nhập.
+Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Mọi máy khác trong mạng chỉ xem ảnh, và chỉ khi thư mục đang chụp đang được chia sẻ (mặc định là có, xem [Bật chia sẻ](#bật-chia-sẻ)). Chúng không thấy nút, không thấy mật khẩu, và khi thư mục còn trống chỉ hiện "Đang chờ ảnh từ máy ảnh…". Không cần đăng nhập.
 
 **Cài máy ảnh** và **Chia sẻ album** mở thành cửa sổ nổi đè lên trình xem, có nền tối phía sau (trên điện thoại thì phủ cả màn hình). Trình xem bên dưới vẫn nhận ảnh mới. Đóng bằng nút ×, Esc, hoặc bấm vào nền tối (kể cả lên nút đã mở nó, nếu nút đó không bị cửa sổ che); riêng khi đang sửa cài đặt mà chưa lưu, bấm vào nền tối không đóng, trừ khi bấm đúng nút **Cài máy ảnh**, để không mất phần đang gõ.
 
@@ -229,7 +229,13 @@ Ai có link chỉ xem, phóng to và tải ảnh gốc của đúng album đó, 
 
 Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối nhau ở đầu trang; trên màn hình hẹp là nút trong cửa sổ **Cài máy ảnh**).
 
-Mục đầu tiên, **Thư mục đang chụp**, luôn có sẵn mà không cần bật gì: một link `http://<IP>:8080` cho mỗi IPv4 của máy trong mạng LAN, mỗi link có nút chép và mã QR để điện thoại, iPad cùng Wi-Fi quét. Link mở trình xem của thư mục máy ảnh đang gửi vào. Khi cửa sổ đang mở, danh sách tự cập nhật mỗi vài giây khi IP của máy đổi. Mã QR được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
+Mục đầu tiên trong danh sách album là **Thư mục đang chụp**, tức thư mục máy ảnh đang gửi vào. Nó trông và dùng như một album: mỗi IPv4 của máy trong mạng LAN có một link `http://<IP>:8080`, với nút **Chép link** và **Mã QR** để điện thoại, iPad cùng Wi-Fi quét. Khi cửa sổ đang mở, link tự cập nhật mỗi vài giây khi IP của máy đổi. Mã QR được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
+
+Mục này khác album ở ba chỗ:
+
+- Nó mở được ngay, không cần bật chia sẻ, và có nút **Tắt chia sẻ** riêng. Tắt thì mọi máy khác trong mạng bị chặn: trang đang mở chuyển sang trang báo "Thư mục đang chụp đã tắt chia sẻ" trong vài giây, mọi yêu cầu khác nhận lỗi `403`. Trang quản trị trên máy này và các link album vẫn chạy. **Bật chia sẻ** mở lại, và trang báo trên điện thoại tự quay về trình xem trong vòng 30 giây. Lựa chọn được lưu (`share_folder` trong `~/.nikon-tether.json`) và giữ qua các lần chạy; mặc định là bật.
+- Nó chỉ có link trong nhà. Trình xem không có mã bí mật như album, nên không được đưa ra Internet. Muốn người ở xa xem thư mục đang chụp thì thêm chính thư mục đó làm album.
+- Nó không đổi tên, đổi link hay bỏ được, vì nó không phải album thật.
 
 Chia sẻ album cho người ở xa hay cho một thư mục khác:
 
@@ -245,7 +251,7 @@ Các nút của từng album và của cả cửa sổ:
 
 - **Đổi link**: album có mã mới. Link cũ, kể cả trang đang mở, chỉ còn trang báo "Link này không dùng được nữa" trong vòng vài giây. Dùng khi link lỡ gửi nhầm người.
 - **Bỏ chia sẻ**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên.
-- **Tắt chia sẻ**: đóng cổng 8090 và tắt Funnel của chương trình. Mọi link ngừng hoạt động cho tới khi bật lại, rồi lại dùng được như cũ.
+- **Tắt chia sẻ** của cả cửa sổ: đóng cổng 8090 và tắt Funnel của chương trình. Mọi link ngừng hoạt động cho tới khi bật lại, rồi lại dùng được như cũ.
 
 ### Cài Tailscale cho link ở xa
 

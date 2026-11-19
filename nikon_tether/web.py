@@ -114,6 +114,11 @@ UNAVAILABLE_PAGE = _notice_page(
     "Máy tính chứa album chưa đọc được thư mục ảnh, có thể ổ đĩa đang rút ra. Trang này tự thử lại sau 30 giây.",
     '<meta http-equiv="refresh" content="30">',
 )
+FOLDER_OFF_PAGE = _notice_page(
+    "Thư mục đang chụp đã tắt chia sẻ", "Thư mục đang chụp đã tắt chia sẻ",
+    "Người chụp đã tắt chia sẻ thư mục này trong mạng nhà. Trang tự thử lại sau 30 giây, nên khi chia sẻ bật lại thì ảnh tự hiện.",
+    '<meta http-equiv="refresh" content="30">',
+)
 # A flick through a grid of 3000 photos asks for about 200 thumbnails a second for 15 s.
 RATE_PER_SECOND, RATE_BURST = 200.0, 2000
 # Each open stream holds a server thread; a family's phones behind one address need only a few.
@@ -268,7 +273,10 @@ class _Handler(BaseHTTPRequestHandler):
         self._send_json(200, {"camera": self.server.station.camera_status(detail=True)})
 
     def _send_share(self, tail: str):
-        self._send_json(200, self.server.share.state())
+        self._send_share_with_viewer_port(200, self.server.share.state())
+
+    def _send_share_with_viewer_port(self, status: int, data: dict):
+        self._send_json(status, {**data, "viewer_port": self.server.port} if status == 200 else data)
 
     def _apply_settings(self, tail: str, body: bytes):
         station = self.server.station
@@ -310,10 +318,10 @@ class _Handler(BaseHTTPRequestHandler):
                     return
                 chosen = folder_dialog.choose_folder(self.scope.library.directory)
             if chosen is None:
-                self._send_json(200, self.server.share.state())
+                self._send_share_with_viewer_port(200, self.server.share.state())
                 return
             raw = {"folder": str(chosen)}
-        self._send_json(*self.server.share.act(action, raw))
+        self._send_share_with_viewer_port(*self.server.share.act(action, raw))
 
     def _delete_photos(self, tail: str, body: bytes):
         try:
@@ -524,6 +532,8 @@ class _Handler(BaseHTTPRequestHandler):
             # A stream that subscribed after its album changed library or link came too late to hear FolderChanged or EndStream.
             if album is not None and not self.server.albums.serves(album, library):
                 return
+            if scope.role is Role.VIEWER and not self.server.folder_shared():
+                return
             camera = None
             # An album visitor is not on the camera's network, and the album may not be the camera's folder.
             if station is not None and scope.role is not Role.VISITOR:
@@ -545,6 +555,8 @@ class _Handler(BaseHTTPRequestHandler):
                 if isinstance(item, ShareChanged):
                     if admin:
                         self._write_event("share", {})
+                    elif scope.role is Role.VIEWER and not self.server.folder_shared():
+                        return
                     continue
                 if isinstance(item, CameraChanged):
                     # Most changes leave a stream's status as it was, such as a failed login for a viewer.
@@ -658,8 +670,13 @@ class ViewerServer(ThreadingHTTPServer):
             return Reply(403, b"forbidden host")
         # Tailscale Funnel connects from loopback too, and adds X-Forwarded-For.
         local = is_loopback(handler.client_address[0]) and "X-Forwarded-For" not in handler.headers
+        if not local and not self.folder_shared():
+            return Reply(403, FOLDER_OFF_PAGE, "text/html; charset=utf-8")
         role = Role.ADMIN if local else Role.VIEWER
         return Scope(role, self.library, unquote(urlsplit(handler.path).path))
+
+    def folder_shared(self) -> bool:
+        return self.share is None or self.share.folder_on
 
     def start(self) -> None:
         self._thread.start()

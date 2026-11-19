@@ -404,6 +404,7 @@ class Share:
         self.tailscale = tailscale
         self.host = host
         self.on = config.get("share_on") is True
+        self.folder_on = config.get("share_folder") is not False
         self.server: AlbumServer | None = None
         self.error: str | None = None
         self._lock = threading.Lock()
@@ -443,6 +444,7 @@ class Share:
             "remote": asdict(remote or self.tailscale.check(self.port, self._funnel())) if self.on else None,
             "platform": sys.platform,
             "albums": albums,
+            "folder": {"path": str(self.albums.camera.directory), "count": len(self.albums.camera.list()), "on": self.folder_on},
         }
 
     def act(self, action: str, raw: dict) -> tuple[int, dict]:
@@ -452,6 +454,8 @@ class Share:
                 remote = self._turn_on()
             elif action == "off":
                 self._turn_off()
+            elif action in ("folder/on", "folder/off"):
+                self._share_folder(action == "folder/on")
             elif action == "albums/add":
                 self.albums.add(Path(raw.get("folder") or ""))
             elif action == "albums/rename":
@@ -465,7 +469,7 @@ class Share:
         except Refusal as refusal:
             return refusal.status, {"error": refusal.code}
         except OSError:
-            log.exception("cannot save the albums to %s", self.config.path)
+            log.exception("cannot save sharing to %s", self.config.path)
             return 500, {"error": "unsaved"}
         self.albums.on_change()
         return 200, self.state(remote)
@@ -504,6 +508,17 @@ class Share:
         self._follow()
         if unsaved is not None:
             raise unsaved
+
+    def _share_folder(self, on: bool) -> None:
+        with self._lock:
+            try:
+                self.config.update(share_folder=on)
+            except OSError:
+                if not on:
+                    self.folder_on = False
+                    self.albums.on_change()
+                raise
+            self.folder_on = on
 
     def _follow(self) -> Remote:
         """Funnel publishes the album port only while this program answers there, or it would publish whatever else does."""

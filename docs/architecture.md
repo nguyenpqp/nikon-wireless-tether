@@ -15,7 +15,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `nikon_tether/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào thư mục cache và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
 | `nikon_tether/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
 | `nikon_tether/web.py` | `ViewerServer` (trình xem trong LAN và trang quản trị), `AlbumServer` (cổng album), `Role`, bảng route `_GET_ROUTES` và `_POST_ROUTES`, `RateLimit`. |
-| `nikon_tether/share.py` | `Albums` (album đã lưu và thư viện ảnh của từng album), `Share` (bật tắt cổng album), `Tailscale` (gọi CLI `tailscale` để bật tắt Funnel). |
+| `nikon_tether/share.py` | `Albums` (album đã lưu và thư viện ảnh của từng album), `Share` (bật tắt cổng album và chia sẻ thư mục đang chụp trong LAN), `Tailscale` (gọi CLI `tailscale` để bật tắt Funnel). |
 | `nikon_tether/trash.py` | Chuyển file vào Thùng rác bằng thư viện chuẩn: `NSFileManager trashItemAtURL` trên macOS, `SHFileOperationW` với `FOF_ALLOWUNDO` trên Windows (cả hai qua ctypes), thùng rác freedesktop trên Linux. |
 | `nikon_tether/netaddr.py` | `local_ipv4_addresses()` đọc danh sách card mạng (qua ctypes, `getifaddrs` hoặc `GetAdaptersAddresses`), nên IP trong Wi-Fi của máy ảnh hiện ra dù mạng đó không có gateway. |
 | `nikon_tether/folder_dialog.py` | Hộp thoại chọn thư mục (`osascript` trên macOS, tkinter ở nơi khác) và mở thư mục trong Finder hoặc Explorer. |
@@ -145,11 +145,25 @@ Mỗi request nhận một `Scope` với một `Role`. Bảng route ghi vai nào
 Host phải là         localhost hoặc IP, không thì 403         không kiểm tra
 Vai                  ADMIN nếu từ loopback và không có        luôn VISITOR
                      X-Forwarded-For, không thì VIEWER
+                     (VIEWER khi share_folder tắt: 403)
 Đường dẫn            /...                                     /a/<mã>/... (mã sai: 403)
 Route không đủ vai   403                                      404
 ```
 
 `ViewerServer.scope` kiểm tra `Host` trước (`host_allowed`), để một trang web lạ không tới được server qua DNS rebinding. Rồi request từ loopback (`127.0.0.0/8`, `::1`) không có `X-Forwarded-For` là `ADMIN`, còn lại là `VIEWER`. Tailscale Funnel cũng đi vào từ loopback nhưng thêm `X-Forwarded-For`, nên dù có ai trỏ Funnel vào cổng trình xem thì request đó cũng không thành quản trị.
+
+### Chia sẻ thư mục đang chụp
+
+Trang quản trị cho thư mục đang chụp hiện như album đầu tiên trong danh sách, nhưng nó không phải `Album`. Nó là cổng trình xem với vai `VIEWER`, không có mã bí mật, nên chỉ có link trong nhà và không bao giờ qua Funnel (Funnel chỉ trỏ vào cổng album). `Share.folder_on` giữ lựa chọn, đọc từ `share_folder` lúc khởi động (thiếu khóa thì bật, để cài đặt cũ giữ cách chạy cũ). `Share` nằm qua mọi lần đổi cổng trình xem, còn `ViewerServer` thì không, nên cờ ở `Share` và `ViewerServer.folder_shared()` hỏi nó (`share=None` nghĩa là bật).
+
+Khi cờ tắt:
+
+- `ViewerServer.scope` trả `403` với `FOLDER_OFF_PAGE` cho mọi request không phải `ADMIN`, trước khi tới bảng route. Trang đang mở nhận `403` ở `resync` và tải lại thành trang báo đó, trang này tự tải lại sau 30 giây.
+- `Share._share_folder` tắt cờ rồi gửi `ShareChanged` lên thư viện máy ảnh. Luồng `/events` của `VIEWER` nhận nó, thấy cờ tắt và đóng. Luồng của `ADMIN` và của album trên cùng thư mục chỉ nhận như mọi lần.
+- Luồng nào đăng ký sau khi `ShareChanged` đã gửi thì tự kiểm tra cờ ngay sau `subscribe()`, như luồng album kiểm tra `Albums.serves`.
+- Tắt không ghi được file cấu hình thì vẫn có hiệu lực cho lần chạy đó, như tắt chia sẻ album. Bật không ghi được thì không có hiệu lực.
+
+`Share` không biết cổng trình xem, nên handler thêm `viewer_port` (cổng của chính server đó) vào mỗi câu trả lời `200` của thẻ chia sẻ.
 
 Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kết nối từ loopback. Vì vậy mọi route ghi còn đòi header `Origin` là `http://localhost`, `http://127.0.0.1` hoặc `http://[::1]` với đúng cổng trình xem, và `Content-Type: application/json` (`_sent_by_this_viewer`).
 
@@ -242,6 +256,7 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 | `user`, `ftp_port`, `passive_ports`, `http_port`, `preview_cache_mb` | `Station._save` | Cài đặt lưu từ trang quản trị. Chỉ khóa vừa đổi được ghi. |
 | `share_port` | `--share-port`, bật chia sẻ | Cổng album. |
 | `share_on` | `Share._turn_on`, `Share._turn_off` | Chia sẻ đang bật không. |
+| `share_folder` | `Share._share_folder` | `false` khi thư mục đang chụp đã tắt chia sẻ trong LAN. Thiếu khóa nghĩa là bật. |
 | `share_funnel` | `Share._remember` | Cổng mà chương trình đã trỏ Funnel vào, hoặc `null`. |
 | `albums` | `Albums._save_locked` | Mảng `{"id", "name", "folder", "secret"}`. |
 

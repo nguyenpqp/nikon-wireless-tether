@@ -34,13 +34,15 @@ def unused_path(path: Path) -> Path:
             return candidate
 
 
-def is_jpeg_name(name: str) -> bool:
-    return Path(name).suffix.lower() in JPEG_SUFFIXES
+def is_photo_name(name: str) -> bool:
+    # A dot name is hidden, such as the ._ files macOS writes beside photos on non-Mac drives.
+    return not name.startswith(".") and Path(name).suffix.lower() in JPEG_SUFFIXES
 
 
 def list_jpegs(directory: Path) -> list[os.DirEntry]:
     with os.scandir(directory) as entries:
-        return [e for e in entries if e.is_file() and not e.name.startswith(".") and is_jpeg_name(e.name)]
+        return [e for e in entries if e.is_file() and is_photo_name(e.name)]
+
 
 
 def cut_off_before(path: Path, since: float) -> bool:

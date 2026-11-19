@@ -168,6 +168,38 @@ class BadFileTests(AppCase):
         self.assertEqual(self.listed(), ["DSC_0001.JPG"])
         self.assertTrue((self.photos_dir / "DSC_HALF.JPG").exists(), "the file is the user's, so it is only unlisted")
 
+    def test_camera_sending_an_empty_leftover_again_takes_its_name_back(self):
+        """A crash before the first byte reached the disk leaves an empty file; the camera's next try should keep the name, not become DSC_0001-1.JPG."""
+        whole = make_jpeg(seed=3, size=(600, 400))
+        self.put("DSC_0001.JPG", b"")
+        self.upload(self.connect_ftp(), "DSC_0001.JPG", whole)
+        self.assertTrue(wait_until(lambda: self.listed() == ["DSC_0001.JPG"]))
+        self.assertEqual((self.photos_dir / "DSC_0001.JPG").read_bytes(), whole)
+
+    def test_a_leftover_with_any_bytes_in_it_is_never_replaced(self):
+        """A file with no end marker in its tail may still be a whole photo with data after it, and deleting it would lose it."""
+        whole = make_jpeg(seed=3, size=(600, 400))
+        kept = {"DSC_0001.JPG": whole[: len(whole) // 2], "DSC_0002.JPG": whole + b"trailer"}
+        for name, data in kept.items():
+            self.put(name, data)
+        self.put("DSC_0003.JPG", b"", time.time())
+        ftp = self.connect_ftp()
+        for name in (*kept, "DSC_0003.JPG"):
+            self.upload(ftp, name, whole)
+        self.assertTrue(wait_until(lambda: sorted(self.listed()) == ["DSC_0001-1.JPG", "DSC_0002-1.JPG", "DSC_0003-1.JPG"]))
+        for name, data in kept.items():
+            self.assertEqual((self.photos_dir / name).read_bytes(), data)
+        self.assertTrue((self.photos_dir / "DSC_0003.JPG").exists(), "an empty file written during this run may belong to an open upload")
+
+    def test_hidden_upload_is_not_listed_live_either(self):
+        """A restart never lists a dot-name file, so the upload must not show it now and lose it then."""
+        ftp = self.connect_ftp()
+        self.upload(ftp, ".hidden.JPG", make_jpeg(seed=4, size=(60, 40)))
+        self.upload(ftp, "DSC_0003.JPG", make_jpeg(seed=4, size=(60, 40)))
+        self.assertTrue(wait_until(lambda: self.listed() == ["DSC_0003.JPG"]))
+        self.library.scan()
+        self.assertEqual(self.listed(), ["DSC_0003.JPG"])
+
     def test_photo_replaced_by_an_older_copy_gets_a_new_thumbnail(self):
         """Finder keeps a copied file's mtime, so a replacement can be older than the thumbnail made from the photo it replaced."""
         red = Image.new("RGB", (60, 40), (255, 0, 0))

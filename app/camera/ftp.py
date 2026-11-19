@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import stat
 import threading
 import time
 from collections.abc import Callable
@@ -13,7 +14,7 @@ from pyftpdlib.handlers import FTPHandler
 from pyftpdlib.ioloop import IOLoop
 from pyftpdlib.servers import FTPServer
 
-from ..library.files import is_jpeg_name, unused_path
+from ..library.files import is_photo_name, unused_path
 from ..library.model import RENDITIONS, IncompleteJpeg
 from ..library.photo_library import PhotoLibrary
 
@@ -64,9 +65,25 @@ class _LibraryAuthorizer(DummyAuthorizer):
         return os.path.realpath(self.library.directory)
 
 
+def _removed_empty_leftover(path: Path, since: float) -> bool:
+    """Removes an empty file last written before since, which a crash mid-upload leaves and no upload of this run still holds.
+
+    Only an empty one: a file whose tail lacks the end marker may be a whole photo with data written after it."""
+    try:
+        found = path.lstat()
+        if stat.S_ISREG(found.st_mode) and not found.st_size and found.st_mtime < since:
+            path.unlink()
+            return True
+    except OSError as err:
+        if not isinstance(err, FileNotFoundError):
+            log.warning("cannot replace %s: %s", path.name, err)
+    return False
+
+
 class _TetherHandler(FTPHandler):
     library: PhotoLibrary
     user: str
+    started_at: float
     on_camera: Callable[[CameraEvent], None]
 
     def on_login(self, username):
@@ -122,7 +139,9 @@ class _TetherHandler(FTPHandler):
             self.respond("550 Invalid file name.")
             return None
         if mode == "w":
-            file = str(unused_path(Path(file)))
+            path = Path(file)
+            if not (is_photo_name(path.name) and _removed_empty_leftover(path, self.started_at)):
+                file = str(unused_path(path))
         return super().ftp_STOR(file, mode)
 
     def ftp_STOU(self, line):
@@ -143,7 +162,7 @@ class _TetherHandler(FTPHandler):
 
     def on_file_received(self, file):
         path = Path(file)
-        if not is_jpeg_name(path.name):
+        if not is_photo_name(path.name):
             return
         try:
             self.library.add(path)
@@ -176,6 +195,7 @@ class FtpService:
         authorizer.add_user(user, password, str(library.directory), perm=_PERMISSIONS)
         handler = type("Handler", (_TetherHandler,), {})
         handler.library = library
+        handler.started_at = time.time()
         handler.user = user
         handler.on_camera = staticmethod(on_camera)
         handler.authorizer = authorizer

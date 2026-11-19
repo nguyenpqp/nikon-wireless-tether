@@ -178,10 +178,11 @@ async function syncNow() {
       // A delete or a folder change landed while this was in flight, so the folder may be stale too;
       // and a viewer who moved to another photo meanwhile is looked up again.
     } while ((state.epoch !== asked && page.epoch !== state.epoch) || (place && place.shown !== (state.photos[state.current] ?? null)));
-    renderFolder(folder);
     let anchors = null;
     if (place && page.epoch !== state.epoch) anchors = usePlace(page.epoch, place);
     else useEpoch(page.epoch);
+    // After the old listing is gone, so a restored liked-only filter or a mode change never picks from the previous folder.
+    renderFolder(folder);
     grow(page.total, page.photos);
     anchors?.forEach((a, k) => lists[k].restore(a));
     renderChrome();

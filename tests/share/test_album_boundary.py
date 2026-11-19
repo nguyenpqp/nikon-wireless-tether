@@ -127,7 +127,7 @@ class AlbumBoundaryTests(AlbumCase):
                 raise PermissionError("Operation not permitted")
             return scan(library)
 
-        with mock.patch.object(PhotoLibrary, "scan", refused), self.assertLogs("app.share.albums", "WARNING") as logs:
+        with mock.patch.object(PhotoLibrary, "scan", refused), self.assertLogs("app.share", "WARNING") as logs:
             for _ in range(3):
                 self.assertEqual(self.get(self.link(self.b))[0], 503)
             self.assertEqual(self.get(self.link(self.a, "api/folder"))[0], 200)

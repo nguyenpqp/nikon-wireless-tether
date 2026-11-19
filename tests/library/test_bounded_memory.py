@@ -97,7 +97,7 @@ class BoundedMemoryTests(AppCase):
         thumbs.chmod(0)
         self.addCleanup(thumbs.chmod, 0o755)
         cap = min(self.on_disk(PREVIEW).values())
-        with self.assertLogs("app.library.photo_library", "WARNING"):
+        with self.assertLogs("app.library", "WARNING"):
             self.library.set_cap(PREVIEW, cap)
             self.assertTrue(wait_until(lambda: sum(self.on_disk(PREVIEW).values()) <= cap), self.on_disk(PREVIEW))
 

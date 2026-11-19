@@ -960,6 +960,29 @@ function replacePhoto(p) {
 
 const TOP_SLACK = 8;
 const FULL_AFTER_MS = 1000;
+// A photo held on screen loads its original only if it would arrive within this, judged by the last preview or original that
+// came over the network: behind a home uplink shared by album visitors it would take many seconds and slow everyone's previews.
+const FULL_QUICK_MS = 2000;
+// Kept by the browser, since after a reload the previews come from its cache and nothing is measured.
+let link = (() => {
+  try {
+    const l = JSON.parse(stored("link"));
+    return l?.bytesPerMs > 0 ? l : null;
+  } catch {
+    return null;
+  }
+})();
+// A body under 16 KB, such as an error's, arrives too fast to time the link by.
+const LINK_MIN_BYTES = 16384;
+new PerformanceObserver((list) => {
+  for (const e of list.getEntries()) {
+    if (e.transferSize > 0 && e.encodedBodySize >= LINK_MIN_BYTES && /\/(previews|photos)\/[^/?]+(\?|$)/.test(e.name) && !e.name.includes("/api/")) {
+      link = { waitMs: e.responseStart - e.requestStart, bytesPerMs: e.encodedBodySize / Math.max(1, e.responseEnd - e.responseStart) };
+      store("link", JSON.stringify(link));
+    }
+  }
+}).observe({ entryTypes: ["resource"] });
+const fullArrivesSoon = (p) => !link || link.waitMs + p.bytes / link.bytesPerMs <= FULL_QUICK_MS;
 const STEP_PAUSE_MS = 150;
 const SPEED_WINDOW_MS = 100;
 // One of the browser's six connections to the server is the event stream, and previews and pages need the others.
@@ -1372,6 +1395,7 @@ function showImage(p) {
     sharpen(shown, previewUrl(p), 1, (ok) => {
       shown.previewDone = true;
       if (shown.fullWanted) loadFull(shown);
+      fullIfQuick(shown);
       if (!ok) return;
       wantFull();
       for (const j of [p.index - 1, p.index + 1]) {
@@ -1393,7 +1417,16 @@ function dwell() {
   const shown = showing;
   if (!shown) return;
   clearTimeout(shown.dwell);
-  if (viewName() !== "grid") shown.dwell = setTimeout(() => loadFull(shown), FULL_AFTER_MS);
+  if (viewName() !== "grid") {
+    shown.dwell = setTimeout(() => {
+      shown.dwelled = true;
+      fullIfQuick(shown);
+    }, FULL_AFTER_MS);
+  }
+}
+
+function fullIfQuick(shown) {
+  if (shown.dwelled && shown.previewDone && fullArrivesSoon(shown.p)) loadFull(shown);
 }
 
 function sharpen(shown, url, sharpness, settled) {

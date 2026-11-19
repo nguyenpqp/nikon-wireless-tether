@@ -124,7 +124,7 @@ Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới 
 
 ### Ảnh xem trước và ảnh gốc
 
-Ảnh lớn hiện ảnh xem trước 1500px; ảnh gốc chỉ được tải khi bạn phóng to hoặc khi xem một ảnh quá 1 giây, nên lướt nhanh qua nhiều ảnh không tải ảnh gốc nào.
+Ảnh lớn hiện ảnh xem trước 1500px; ảnh gốc chỉ được tải khi bạn phóng to hoặc khi xem một ảnh quá 1 giây, nên lướt nhanh qua nhiều ảnh không tải ảnh gốc nào. Xem quá 1 giây chỉ tải ảnh gốc khi đường truyền đủ nhanh để nó về trong khoảng 2 giây (đo theo ảnh xem trước hoặc ảnh gốc tải gần nhất; trình duyệt nhớ số đo này cả khi mở lại trang); xem album từ xa qua mạng nhà chậm thì ảnh gốc chỉ tải khi phóng to hoặc bấm **Tải ảnh về**, để ảnh xem trước của mọi người xem không bị chậm theo.
 
 ### Tự xoay ảnh trên điện thoại và iPad
 

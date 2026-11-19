@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import stat
 from pathlib import Path
 
 JPEG_SUFFIXES = {".jpg", ".jpeg"}
@@ -40,6 +41,12 @@ def is_jpeg_name(name: str) -> bool:
 def list_jpegs(directory: Path) -> list[os.DirEntry]:
     with os.scandir(directory) as entries:
         return [e for e in entries if e.is_file() and not e.name.startswith(".") and is_jpeg_name(e.name)]
+
+
+def cut_off_before(path: Path, since: float) -> bool:
+    """A regular file last written before since that has no JPEG end marker, so no upload still writing it will finish it."""
+    found = path.lstat()
+    return stat.S_ISREG(found.st_mode) and found.st_mtime < since and not has_jpeg_end_marker(path)
 
 
 def has_jpeg_end_marker(path: Path) -> bool:

@@ -70,18 +70,16 @@ class LargeFolderTests(AppCase):
         self.assertEqual([{**p, "epoch": newest["epoch"]} for p in newest["photos"]], [added])
 
     def test_unreadable_file_already_in_the_folder_is_listed_and_fails_alone(self):
-        """Listing no longer opens files, so a JPEG cut short by a crash is listed; it must fail by itself, not break the list or the server."""
+        """Listing never decodes a file, so one Pillow cannot draw is listed; it must fail by itself, not break the list or the server."""
         self.seed(2)
-        whole = make_jpeg(seed=3)
-        cut = self.photos_dir / "DSC_CUT.JPG"
-        cut.write_bytes(whole[: len(whole) // 2])
-        os.utime(cut, (time.time() - 3600,) * 2)
+        bad = self.photos_dir / "DSC_BAD.JPG"
+        bad.write_bytes(b"\xff\xd8" + os.urandom(5000) + b"\xff\xd9")
+        os.utime(bad, (time.time() - 3600,) * 2)
         self.library.scan()
 
-        self.assertIn("DSC_CUT.JPG", [p["name"] for p in self.page()["photos"]])
-        details = self.json_get("/api/photos/DSC_CUT.JPG")
-        self.assertEqual((details["width"], details["height"]), (1200, 800), "size and EXIF sit at the start of the file, which a cut file keeps")
-        self.assertEqual(self.http_get("/thumbs/DSC_CUT.JPG")[0], 500)
+        self.assertIn("DSC_BAD.JPG", [p["name"] for p in self.page()["photos"]])
+        self.assertIsNone(self.json_get("/api/photos/DSC_BAD.JPG")["width"])
+        self.assertEqual(self.http_get("/thumbs/DSC_BAD.JPG")[0], 500)
         self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
 
     def test_listed_photo_with_data_after_its_end_marker_shows_its_details(self):
@@ -97,11 +95,11 @@ class LargeFolderTests(AppCase):
         self.assertEqual(self.http_get("/thumbs/DSC_TAIL.JPG")[0], 200)
 
     def test_details_that_cannot_be_read_yet_are_read_again_when_asked_again(self):
-        """A read can fail for a moment (a file still being copied, a scanner holding it); remembering that failure would hide the EXIF until a restart."""
+        """A read can fail for a moment (a file still being copied over, a scanner holding it); remembering that failure past a change to the file would hide the EXIF until a restart."""
         self.seed(1)
         whole = make_jpeg(seed=5)
         late = self.photos_dir / "DSC_LATE.JPG"
-        late.write_bytes(b"")
+        late.write_bytes(b"\xff\xd8" + os.urandom(500) + b"\xff\xd9")
         os.utime(late, (time.time() - 3600,) * 2)
         self.library.scan()
         self.assertIsNone(self.json_get("/api/photos/DSC_LATE.JPG")["exif"]["model"])
@@ -161,7 +159,7 @@ class LargeFolderTests(AppCase):
                 gate.wait(10)
             return real_open(path, *args, **kwargs)
 
-        with mock.patch("app.library.photo_library.Image.open", held_open), self.released_connections() as let_go:
+        with mock.patch("app.library.exif.Image.open", held_open), self.released_connections() as let_go:
             for name in busy:
                 threading.Thread(target=self.http_get, args=(f"/previews/{name}",), daemon=True).start()
             self.assertTrue(wait_until(lambda: len(rendering) == len(busy)))

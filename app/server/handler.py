@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import shutil
 import socket
@@ -9,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, BinaryIO
 
 from ..library.model import PREVIEW, THUMB
 from .access import ADMIN, EVERYONE, Reply, Role, Scope, same_machine_origin
@@ -131,7 +132,8 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
         self._send(status, body, "text/html; charset=utf-8", "no-cache", headers)
 
     def _send_qr_script(self, tail: str):
-        self._send_file(QR_SCRIPT, "text/javascript; charset=utf-8", "no-cache")
+        with QR_SCRIPT.open("rb") as f:
+            self._send_file(f, "text/javascript; charset=utf-8", "no-cache")
 
     def _sent_by_this_viewer(self) -> bool:
         """Any web page open in the PC's browser also connects from loopback, so Origin and a JSON body tell this viewer apart."""
@@ -156,14 +158,14 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
         self.end_headers()
         self.wfile.write(body)
 
-    def _send_file(self, path: Path, content_type: str, cache: str):
-        with path.open("rb") as f:
-            self.send_response(200)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(path.stat().st_size))
-            self.send_header("Cache-Control", cache)
-            self.end_headers()
-            shutil.copyfileobj(f, self.wfile)
+    def _send_file(self, f: BinaryIO, content_type: str, cache: str):
+        """Takes the file already open, so one found missing is answered before a 200 starts."""
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        shutil.copyfileobj(f, self.wfile)
 
 
 _GET_ROUTES = (

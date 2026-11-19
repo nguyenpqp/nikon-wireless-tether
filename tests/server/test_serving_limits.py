@@ -223,7 +223,7 @@ class ServingLimitTests(AppCase):
             return transpose(image)
 
         with mock.patch("app.library.prerender.PRERENDER_KEPT_PHOTOS", 1), \
-                mock.patch("app.library.photo_library.ImageOps.exif_transpose", side_effect=slow_once):
+                mock.patch("app.library.render.ImageOps.exif_transpose", side_effect=slow_once):
             self.add("DSC_0000.JPG", seed=80)
             self.assertTrue(rendering.wait(5))
             for i in range(1, 5):

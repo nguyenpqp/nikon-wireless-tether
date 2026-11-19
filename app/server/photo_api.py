@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from ..library.files import same_dir
-from ..library.model import RENDITIONS, Abandoned, Refused, Rendition
+from ..library.model import RENDITIONS, Abandoned, Refused, Rendition, Unreadable
 from .folder_api import likes_id
 
 log = logging.getLogger(__name__)
@@ -121,21 +121,27 @@ class PhotoApi:
                 # or write through a symlinked rendition folder over a file outside it.
                 if not self._within_album(path, target):
                     raise KeyError(name)
-                if kind is not None:
+                if kind is None:
+                    file = serving.enter_context(library.open(path))
+                else:
                     path = serving.enter_context(library.rendition(name, kind, self._client_gone))
                     if not self._within_album(path):
                         raise KeyError(name)
+                    file = serving.enter_context(path.open("rb"))
             except Abandoned:
                 self.close_connection = True
                 return
             except KeyError:
                 self._send(404, b"not found", "text/plain")
                 return
+            except Unreadable:
+                self._send(500, b"cannot read photo", "text/plain")
+                return
             except OSError as err:
                 log.warning("cannot serve %s: %s", name, err)
                 self._send(500, b"cannot read photo", "text/plain")
                 return
-            self._send_file(path, "image/jpeg", IMAGE_CACHE)
+            self._send_file(file, "image/jpeg", IMAGE_CACHE)
 
     def _client_gone(self) -> bool:
         # A browser cancels an image it no longer shows by closing the connection, so the socket reads as ended.

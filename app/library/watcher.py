@@ -17,6 +17,7 @@ class FolderWatcher:
         self.library = library
         self.interval = interval
         self._last_size: dict[str, int] = {}
+        self._warned: set[str] = set()
         self.missing = False
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -26,6 +27,7 @@ class FolderWatcher:
         entries = list_jpegs(self.library.directory)
         present = {entry.name for entry in entries}
         self._last_size = {name: size for name, size in self._last_size.items() if name in present}
+        self._warned &= present
         for entry in entries:
             path = Path(entry.path)
             try:
@@ -38,8 +40,12 @@ class FolderWatcher:
                 if stable and has_jpeg_end_marker(path):
                     self.library.add(path)
                     del self._last_size[path.name]
+                    self._warned.discard(path.name)
             except (OSError, ValueError) as err:
-                log.warning("cannot read %s yet: %s", path.name, err)
+                # Polled every second, so a file that stays unreadable is reported once, not once a poll.
+                if path.name not in self._warned:
+                    log.warning("cannot read %s yet: %s", path.name, err)
+                    self._warned.add(path.name)
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="folder-watcher", daemon=True)
@@ -51,6 +57,7 @@ class FolderWatcher:
             self._thread.join(timeout=5)
 
     def _run(self) -> None:
+        failing = False
         while not self._stop.wait(self.interval):
             try:
                 self.poll()
@@ -60,3 +67,10 @@ class FolderWatcher:
                 if not self.missing:
                     log.warning("cannot read %s: %s", self.library.directory, err)
                 self.missing = True
+            except Exception:
+                # A thread that died here would stop listing new photos for the rest of the run, without a word to the viewer.
+                if not failing:
+                    log.exception("cannot look for new photos in %s", self.library.directory)
+                failing = True
+            else:
+                failing = False

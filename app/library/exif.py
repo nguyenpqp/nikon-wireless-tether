@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import errno
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from PIL import Image
 
-from .model import Details, Exif
+from .model import Details, Exif, Unreadable
 
 log = logging.getLogger(__name__)
 
@@ -61,12 +64,28 @@ def read_exif(image: Image.Image) -> Exif:
         return Exif()
 
 
-def describe(path: Path) -> Details:
+@contextmanager
+def decoded(path: Path) -> Iterator[Image.Image]:
+    """Opens a photo with Pillow; whatever Pillow raises over the file's content becomes Unreadable."""
     try:
         with Image.open(path) as image:
-            width, height = image.size
-            if image.getexif().get(_TAG_ORIENTATION) in (5, 6, 7, 8):
-                width, height = height, width
-            return Details(width=width, height=height, exif=read_exif(image))
+            yield image
     except OSError as err:
-        raise ValueError(f"{path.name}: not a readable JPEG ({err})") from err
+        # An errno means the disk failed, not the file, and the next read may work.
+        if err.errno is not None:
+            raise
+        raise Unreadable(f"{path.name}: {err}") from err
+    except MemoryError as err:
+        # Too many large renders at once, which a later try may not hit; an errno marks it as worth retrying.
+        raise OSError(errno.ENOMEM, f"{path.name}: out of memory") from err
+    except Exception as err:
+        # Such as DecompressionBombError for a header that claims too many pixels, or struct.error from broken EXIF.
+        raise Unreadable(f"{path.name}: {type(err).__name__}: {err}") from err
+
+
+def describe(path: Path) -> Details:
+    with decoded(path) as image:
+        width, height = image.size
+        if image.getexif().get(_TAG_ORIENTATION) in (5, 6, 7, 8):
+            width, height = height, width
+        return Details(width=width, height=height, exif=read_exif(image))

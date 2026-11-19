@@ -24,6 +24,10 @@ class IncompleteJpeg(ValueError):
     """The file does not end with a JPEG end-of-image marker."""
 
 
+class Unreadable(ValueError):
+    """Pillow cannot decode the file, whatever it raised; the file itself is still there."""
+
+
 class Abandoned(Exception):
     """Nobody waits for the rendition any more."""
 

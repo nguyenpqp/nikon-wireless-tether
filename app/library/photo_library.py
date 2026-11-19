@@ -12,15 +12,13 @@ from collections.abc import Callable, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Literal
-
-from PIL import Image, ImageOps
+from typing import BinaryIO, Literal, TypeVar
 
 from ..system import trash
 from .exif import describe
-from .files import folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
-from .model import RENDITIONS, Added, Deleted, Deletion, Details, FellBehind, FolderChanged, IncompleteJpeg, Photo, Refused, Rendition
-from .render import _PARTIAL, _acquired, _encoded, _is_fresh, _mark_served, _partial
+from .files import cut_off_before, folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
+from .model import RENDITIONS, Added, Deleted, Deletion, Details, FellBehind, FolderChanged, IncompleteJpeg, Photo, Refused, Rendition, Unreadable
+from .render import _PARTIAL, _acquired, _is_fresh, _mark_served, _partial, _rendered
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +27,9 @@ RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
 DETAILS_KEPT = 1000
 EVENTS_KEPT = 1000
 TRIM_TO_FRACTION = 0.9
+
+T = TypeVar("T")
+Read = Literal["header", "pixels"]
 
 
 @dataclass
@@ -45,6 +46,9 @@ class PhotoLibrary:
         self._photos: list[Photo] = []
         self._by_name: dict[str, Photo] = {}
         self._details: OrderedDict[str, Details] = OrderedDict()
+        # The (mtime_ns, size) a photo had when Pillow failed on it, so it is not decoded again until the file changes.
+        # Keyed by what was read too: a photo whose pixels are broken can still have a readable header.
+        self._unreadable: dict[tuple[str, Read], tuple[int, int]] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._deleting = threading.Lock()
@@ -74,6 +78,7 @@ class PhotoLibrary:
             self._photos = found
             self._by_name = {p.name: p for p in found}
             self._details = OrderedDict()
+            self._unreadable = {}
             self._known_bytes = dict.fromkeys(RENDITIONS)
             if announce:
                 self._trim_soon_locked()
@@ -83,8 +88,13 @@ class PhotoLibrary:
         path = Path(path)
         if not has_jpeg_end_marker(path):
             raise IncompleteJpeg(path.name)
-        details = describe(path)
-        size = path.stat().st_size
+        stat = path.stat()
+        try:
+            details = self._decode(path.name, "header", _signature(stat), lambda: describe(path))
+        except Unreadable:
+            # Listed all the same, as a later scan lists it without opening it, and shown as a photo that cannot be drawn.
+            details = None
+        size = stat.st_size
         with self._lock:
             if not same_dir(path.parent, self.directory):
                 # An FTP session that logged in before a folder switch still writes under the old folder.
@@ -102,7 +112,8 @@ class PhotoLibrary:
             else:
                 self._photos[index] = photo
             self._by_name[photo.name] = photo
-            self._remember(photo.name, details)
+            if details is not None:
+                self._remember(photo.name, details)
             self._publish_locked(Added(self.epoch, photo))
         log.info("new photo %s", photo.name)
         return photo
@@ -138,7 +149,7 @@ class PhotoLibrary:
         return Deletion(deleted, failed)
 
     def _remove_file(self, path: Path, photo: Photo, permanent: bool) -> Literal["receiving", "failed"] | None:
-        targets = [path.parent / kind.dir / path.name for kind in RENDITIONS]
+        targets = _rendition_paths(path)
         with ExitStack() as held:
             # A render reads the source, which Windows will not move while it is open, and would write its rendition back after it was removed.
             for target in targets:
@@ -161,12 +172,7 @@ class PhotoLibrary:
                 with self._lock:
                     self._leaving.discard(photo.name)
                 return "failed"
-            for target in targets:
-                for leftover in (target, _partial(target)):
-                    try:
-                        leftover.unlink(missing_ok=True)
-                    except OSError as err:
-                        log.warning("cannot remove %s: %s", leftover, err)
+            _remove_renditions(targets)
         return None
 
     @contextmanager
@@ -192,12 +198,19 @@ class PhotoLibrary:
         with self._lock:
             if self.epoch != epoch:
                 return
+            # A photo can leave the listing by two ways at once, such as a delete while a viewer finds its file gone.
+            listed = {id(p) for p in self._photos}
+            deleted = [p for p in deleted if id(p) in listed]
+            if not deleted:
+                return
             gone = {id(p) for p in deleted}
             self._photos = [replace(p, index=i) for i, p in enumerate(p for p in self._photos if id(p) not in gone)]
             self._by_name = {p.name: p for p in self._photos}
             for p in deleted:
                 if p.name not in self._by_name:
                     self._details.pop(p.name, None)
+                    for read in ("header", "pixels"):
+                        self._unreadable.pop((p.name, read), None)
             self.epoch = uuid.uuid4().hex[:12]
             event = Deleted(epoch, self.epoch, tuple(p.index for p in deleted), len(self._photos))
             self._publish_locked(event)
@@ -261,9 +274,13 @@ class PhotoLibrary:
                 self._details.move_to_end(name)
             directory = self.directory
         if known is None:
+            path = directory / name
             try:
-                known = describe(directory / name)
-            except (OSError, ValueError) as err:
+                known = self._decode(name, "header", _signature(path.stat()), lambda: describe(path))
+            except (FileNotFoundError, Unreadable) as err:
+                self._unlist_if_lost(name, path, err)
+                return photo, Details()
+            except OSError as err:
                 log.warning("cannot read %s: %s", name, err)
                 return photo, Details()
             with self._lock:
@@ -281,32 +298,53 @@ class PhotoLibrary:
                 raise KeyError(name)
             return self.directory / name
 
+    def open(self, path: Path) -> BinaryIO:
+        """The file of a photo found by path(), open for reading; KeyError if it is gone, which also unlists it."""
+        try:
+            return path.open("rb")
+        except FileNotFoundError as err:
+            self._unlist_if_lost(path.name, path, err)
+            raise
+
     @contextmanager
     def rendition(self, name: str, kind: Rendition, abandoned: Callable[[], bool] | None = None) -> Iterator[Path]:
-        """Yields the rendition's file, made if missing or stale; trimming skips it until the block ends."""
+        """Yields the rendition's file, made if missing or stale; trimming skips it until the block ends.
+
+        KeyError if the photo is not listed or has just been unlisted, Unreadable if Pillow cannot draw it."""
         source = self.path(name)
         target = source.parent / kind.dir / name
         with self._claim(target) as claim:
-            if not _is_fresh(target, source, kind):
-                # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
-                with _acquired(claim.lock, abandoned):
-                    if not _is_fresh(target, source, kind):
-                        self._render(source, target, kind, abandoned)
+            try:
+                if not _is_fresh(target, source, kind):
+                    # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
+                    with _acquired(claim.lock, abandoned):
+                        if not _is_fresh(target, source, kind):
+                            self._render(name, source, target, kind, abandoned)
+                else:
+                    _mark_served(target)
+            except (FileNotFoundError, Unreadable) as err:
+                failure = err
             else:
-                _mark_served(target)
-            yield target
+                yield target
+                return
+        # Outside the claim, since unlisting removes this rendition and a delete takes the claims after its own lock.
+        self._unlist_if_lost(name, source, failure)
+        raise failure
 
-    def _render(self, source: Path, target: Path, kind: Rendition, abandoned: Callable[[], bool] | None) -> None:
+    def _render(self, name: str, source: Path, target: Path, kind: Rendition, abandoned: Callable[[], bool] | None) -> None:
+        signature = _signature(source.stat())
+
+        def render() -> bytes:
+            with _acquired(self._render_slots[kind], abandoned):
+                return _rendered(source, kind)
+
+        data = self._decode(name, "pixels", signature, render)
         target.parent.mkdir(exist_ok=True)
         partial = _partial(target)
         # A new file, never one already there: a symlink in its place would be written through, onto a file elsewhere.
         partial.unlink(missing_ok=True)
-        with _acquired(self._render_slots[kind], abandoned), Image.open(source) as image, partial.open("xb") as out:
-            # draft() makes the decoder scale by DCT, about 10x faster on 24 MP files.
-            image.draft("RGB", (kind.size, kind.size))
-            image = ImageOps.exif_transpose(image)
-            image.thumbnail((kind.size, kind.size))
-            out.write(_encoded(image.convert("RGB"), kind, image.info.get("icc_profile")))
+        with partial.open("xb") as out:
+            out.write(data)
         os.replace(partial, target)
         size = target.stat().st_size
         with self._lock:
@@ -318,6 +356,44 @@ class PhotoLibrary:
                     self._trim_soon_locked()
             elif known > self._caps[kind]:
                 self._trim_soon_locked()
+
+    def _decode(self, name: str, what: Read, signature: tuple[int, int], read: Callable[[], T]) -> T:
+        """A file that failed once fails at once, before waiting for a render slot, until its signature changes."""
+        with self._lock:
+            if self._unreadable.get((name, what)) == signature:
+                raise Unreadable(f"{name}: failed before")
+        try:
+            return read()
+        except Unreadable as err:
+            log.warning("cannot read %s: %s", name, err)
+            with self._lock:
+                self._unreadable[(name, what)] = signature
+            raise
+
+    def _unlist_if_lost(self, name: str, path: Path, failure: OSError | Unreadable) -> None:
+        """Raises KeyError once it has unlisted a photo whose file is gone, or cut short for good, the way a delete would."""
+        try:
+            if isinstance(failure, FileNotFoundError):
+                # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
+                lost = path.parent.is_dir() and not path.exists()
+            else:
+                lost = cut_off_before(path, time.time() - STILL_ARRIVING_SECONDS)
+        except OSError:
+            return
+        if not lost:
+            return
+        # A delete moving this file away unlists its whole batch at the end, which a new epoch from here would cancel.
+        with self._deleting:
+            with self._lock:
+                photo, epoch = self._by_name.get(name), self.epoch
+                moved = not same_dir(path.parent, self.directory)
+            if moved:
+                return
+            if photo is not None:
+                log.info("unlisting %s: %s", name, "its file is gone" if isinstance(failure, FileNotFoundError) else "not a whole JPEG")
+                self._unlist(epoch, [photo])
+                _remove_renditions(_rendition_paths(path))
+        raise KeyError(name)
 
     def set_cap(self, kind: Rendition, cap_bytes: int) -> None:
         with self._lock:
@@ -393,12 +469,32 @@ class PhotoLibrary:
         return True
 
 
+def _signature(stat: os.stat_result) -> tuple[int, int]:
+    return stat.st_mtime_ns, stat.st_size
+
+
+def _rendition_paths(path: Path) -> list[Path]:
+    return [path.parent / kind.dir / path.name for kind in RENDITIONS]
+
+
+def _remove_renditions(targets: list[Path]) -> None:
+    for target in targets:
+        for leftover in (target, _partial(target)):
+            try:
+                leftover.unlink(missing_ok=True)
+            except OSError as err:
+                log.warning("cannot remove %s: %s", leftover, err)
+
+
 def _scan(directory: Path) -> list[Photo]:
     found = []
     now = time.time()
     for entry in list_jpegs(directory):
         try:
             stat = entry.stat()
+            # Nothing at all to show, such as an upload cut off by a crash before its first byte reached the disk.
+            if not stat.st_size:
+                continue
             # Listed now, a photo still arriving would never be announced once whole; the upload or the watcher adds it then.
             if now - stat.st_mtime < STILL_ARRIVING_SECONDS and not has_jpeg_end_marker(Path(entry.path)):
                 continue

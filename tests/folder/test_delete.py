@@ -62,7 +62,7 @@ class DeleteTests(AppCase):
             finish.wait(5)
             return transpose(image)
 
-        with mock.patch("app.library.photo_library.ImageOps.exif_transpose", side_effect=slow_transpose):
+        with mock.patch("app.library.render.ImageOps.exif_transpose", side_effect=slow_transpose):
             render = threading.Thread(target=lambda: self.http_get("/previews/DSC_0000.JPG"))
             render.start()
             self.addCleanup(render.join)
@@ -222,6 +222,30 @@ class DeleteTests(AppCase):
         with self.assertRaises(RuntimeError):
             self.library.delete(self.epoch(), [1, 2], permanent=False)
         self.assertEqual(self.listed(), [(0, "DSC_0000.JPG"), (1, "DSC_0002.JPG"), (2, "DSC_0003.JPG")])
+
+    def test_a_viewer_asking_for_a_photo_mid_delete_does_not_keep_the_rest_listed(self):
+        """A viewer that asks for a photo the delete has just moved finds its file gone; that must not stop the delete unlisting its batch."""
+        moved, release = threading.Event(), threading.Event()
+
+        def slow_move(path):
+            shutil.move(path, self.trash_dir / path.name)
+            moved.set()
+            release.wait(5)
+
+        self.trash_move.side_effect = slow_move
+        deleting = threading.Thread(target=lambda: self.delete([0, 1]))
+        deleting.start()
+        self.addCleanup(deleting.join)
+        self.assertTrue(moved.wait(5))
+        statuses = []
+        asking = threading.Thread(target=lambda: statuses.append(self.http_get("/photos/DSC_0000.JPG")[0]))
+        asking.start()
+        time.sleep(0.3)
+        release.set()
+        deleting.join(10)
+        asking.join(10)
+        self.assertEqual(statuses, [404])
+        self.assertEqual([name for _, name in self.listed()], ["DSC_0002.JPG", "DSC_0003.JPG"])
 
     def test_photo_already_removed_by_hand_leaves_the_listing(self):
         (self.photos_dir / "DSC_0000.JPG").unlink()

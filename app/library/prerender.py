@@ -4,7 +4,7 @@ import logging
 import queue
 import threading
 
-from .model import RENDITIONS, Added, FolderChanged, Rendition
+from .model import RENDITIONS, Added, FolderChanged, Rendition, Unreadable
 from .photo_library import PhotoLibrary
 
 log = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ class Prerenderer:
         try:
             with self.library.rendition(name, kind):
                 pass
-        except KeyError:
+        except (KeyError, Unreadable):
             pass
         except Exception as err:
             log.warning("cannot render %s %s: %s", kind.dir, name, err)

@@ -8,8 +8,9 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
+from .exif import decoded
 from .model import Abandoned, Rendition
 
 log = logging.getLogger(__name__)
@@ -51,6 +52,15 @@ def _is_fresh(target: Path, source: Path, kind: Rendition) -> bool:
         return False
     made = target.stat()
     return made.st_mtime >= source.stat().st_mtime and made.st_size <= kind.max_bytes
+
+
+def _rendered(source: Path, kind: Rendition) -> bytes:
+    with decoded(source) as image:
+        # draft() makes the decoder scale by DCT, about 10x faster on 24 MP files.
+        image.draft("RGB", (kind.size, kind.size))
+        image = ImageOps.exif_transpose(image)
+        image.thumbnail((kind.size, kind.size))
+        return _encoded(image.convert("RGB"), kind, image.info.get("icc_profile"))
 
 
 def _encoded(image: Image.Image, kind: Rendition, icc: bytes | None) -> bytes:

@@ -60,7 +60,7 @@ function renderChrome() {
   const isLive = idx === seq.newest();
   const inGrid = viewName() === "grid";
   $("empty").hidden = n > 0;
-  $("no-likes").hidden = !likes.filter || shown > 0 || n === 0 || !lookupSettled();
+  $("no-likes").hidden = !likes.filter || shown > 0 || n === 0 || !lookupSettled() || (idx !== null && !inGrid);
   $("count").textContent = likes.filter ? `${shown} ảnh đã thích` : n ? `${n} ảnh` : "";
   $("liked-only").hidden = !likes.filter && (n === 0 || likes.names.size === 0);
   $("liked-only").setAttribute("aria-pressed", String(likes.filter));
@@ -72,8 +72,9 @@ function renderChrome() {
     b.disabled = live === "live";
     labelButton(b, LIVE_LABELS[live]);
   }
-  $("bar").classList.toggle("blank", n === 0);
-  if (n === 0) $("details").hidden = true;
+  const blank = n === 0 || (shown === 0 && idx === null);
+  $("bar").classList.toggle("blank", blank);
+  if (blank) $("details").hidden = true;
   else if ($("info-toggle").getAttribute("aria-expanded") === "true") $("details").hidden = false;
   const p = idx === null ? null : state.photos[idx];
   if (p) renderInfo(p);

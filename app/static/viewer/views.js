@@ -33,7 +33,7 @@ function applyMode() {
   renderView();
   if (!changed) return;
   if (mode === "single") {
-    const i = state.current ?? seq.newest();
+    const i = state.current !== null && seq.has(state.current) ? state.current : seq.newest();
     if (i !== null) select(i);
   } else if (mode === "grid") revealTile();
   renderChrome();

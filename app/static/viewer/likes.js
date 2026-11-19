@@ -1,6 +1,6 @@
 // File names only, kept in this browser under the id the server gives: the album's, or on the admin's page the folder's.
 // version moves whenever the names or the loaded photos change, and is all the filtered order needs to know of them.
-// pick: single mode is to move to the newest liked photo once one is loaded, since the filter hid the one on screen.
+// pick: single mode is to move to the newest shown photo once one is loaded, since the order changed under the one on screen.
 const likes = { key: null, names: new Set(), filter: false, version: 0, pick: false };
 
 function readLikes() {
@@ -24,12 +24,26 @@ function useLikes(id) {
   for (const list of lists) list.mark();
 }
 
-// Read again before writing, so a like made meanwhile in another tab of the same album is kept; without storage the set lives as long as the page.
-function changeLikes(change) {
-  const names = readLikes() ?? likes.names;
-  change(names);
+// Another tab of the same album may have changed the list since; without storage the set lives as long as the page.
+function rereadLikes() {
+  const names = readLikes();
+  if (!names) return;
+  // Names this page has not looked up yet.
+  if ([...names].some((n) => !likes.names.has(n))) lookup = {};
   likes.names = names;
-  store(likes.key, JSON.stringify([...names]));
+  likes.version++;
+}
+
+function changeLikes(change) {
+  rereadLikes();
+  change(likes.names);
+  store(likes.key, JSON.stringify([...likes.names]));
+}
+
+// Only loaded photos have a name here; the rest drop out at the next filtered lookup.
+function forgetLikes(indexes) {
+  const gone = indexes.map((i) => state.photos[i]?.name).filter((n) => likes.names.has(n));
+  if (gone.length) changeLikes((names) => gone.forEach((n) => names.delete(n)));
 }
 
 const isLiked = (p) => !!p && likes.names.has(p.name);
@@ -102,6 +116,7 @@ function setFilter(on) {
   if (on === likes.filter) return;
   // A pick the other order hides would still be deleted.
   if (sel.on) setSelecting(false);
+  if (on) rereadLikes();
   likes.filter = on;
   // A failed lookup gets a fresh try when the viewer turns the filter on again.
   if (on && !lookup.ok) lookup = {};
@@ -111,16 +126,24 @@ function setFilter(on) {
   else grid.scrollTop = 0;
   for (const list of lists) list.render();
   if (kept) stripList.reveal(i, false);
-  likes.pick = on && !kept && state.mode === "single";
+  likes.pick = !kept && state.mode === "single";
   renderChrome();
   pickLiked();
 }
 
 // Also after a reset, which leaves single mode with no photo and grow does not follow while filtered.
 function pickLiked() {
-  if (!likes.filter || state.mode !== "single" || !(likes.pick || state.current === null) || seq.newest() === null) return;
-  likes.pick = false;
-  goLive();
+  if (state.mode !== "single" || !(likes.pick || state.current === null)) return;
+  if (seq.newest() !== null) {
+    likes.pick = false;
+    goLive();
+  } else if (likes.pick && lookupSettled()) {
+    // Nothing liked is left on the server, and the photo on screen never was.
+    likes.pick = false;
+    state.current = wanted = null;
+    clearPhoto();
+    renderChrome();
+  }
 }
 
 $("like").onclick = () => state.current !== null && toggleLike(state.photos[state.current]);

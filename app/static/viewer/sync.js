@@ -50,6 +50,7 @@ function clearPhoto() {
 // indexes is ascending and in state.epoch; the photos left keep their order, renumbered from 0.
 function removePhotos({ indexes, next_epoch, total }) {
   const gone = new Set(indexes);
+  forgetLikes(indexes);
   const below = (i) => {
     let lo = 0;
     let hi = indexes.length;

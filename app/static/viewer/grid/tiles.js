@@ -143,15 +143,16 @@ function tileList(el, pick) {
       anchor = null;
       return { top: true };
     }
-    if (anchor?.pos !== p) {
+    // Stamped in the other order, the photo at this offset is another one.
+    if (anchor?.pos !== p || anchor.filter !== likes.filter) {
       const v = Math.max(0, Math.floor((p - geo.start) / geo.step)) * geo.lanes;
-      anchor = { index: seq.at(seq.count() - 1 - v), offset: lineStart(v) - p };
+      anchor = { index: seq.at(seq.count() - 1 - v), offset: lineStart(v) - p, filter: likes.filter };
     }
     return anchor;
   }
 
   function restore(a) {
-    if (a && !a.top) {
+    if (a && !a.top && seq.count() > 0) {
       render();
       setPos(lineStart(seq.count() - 1 - seq.rank(a.index)) - a.offset);
       a.pos = pos();

@@ -1,0 +1,127 @@
+# API HTTP của Nikon Tether
+
+Trang `nikon_tether/static/index.html` là một trang duy nhất, gọi các route dưới đây. Hướng dẫn dùng nằm trong [README](../README.md), còn cách các phần bên trong nối với nhau nằm trong [architecture.md](architecture.md).
+
+## API danh sách ảnh
+
+Trang xem ảnh dùng các route dưới đây, với đường dẫn tương đối, nên cùng một trang chạy ở `/` (trình xem trong LAN) và ở `/a/<mã>/` (album; mọi route bên dưới nằm sau tiền tố đó).
+
+Ngoài `/events`, trang hỏi `GET api/photos?limit=1` mỗi 10 giây (khi tab đang hiện), khi tab hiện lại, khi cửa sổ được chọn, khi có mạng lại, và khi luồng sự kiện bị server từ chối; `epoch` hoặc `total` khác với trang đang có thì nó đồng bộ lại. Trả `403` thì trang tải lại, để hiện trang báo link không dùng được. Trả `503` (thư mục album tạm thời không đọc được) thì trang giữ nguyên và hỏi lại lần sau.
+
+Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính từ ảnh cũ nhất (0). Khi lập danh sách, ảnh có sẵn được xếp theo giờ sửa file rồi theo tên; ảnh mới tới nhận index kế tiếp. Danh sách được gọi tên bằng `epoch` (một chuỗi bất kỳ), và trong một `epoch` index của một ảnh không bao giờ đổi. `epoch` đổi khi danh sách được lập lại (khởi động, đổi thư mục) và khi xóa ảnh: các ảnh còn lại giữ thứ tự, được đánh số lại liền từ 0. Trang thấy `epoch` lạ thì bỏ mọi index đã biết và tải lại từ đầu; riêng khi xóa ảnh, sự kiện `photos-deleted` cho trang tự đánh số lại mà không phải tải lại.
+
+- `GET /api/photos?before=<i>&limit=<n>`: các ảnh có index từ `max(0, b - n)` tới `b - 1`, với `b` là `before` kẹp vào 0 tới `total` (thiếu `before` thì `b = total`, tức các ảnh mới nhất). `limit` mặc định 200, kẹp vào 1 tới 1000. Tham số không phải số nguyên thì `400`. Ảnh cũ trước, mới sau:
+
+  ```json
+  {"epoch": "3f9c1a2b7d4e", "total": 10000,
+   "photos": [{"index": 9999, "name": "DSC_9999.JPG", "received_at": 1794988987.22, "bytes": 10483210}]}
+  ```
+
+  `received_at` là giây Unix: giờ sửa file với ảnh có sẵn, giờ nhận với ảnh mới. Trang thêm nó vào URL ảnh (`?v=`) để trình duyệt giữ ảnh trong cache. Danh sách không mở file ảnh nên không có EXIF.
+- `GET /api/photos/<tên>`: các trường trên, cộng `width` và `height` (đã xoay theo EXIF Orientation) và `exif` gồm `model`, `lens`, `shutter` (như `"1/250"`), `aperture` (như `"f/2.8"`), `iso` (số nguyên), `focal_length` (như `"50mm"`). Trường nào không đọc được thì là `null`. Các trường này nằm ở đầu file, nên ảnh bị cắt ngắn vẫn có chúng; file không mở được như JPEG thì mọi trường đó `null`. Tên không có trong danh sách thì `404`. Trang gọi route này khi hiện một ảnh, và cho hai ảnh hai bên.
+- `GET /events` (Server-Sent Events). Server gửi `retry: 2000` khi mở luồng, rồi các sự kiện sau:
+  - `photo-added` có data là một mục của danh sách như trên cộng `epoch` của danh sách đó, với `index` bằng `total` trước đó, hoặc bằng index của một ảnh đã có khi file của nó đổi cỡ (với `--no-ftp`, lúc server FTP kia tải tiếp một ảnh bị ngắt từ trước khi khởi động). Khi đó trang thay mục đó, giữ nguyên chỗ của nó. Trang thấy `index` lớn hơn số ảnh nó biết thì tự tải phần thiếu.
+  - `folder-changed` có data `{"name": "<tên thư mục>", "epoch": "<epoch mới>"}`.
+  - `photos-deleted` có data `{"epoch": "<epoch cũ>", "next_epoch": "<epoch mới>", "indexes": [3, 7, 8], "total": 97}`, với `indexes` (tăng dần) là index trong `epoch` cũ của các ảnh vừa bị xóa và `total` là số ảnh còn lại. Ảnh có index `i` không bị xóa có index mới `i - (số phần tử của indexes nhỏ hơn i)`. Trang đang ở `epoch` cũ thì đánh số lại các ảnh, lựa chọn và chỗ cuộn của nó theo cách đó rồi dùng `next_epoch`; trang đã ở `next_epoch` thì bỏ qua; trang ở `epoch` khác thì tải lại từ đầu.
+  - `camera` có data là trạng thái máy ảnh, gửi ngay khi luồng mở và mỗi khi trạng thái đổi, ví dụ `{"state": "connected", "last_sent": 1763441300.2}`. `state` là `connected` (máy ảnh đang có phiên FTP đã đăng nhập), `idle` (đã đăng nhập ít nhất một lần, giờ không còn phiên nào), `none` (chưa đăng nhập lần nào từ khi server FTP khởi động), `ftp_down` (server FTP đang dừng, xem mã `ftp_down` ở [API của trang quản trị](#api-của-trang-quản-trị)) hoặc `ftp_off` (`--no-ftp`). `last_sent` là giây Unix lúc ảnh cuối cùng từ máy ảnh được nhận, hoặc `null`. Cả hai về `none` và `null` mỗi khi server FTP khởi động lại. Luồng mở từ loopback nhận thêm các trường của `GET /api/admin/status`; luồng từ máy khác không bao giờ có IP hay lần đăng nhập sai. Luồng của album không bao giờ nhận `camera`. Trang ẩn chấm máy ảnh cho tới khi nhận sự kiện này, nên server không gửi nó thì trang vẫn chạy.
+  - `share` (data `{}`), chỉ cho luồng từ loopback, xem `GET /api/admin/share` bên dưới.
+
+  Khi không có sự kiện, server gửi một dòng chú thích `: heartbeat` mỗi 15 giây. Trên cổng album, một người xem mở quá 16 luồng thì luồng mới nhận `429`.
+- `GET /thumbs/<tên>` (cạnh dài 320px, tối đa 15.000 byte), `GET /previews/<tên>` (1500px, tối đa 200.000 byte; ảnh quá nhiều chi tiết thì cạnh dài nhỏ hơn), `GET /photos/<tên>` (file gốc): JPEG, `Cache-Control: private, max-age=21600` (trình duyệt giữ tối đa 6 giờ, để dùng lâu với nhiều ảnh không dồn cache). Ảnh thu nhỏ và ảnh xem trước được làm khi được hỏi lần đầu (ảnh mới tới thì làm ngay), nên lần hỏi đầu có thể chậm. Ảnh hỏng trả `500`.
+
+  Giới hạn `.thumbs` và `.previews`: mỗi lần trả một file có sẵn, server ghi giờ đó vào atime của file (giữ nguyên mtime, vì mtime so với ảnh gốc cho biết file còn đúng không). Khi tổng cỡ các file trong một thư mục đó của thư mục ảnh đang dùng vượt mức của nó (`.previews`: `preview_cache_mb` × 1048576 byte; `.thumbs`: 256 MiB), server xóa các file có atime cũ nhất cho tới khi tổng còn dưới 90% mức đó, chạy nền nên không request nào phải chờ. Việc kiểm tra chạy lúc khởi động, khi đổi thư mục, khi đổi mức, và mỗi lần một file mới làm xong đẩy tổng đã biết qua mức. Cùng lúc đó, file `.tmp` (ảnh làm dở bị bỏ lại sau một lần tắt đột ngột hay đầy đĩa) bị xóa. Không xóa file đang được làm, đang được gửi cho một trình xem hay đang bị xóa cùng ảnh gốc, và không đụng tới gì ngoài hai thư mục đó.
+
+  Các giới hạn khác, để chạy lâu không phình bộ nhớ: mỗi luồng `/events` giữ tối đa 1000 sự kiện chưa gửi; trình xem chậm hơn thế bị đóng luồng và tự kết nối lại, rồi tải lại danh sách như sau khi mất mạng. Tối đa 128 luồng `/events` cùng lúc: luồng thứ 129 đóng luồng cũ nhất, vì một tab bỏ quên vẫn giữ luồng của nó mãi. Server trình xem nhận tối đa 256 kết nối cùng lúc (kết nối thứ 257 nhận `503` với `Retry-After: 2`) và đóng kết nối không gửi gì trong 60 giây; một điện thoại đang xem lưới giữ khoảng 6 kết nối. Trang gặp `503` thì hỏi lại sau `Retry-After` (ảnh thì sau 2 giây, vì thẻ ảnh không đọc được header), gấp đôi thời gian chờ mỗi lần, tối đa 3 lần; trong lúc chờ, hàng đợi ảnh thu nhỏ dừng hẳn. Trên macOS và Linux, tether nâng giới hạn file mở của nó lên đủ cho mỗi kết nối một file đang gửi. Server FTP giữ tối đa 64 socket, tính cả cổng nghe và kết nối dữ liệu (quá thì `421`), và 8 phiên mỗi IP: phiên thứ 9 từ cùng một IP đóng phiên cũ nhất của IP đó, vì máy ảnh rớt Wi-Fi để lại phiên trông như còn mở tới 5 phút. Server nhớ EXIF của 1000 ảnh xem gần nhất, và khi ảnh tới nhanh hơn tốc độ làm ảnh thu nhỏ thì chỉ làm trước cho 500 ảnh mới nhất; ảnh cũ hơn được làm khi có trình xem mở.
+
+## API của trang quản trị
+
+Phần quản trị của trang `nikon_tether/static/index.html` dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; `album: true` trên trang album, với `name` là tên album) và `GET /qrcode.js` (file `nikon_tether/static/qrcode.js`, chỉ trang quản trị tải).
+
+`GET /api/folder` trả `{"name": ..., "path": ..., "can_change": ..., "local": ..., "album": ...}`. `path` là đường dẫn đầy đủ trên trang quản trị và `null` ở mọi nơi khác. `can_change` là `true` chỉ trên trang quản trị khi không chạy `--no-ftp`.
+
+Mọi route quản trị chỉ trả lời khi kết nối đến từ loopback (`127.0.0.0/8`, `::1`); máy khác nhận `403`. Route ghi còn yêu cầu header `Origin` là `http://localhost:<cổng>`, `http://127.0.0.1:<cổng>` hoặc `http://[::1]:<cổng>` với đúng cổng trình xem, và `Content-Type: application/json`; thiếu thì `403`. Header `Host` phải là `localhost` hoặc một địa chỉ IP (chặn DNS rebinding), như mọi route khác. Thứ tự kiểm tra: `Host`, route có tồn tại (`404`), nguồn gửi (`403`), rồi mới phân tích body JSON.
+
+Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. Mọi cổng là số nguyên JSON (không nhận `true`, `21.0` hay chuỗi).
+
+```json
+{
+  "http_port": 8080,
+  "preview_cache_mb": 1024,
+  "ftp": {"user": "nikon", "password": "12345678", "port": 2121, "passive_ports": [60000, 60100]}
+}
+```
+
+| Trường | Quy tắc |
+| --- | --- |
+| `http_port`, `ftp.port` | 1 đến 65535 |
+| `ftp.user` | 1 đến 32 ký tự `A-Z a-z 0-9 . _ -`, không phải `anonymous` (không phân biệt hoa thường) |
+| `ftp.password` | 4 đến 32 ký tự ASCII in được từ `!` (0x21) tới `~` (0x7E), tức không có dấu cách |
+| `ftp.passive_ports` | mảng `[thấp, cao]`, 1024 ≤ thấp ≤ cao ≤ 65535 |
+| `preview_cache_mb` | số nguyên MB từ 100 đến 1048576, có cả khi `ftp` là `null`; đổi nó không khởi động lại FTP |
+| giữa các trường | `ftp.port` khác `http_port`; cả hai nằm ngoài dải PASV |
+
+`GET /api/admin/settings` trả `200`:
+
+```json
+{"settings": {...settings...}, "addresses": ["192.168.1.20"], "saved": true}
+```
+
+`addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address và mã QR `http://<ip>:<http_port>`. `saved` là `false` khi lần lưu gần nhất đã áp dụng nhưng không ghi được vào file cấu hình.
+
+`GET /api/admin/status` trả `200` với trạng thái máy ảnh: các trường của sự kiện `camera` trên `/events`, cộng `ip` và `at` (giây Unix) của lần đăng nhập thành công gần nhất khi `state` là `connected` hoặc `idle`. Có thêm trạng thái `login_failed` khi không còn phiên nào mà lần đăng nhập gần nhất bị từ chối, với `ip`, `at` và `wrong` của lần đó; trạng thái này còn tới lần đăng nhập thành công sau. Mật khẩu đã thử không bao giờ có trong đây. Trạng thái về `none` mỗi khi cài đặt FTP đổi, và là `ftp_down` khi server FTP đang dừng (xem mã `ftp_down` bên dưới). Trang quản trị không gọi route này mà đọc cùng dữ liệu đó từ `/events`.
+
+```json
+{"camera": {"state": "none", "last_sent": null}}
+{"camera": {"state": "ftp_down", "last_sent": null}}
+{"camera": {"state": "ftp_off", "last_sent": null}}
+{"camera": {"state": "connected", "last_sent": null, "ip": "192.168.1.31", "at": 1763441234.5}}
+{"camera": {"state": "idle", "last_sent": 1763441300.2, "ip": "192.168.1.31", "at": 1763441234.5}}
+{"camera": {"state": "login_failed", "last_sent": null, "ip": "192.168.1.31", "at": 1763441230.1, "wrong": "password"}}
+```
+
+`wrong` là `"user"` khi tên đăng nhập không khớp, ngược lại là `"password"`.
+
+`GET /api/admin/share` trả `200` với thẻ chia sẻ:
+
+```json
+{"on": true, "listening": true, "error": null, "port": 8090, "addresses": ["192.168.1.20"], "platform": "darwin",
+ "remote": {"state": "on", "url": "https://may-anh.tail1234.ts.net", "detail": null},
+ "albums": [{"id": "a1b2c3d4", "name": "Đám cưới", "path": "/Users/me/Pictures/Cuoi", "secret": "Kq3vX9tLm2PzR7wY5nB8cD1e", "count": 1500}]}
+```
+
+`remote` là `null` khi chia sẻ tắt. `remote.state` là `on`, `off` (Tailscale sẵn sàng, Funnel chưa trỏ vào cổng album), `missing`, `stopped`, `needs_login`, `no_https`, `no_funnel`, `port_blocked`, `busy` (443 đang chia sẻ thứ khác), `stale` (Funnel còn trỏ vào cổng album cũ của chương trình; bật lại sẽ chuyển nó) hoặc `failed` (với `detail` là dòng lỗi của tailscale). `count` là `null` khi thư mục album không còn. `error` là `port_in_use` khi cổng album đang bị chương trình khác dùng. Link của album là `remote.url + "/a/" + secret + "/"` và `http://<địa chỉ>:<port>/a/<secret>/`. Luồng `/events` từ loopback nhận sự kiện `share` (data `{}`) mỗi khi thẻ này có thể đã đổi; trang hỏi lại route trên.
+
+Các route ghi của thẻ, cùng điều kiện như mọi route ghi, body là object JSON, trả `200` với cùng body như trên:
+
+- `POST /api/admin/share/on`, `POST /api/admin/share/off`: bật hoặc tắt chia sẻ. Bật lại khi đang bật thì chỉ kiểm tra lại Tailscale và bật Funnel nếu cần.
+- `POST /api/admin/share/albums/add` (body `{}`): mở hộp thoại chọn thư mục trên máy này (`409` khi một hộp thoại đang mở); bấm hủy thì không đổi gì.
+- `POST /api/admin/share/albums/rename` `{"id": "...", "name": "..."}`, `.../albums/link` `{"id": "..."}` (đổi mã), `.../albums/remove` `{"id": "..."}`.
+
+Lỗi trả `{"error": "<mã>"}`: `400` `invalid_name` (tên 1 đến 80 ký tự in được) hoặc `not_a_folder`, `404` `no_album`, `404` `no_action` (route không có trong danh sách trên), `409` `duplicate` (thư mục đã là một album), `500` `unsaved` (không ghi được file cấu hình: album không đổi, bật chia sẻ không có tác dụng, còn tắt chia sẻ vẫn tắt ngay nhưng lần chạy sau lại bật).
+
+`POST /api/admin/settings` với body là settings đầy đủ:
+
+- `200` với cùng body như `GET /api/admin/settings`, khi đã áp dụng xong. Nếu `http_port` đổi, server đã mở cổng mới trước khi trả lời và đóng cổng cũ (kể cả các luồng `/events` đang mở) ngay sau khi trả lời. Trang chuyển sang cổng mới, cùng tên host.
+- `400` với `{"errors": {"<trường>": "<mã>"}}` khi có lỗi. Cài đặt đang chạy giữ nguyên và server cũ vẫn chạy, trừ khi có mã `ftp_down`. Nếu lỗi xảy ra khi đổi FTP trên cùng cổng, server FTP cũ đã được khởi động lại nên máy ảnh phải đăng nhập lại. Nếu FTP đang dừng từ một lần lưu trước, mọi lần lưu đều thử mở lại nó; còn dừng thì `/api/admin/status` vẫn báo `ftp_down`. Trường là `http_port`, `preview_cache_mb`, `ftp.user`, `ftp.password`, `ftp.port`, `ftp.passive_ports`; `ftp` khi có `ftp` mà FTP đang tắt hoặc ngược lại; `""` cho lỗi của cả lần lưu, với mã `invalid` (body không phải một object JSON), `folder_missing` (thư mục ảnh không còn, mà FTP cần nó để khởi động lại; server cũ vẫn chạy) hoặc `ftp_down` (server FTP cũ đã dừng để nhường cổng và không mở lại được; máy ảnh không gửi được ảnh cho tới khi một lần lưu sau thành công, kể cả lưu lại đúng các giá trị cũ). Mã là `invalid` (sai quy tắc), `conflict` (trùng cổng khác), `held` (cổng đang được server kia của chính chương trình giữ, ví dụ đổi chỗ cổng FTP và cổng trình xem trong một lần lưu; cổng mới luôn được mở trước khi cổng cũ đóng nên việc này phải làm qua hai lần lưu), `in_use` (cổng đang có chương trình khác dùng), `unavailable` (không mở được cổng vì lý do khác), hoặc `reserved` (`ftp.user` là `anonymous`: pyftpdlib cho tên này đăng nhập với mật khẩu bất kỳ). Trang tự viết câu báo lỗi tiếng Việt từ mã.
+- `409` khi một lần lưu khác đang được áp dụng.
+- `500` với một dòng chữ khi lỗi không lường trước; server cũ đã được mở lại như trước lần lưu, chi tiết nằm trong log ở Terminal.
+
+Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200` với `"saved": false`; lỗi được ghi vào log ở Terminal. Lần lưu sau, kể cả lưu lại đúng các giá trị đó, ghi lại những giá trị chưa ghi được.
+
+`POST /api/folder/choose` (body `{}`) mở hộp thoại chọn thư mục trên máy này. Bấm hủy thì trả `200` với `{"changed": false}`. Chọn xong thì server chuyển sang thư mục đó, nhớ nó cho lần sau, và trả `200` với `{"changed": true}` cộng các trường của `GET /api/folder`; mọi luồng `/events` nhận `folder-changed`. `403` khi chạy `--no-ftp`, `409` khi một hộp thoại đang mở, `500` khi không dùng được thư mục đã chọn.
+
+`POST /api/folder/open` (body `{}`) mở thư mục đang dùng trong Finder hoặc Explorer và trả `204`; không mở được thì `500`.
+
+`GET /api/folder/trash` trả `200` với `{"trash": true}` khi ổ chứa thư mục đang dùng có Thùng rác, `{"trash": false}` khi không. Trang hỏi route này mỗi lần mở hộp thoại xóa.
+
+`POST /api/photos/delete` (là route ghi, cùng điều kiện loopback, `Origin` và `Content-Type` như trên; có cả khi chạy `--no-ftp`) với body:
+
+```json
+{"epoch": "3f9c1a2b7d4e", "indexes": [3, 7, 8], "permanent": false}
+```
+
+`epoch` và `indexes` là những gì trang thấy khi mở hộp thoại hỏi lại; `permanent` là `true` khi hộp thoại đã nói ảnh sẽ bị xóa vĩnh viễn (tức `GET /api/folder/trash` trả `false`). Body tới 1 MiB; các route ghi khác nhận tới 64 KiB.
+
+- `200` với `{"deleted": ["DSC_0003.JPG"], "failed": [{"name": "DSC_0007.JPG", "reason": "receiving"}]}`. Mỗi ảnh được chuyển vào Thùng rác (hoặc xóa hẳn khi `permanent`), ảnh thu nhỏ và ảnh xem trước của nó bị xóa, rồi danh sách được đánh số lại dưới `epoch` mới và mọi luồng `/events` nhận `photos-deleted` (chỉ khi có ít nhất một ảnh bị xóa). Ảnh mà file đã không còn trong thư mục cũng tính là đã xóa. `reason` là `receiving` (cỡ file khác với danh sách, tức còn đang được ghi) hoặc `failed` (Thùng rác hay ổ đĩa từ chối; chi tiết trong log ở Terminal). Ảnh không xóa được vẫn ở trong danh sách.
+- `409` với `{"error": "stale"}` khi `epoch` không còn là danh sách hiện tại (ảnh vừa bị xóa từ trang khác, hoặc đã đổi thư mục): index lúc đó có thể trỏ tới ảnh khác, nên không ảnh nào bị xóa. `{"error": "trash"}` khi `permanent` không khớp với việc ổ có Thùng rác hay không.
+- `400` khi body sai dạng (`indexes` phải là mảng số nguyên JSON, `permanent` là `true`/`false`) hoặc có index ngoài danh sách.

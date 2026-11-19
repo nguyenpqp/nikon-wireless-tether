@@ -1,0 +1,282 @@
+# Kiến trúc của Nikon Tether
+
+Tài liệu này dành cho người sửa mã. Nó mô tả mã ở commit hiện tại của nhánh, gồm các module, thread nào chạy gì và dùng chung gì, ảnh đi từ máy ảnh tới trình duyệt ra sao, và các giới hạn giữ cho chương trình chạy lâu không phình. Hướng dẫn dùng nằm trong [README](../README.md), các route HTTP nằm trong [api.md](api.md).
+
+Chương trình là một process Python duy nhất, không có database và không có bước build. Trạng thái bền nằm ở thư mục ảnh (cùng `.thumbs` và `.previews` trong đó) và ở file cấu hình `~/.nikon-tether.json`. Mọi thứ khác nằm trong bộ nhớ và được dựng lại khi khởi động.
+
+## Các module
+
+| File | Nội dung |
+| --- | --- |
+| `tether.py` | Điểm vào. Đọc cờ dòng lệnh, ghép chúng với `~/.nikon-tether.json` (`resolve_settings`, `resolve_password`, `resolve_photo_dir`, `resolve_share_port`), nâng giới hạn file mở (`raise_open_file_limit`), dựng các service, in hướng dẫn rồi chờ Ctrl+C. |
+| `nikon_tether/config.py` | `ConfigFile`, nơi duy nhất ghi file cấu hình. |
+| `nikon_tether/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
+| `nikon_tether/library.py` | `PhotoLibrary` (danh sách ảnh của một thư mục, epoch, sự kiện, ảnh thu nhỏ và ảnh xem trước), `Rendition`, `Prerenderer`, `FolderWatcher`, đọc EXIF. |
+| `nikon_tether/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào thư mục cache và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
+| `nikon_tether/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
+| `nikon_tether/web.py` | `ViewerServer` (trình xem trong LAN và trang quản trị), `AlbumServer` (cổng album), `Role`, bảng route `_GET_ROUTES` và `_POST_ROUTES`, `RateLimit`. |
+| `nikon_tether/share.py` | `Albums` (album đã lưu và thư viện ảnh của từng album), `Share` (bật tắt cổng album), `Tailscale` (gọi CLI `tailscale` để bật tắt Funnel). |
+| `nikon_tether/trash.py` | Chuyển file vào Thùng rác bằng thư viện chuẩn: `NSFileManager trashItemAtURL` trên macOS, `SHFileOperationW` với `FOF_ALLOWUNDO` trên Windows (cả hai qua ctypes), thùng rác freedesktop trên Linux. |
+| `nikon_tether/netaddr.py` | `local_ipv4_addresses()` đọc danh sách card mạng (qua ctypes, `getifaddrs` hoặc `GetAdaptersAddresses`), nên IP trong Wi-Fi của máy ảnh hiện ra dù mạng đó không có gateway. |
+| `nikon_tether/folder_dialog.py` | Hộp thoại chọn thư mục (`osascript` trên macOS, tkinter ở nơi khác) và mở thư mục trong Finder hoặc Explorer. |
+| `nikon_tether/static/index.html` | Toàn bộ giao diện trong một file: HTML, CSS và JavaScript, không framework. Cùng một file phục vụ trình xem, trang quản trị và trang album. |
+| `nikon_tether/static/qrcode.js` | qrcode-generator 1.4.4 (MIT), vẽ mã QR trên trang quản trị. |
+
+Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh xem trước đã lưu có hiệu lực. `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.
+
+## Thread và thứ chúng dùng chung
+
+Mọi thread mà chương trình tạo ra đều là daemon thread của `threading`. Không có asyncio.
+
+| Tên thread | Ai tạo | Việc |
+| --- | --- | --- |
+| main | `tether.main` | Chờ Ctrl+C, rồi gọi `stop()` của từng service theo thứ tự ngược. |
+| `ftp` | `FtpService` | Chạy IOLoop riêng của pyftpdlib (không dùng IOLoop chung của cả process). Mọi callback của `_TetherHandler`, kể cả `PhotoLibrary.add` và `Station._record`, chạy trên thread này. |
+| `http` | `ViewerServer`, `AlbumServer` | `serve_forever` của `ThreadingHTTPServer`. Mỗi kết nối có một thread riêng, kể cả mỗi luồng `/events` đang mở. |
+| `prerender` | `Prerenderer` | Làm ảnh thu nhỏ rồi ảnh xem trước cho ảnh mới tới, ảnh mới nhất trước. |
+| `folder-watcher` | `FolderWatcher` | Quét thư mục mỗi giây. Chạy khi có `--no-ftp`, và một cái cho mỗi album nằm ngoài thư mục máy ảnh. |
+| `rendition-trim` | `PhotoLibrary._trim_soon_locked` | Xóa bớt `.thumbs` và `.previews` khi vượt mức. Mỗi thư viện có nhiều nhất một thread này cùng lúc. |
+| `albums` | `Albums` | Nghe `FolderChanged` của thư viện máy ảnh để đổi album nào dùng chung thư viện đó. |
+| `funnel` | `Share.start` | Chỉ chạy lúc khởi động, khi Funnel cần chỉnh lại cho khớp cổng album. |
+
+Những thứ được dùng chung giữa các thread:
+
+- **`PhotoLibrary._lock`** giữ danh sách ảnh (`_photos`, `_by_name`), `epoch`, thư mục hiện tại, bộ nhớ EXIF `_details`, danh sách người nghe sự kiện và tổng dung lượng cache đã biết. Mọi lần ghi các trường này đều đi qua lock. `directory` thì có chỗ đọc không qua lock (`FolderWatcher.poll`, `_LibraryAuthorizer.get_home_dir`, `_folder_info`, `Albums._built`), vì nó chỉ được thay bằng một `Path` mới. `add` đọc file (`has_jpeg_end_marker`, `describe`) trước khi lấy lock, để request khác không phải chờ việc đọc ảnh.
+- **`PhotoLibrary._deleting`** cho phép mỗi lúc chỉ một lần xóa ảnh.
+- **`PhotoLibrary._claims`** là lock theo từng file cache. Một request và `Prerenderer` cùng muốn một ảnh thu nhỏ thì chỉ một bên làm, bên kia chờ đúng file đó, không chờ ảnh khác. Xóa ảnh giữ claim của các file cache của nó, và việc xóa bớt cache bỏ qua mọi file đang có claim.
+- **`PhotoLibrary._render_slots`** giới hạn số ảnh làm cùng lúc cho mỗi loại ở `RENDER_SLOTS_PER_KIND`, bằng nửa số CPU (ít nhất 1).
+- **`Station.camera`** là một `Camera` bất biến, luôn được thay cả object chứ không sửa tại chỗ. Thread `ftp` thay nó bằng `after(camera, event)`. Một lần lưu cài đặt (trên thread của request) đặt lại nó thành `Camera()` khi dừng FTP server. Các luồng `/events` chỉ đọc.
+- **`Station._applying`** cho phép mỗi lúc chỉ một lần lưu cài đặt. Lần lưu thứ hai nhận `Busy`, thành `409`.
+- **`dialog_lock`** của `Station` dùng chung cho mọi `ViewerServer`, nên mỗi lúc chỉ có một hộp thoại chọn thư mục (đổi thư mục hoặc thêm album).
+- **`ConfigFile._lock`** giữ mọi lần ghi file cấu hình, vì chúng đều đi qua `ConfigFile.update`. Xem [File cấu hình](#file-cấu-hình).
+
+Các thread không gọi nhau mà nói chuyện qua sự kiện. `PhotoLibrary._publish_locked` đặt mỗi sự kiện vào queue của từng người nghe. Sự kiện về ảnh là `Added`, `FolderChanged` và `Deleted`. `notify()` gửi thêm `CameraChanged`, `ShareChanged` và `EndStream` trên cùng đường đó. Mỗi luồng `/events` nghe bằng `subscribe()`, một queue có giới hạn. `Prerenderer` và `Albums` nghe bằng `subscribe_unbounded()`, vì chúng không được phép lỡ sự kiện nào.
+
+## Ảnh đi từ máy ảnh tới trình duyệt
+
+```text
+Z5II ──FTP STOR──> _TetherHandler (thread ftp)
+                     │ unused_path: không ghi đè
+                     │ on_file_received
+                     ├──────────────────────────────┐
+                     v                              │ sau khi add trả về
+                   PhotoLibrary.add                 v
+                     │ has_jpeg_end_marker,       Station._record(Uploaded)
+                     │ describe (EXIF)            CameraChanged -> sự kiện "camera"
+                     │ thêm Photo, index = total
+                     │ _publish_locked(Added)
+          ┌──────────┴──────────┐
+          v                     v
+     Prerenderer          luồng /events (thread http)
+     làm .thumbs          ghi "photo-added"
+     rồi .previews              │
+                                v
+                   index.html: grow(), rồi tải ảnh thu nhỏ khi ô hiện ra
+```
+
+Từng bước:
+
+1. Máy ảnh gửi `STOR`. `_TetherHandler.ftp_STOR` đổi tên file nếu trùng (`unused_path`, thành `DSC_0001-1.JPG`), từ chối `REST` (gửi tiếp file dở), tên có `:` (NTFS alternate data stream) và mọi đường dẫn vào `.thumbs` hay `.previews`. User FTP chỉ có quyền `elw`: đổi thư mục, liệt kê và ghi, không xóa, không đổi tên, không tải về.
+2. pyftpdlib gọi `on_incomplete_file_received` khi kết nối đứt giữa chừng, và handler xóa file đó. Khi file nhận xong, `on_file_received` gọi `PhotoLibrary.add` nếu tên có đuôi JPEG.
+3. `PhotoLibrary.add` kiểm tra dấu kết thúc JPEG (`has_jpeg_end_marker`), vì một client đóng kết nối dữ liệu sớm trông như một lần tải xong. Thiếu dấu thì `IncompleteJpeg`, và handler xóa file. File đủ thì `describe()` đọc kích thước và EXIF, rồi ảnh nhận index kế tiếp và `Added` được phát đi.
+4. Nếu máy ảnh vẫn giữ phiên FTP từ trước khi đổi thư mục, file nằm trong thư mục cũ. `add` chuyển nó sang thư mục hiện tại.
+5. Mỗi luồng `/events` ghi `photo-added`. Trang thêm ô vào danh sách và chỉ tải ảnh thu nhỏ khi ô hiện trên màn hình.
+6. `Prerenderer` làm ảnh thu nhỏ và ảnh xem trước ngay, nên khi trang hỏi thì file đã có.
+
+Với `--no-ftp` không có bước 1 và 2. `FolderWatcher.poll` quét thư mục mỗi giây và gọi `add` khi một file có cùng kích thước qua hai lần quét và có dấu kết thúc JPEG.
+
+### Danh sách ảnh, index và epoch
+
+`PhotoLibrary.scan` chỉ đọc tên, kích thước và mtime, không mở ảnh nào. Ảnh xếp theo mtime rồi theo tên, index tính từ 0. Một file còn mới hơn `STILL_ARRIVING_SECONDS` (60 giây) mà thiếu dấu kết thúc JPEG thì không vào danh sách, vì có thể nó còn đang được ghi. Lần tải xong hoặc `FolderWatcher` sẽ thêm nó sau.
+
+`epoch` là một chuỗi ngẫu nhiên đặt tên cho một danh sách. Trong một epoch, index của một ảnh không đổi. Epoch đổi khi danh sách được lập lại (`scan`, `switch`) và khi xóa ảnh (`_unlist` đánh số lại liền từ 0). Trang dùng epoch để biết index nó đang giữ còn đúng không, xem [api.md](api.md).
+
+Xóa ảnh (`PhotoLibrary.delete`) từ chối bằng `Refused("stale")` khi epoch trang gửi lên không còn là epoch hiện tại, vì index lúc đó có thể trỏ tới ảnh khác. Nó từ chối bằng `Refused("trash")` khi `permanent` không khớp với việc ổ có Thùng rác hay không, vì người dùng đã được báo khác. Ảnh có kích thước khác danh sách mà mtime còn trong 60 giây thì bị coi là đang được ghi và không bị xóa.
+
+## Ảnh thu nhỏ và ảnh xem trước
+
+Mỗi loại là một `Rendition(dir, size, quality, cap, max_bytes)`:
+
+| Hằng | `dir` | Cạnh dài | Chất lượng đầu | `cap` (cả thư mục) | `max_bytes` (mỗi file) |
+| --- | --- | --- | --- | --- | --- |
+| `THUMB` | `.thumbs` | 320 | 82 | 256 MiB | 15.000 |
+| `PREVIEW` | `.previews` | 1500 | 85 | 1 GiB, đổi bằng `preview_cache_mb` | 200.000 |
+
+Cách làm một file (`PhotoLibrary._render`, `_encoded`):
+
+- `Image.draft()` cho decoder thu nhỏ ngay khi giải nén JPEG, nhanh hơn nhiều với ảnh 24 MP. Rồi ảnh được xoay theo EXIF và thu về cạnh dài `size`.
+- `_encoded` lưu ở chất lượng đầu, giảm 5 mỗi lần nhưng không xuống dưới `MIN_QUALITY` (60). Vẫn vượt `max_bytes` thì cạnh dài nhỏ đi còn 4/5 và thử lại. Nhờ vậy ảnh nhiều chi tiết được nén mạnh hơn, và nếu ở chất lượng 60 vẫn vượt thì được làm nhỏ lại.
+- File được ghi vào `<tên>.tmp` mới tạo (không bao giờ ghi qua một symlink có sẵn) rồi `os.replace` vào chỗ.
+- `_is_fresh` coi một file là còn dùng được khi mtime của nó không cũ hơn ảnh gốc và cỡ không vượt `max_bytes`. Vì vậy file có sẵn từ bản cũ mà vượt mức thì được làm lại khi có người mở.
+
+Ảnh mới tới được `Prerenderer` làm ngay. Hàng đợi của nó giữ nhiều nhất `PRERENDER_KEPT_PHOTOS` (500) ảnh mới nhất, ảnh mới nhất làm trước, ảnh thu nhỏ trước ảnh xem trước. Ảnh cũ hơn, và mọi ảnh có sẵn trong thư mục, chỉ được làm khi một trình xem hỏi.
+
+### Xóa bớt cache theo lần xem gần nhất
+
+Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào atime và giữ nguyên mtime, vì mtime là thứ `_is_fresh` so với ảnh gốc. `PhotoLibrary.trim` cộng cỡ các file trong mỗi thư mục cache. Vượt `cap` thì nó xóa các file có atime cũ nhất cho tới khi tổng còn dưới `TRIM_TO_FRACTION` (90%) của `cap`.
+
+- Trim chạy trên thread `rendition-trim`, nên không request nào phải chờ. Nó chạy lúc khởi động (`Station.start` đặt mức qua `set_cap`), khi đổi thư mục, khi `set_cap` đổi mức, và khi một file mới đẩy tổng đã biết (`_known_bytes`) qua mức.
+- Trim xóa luôn các file `.tmp` bị bỏ lại sau một lần tắt đột ngột hay đầy đĩa.
+- Trim bỏ qua file đang có claim, tức file đang được làm, đang được gửi cho một trình xem hoặc đang bị xóa cùng ảnh gốc.
+- Trim không đi theo `.thumbs` hay `.previews` là symlink, và không đụng tới gì ngoài hai thư mục đó. Ảnh gốc không bao giờ bị xóa hay tính vào mức.
+- Thư viện riêng của từng album nhận cùng mức ảnh xem trước qua `Albums.set_preview_cap`.
+
+## Bộ nhớ có giới hạn
+
+Chương trình phải chạy cả buổi chụp với hàng chục nghìn ảnh và nhiều điện thoại. Những thứ có thể lớn dần đều có trần:
+
+| Hằng | Giá trị | Ở đâu | Vượt thì |
+| --- | --- | --- | --- |
+| `DETAILS_KEPT` | 1000 | `library.py` | EXIF và kích thước của ảnh xem lâu nhất bị quên (LRU trên `OrderedDict`), đọc lại từ file khi cần. |
+| `EVENTS_KEPT` | 1000 | `library.py` | Luồng `/events` chậm nhận `FellBehind` và đóng. Trình duyệt kết nối lại và tải lại danh sách. |
+| `PRERENDER_KEPT_PHOTOS` | 500 | `library.py` | Ảnh cũ hơn bỏ khỏi hàng đợi làm trước. |
+| `MAX_STREAMS` | 128 mỗi server | `web.py` | Luồng `/events` cũ nhất bị đóng, vì một tab bỏ quên giữ luồng của nó mãi. |
+| `RateLimit(clients=1024)` | 1024 | `web.py` | Bảng đếm request của cổng album bỏ các người xem đã đầy lại token, và xóa hết nếu vẫn đầy. |
+| `DOWNLOADED_KEPT` | 5000 | `index.html` | Trình duyệt quên các dấu ✓ "đã tải" cũ nhất trong `localStorage`. |
+
+Trang cũng không giữ cả danh sách. Nó tải danh sách theo khối `PAGE` (200 ảnh), và `forgetFar()` bỏ các khối cách xa phần đang hiện, ảnh đang mở và ảnh mới nhất hơn `KEEP_AROUND` (1) khối.
+
+## Ba vai và hai server
+
+Mỗi request nhận một `Scope` với một `Role`. Bảng route ghi vai nào được dùng route nào, bằng một trong ba tập `EVERYONE`, `LAN` (quản trị và người xem trong LAN) và `ADMIN`.
+
+```text
+                     ViewerServer (cổng 8080)                 AlbumServer (cổng 8090)
+Host phải là         localhost hoặc IP, không thì 403         không kiểm tra
+Vai                  ADMIN nếu từ loopback và không có        luôn VISITOR
+                     X-Forwarded-For, không thì VIEWER
+Đường dẫn            /...                                     /a/<mã>/... (mã sai: 403)
+Route không đủ vai   403                                      404
+```
+
+`ViewerServer.scope` kiểm tra `Host` trước (`host_allowed`), để một trang web lạ không tới được server qua DNS rebinding. Rồi request từ loopback (`127.0.0.0/8`, `::1`) không có `X-Forwarded-For` là `ADMIN`, còn lại là `VIEWER`. Tailscale Funnel cũng đi vào từ loopback nhưng thêm `X-Forwarded-For`, nên dù có ai trỏ Funnel vào cổng trình xem thì request đó cũng không thành quản trị.
+
+Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kết nối từ loopback. Vì vậy mọi route ghi còn đòi header `Origin` là `http://localhost`, `http://127.0.0.1` hoặc `http://[::1]` với đúng cổng trình xem, và `Content-Type: application/json` (`_sent_by_this_viewer`).
+
+### Cổng album
+
+`AlbumServer` là một `ViewerServer` thứ hai, với `scope()` khác và không có `station` hay `share`. Mọi request ở đó là `VISITOR`, nên không route quản trị nào trả lời. `AlbumServer.scope` làm theo thứ tự:
+
+1. Đếm request theo người xem (`RateLimit`). Người xem là IP của kết nối, hoặc giá trị `X-Forwarded-For` khi kết nối tới từ loopback (Funnel tự đặt header này).
+2. Tìm album theo mã trong `/a/<mã>/` bằng `hmac.compare_digest` trên mọi album, để thời gian trả lời không lộ gì về mã. Không thấy thì trả `GONE_PAGE` với `403`.
+3. Lấy thư viện của album (`Albums.library`). Thư mục không đọc được thì trả `UNAVAILABLE_PAGE` với `503`, trang này tự tải lại sau 30 giây.
+4. Thiếu dấu `/` cuối thì `308` sang `/a/<mã>/`. Còn lại là `Scope(Role.VISITOR, ...)`.
+
+Visitor chỉ thấy `404` cho route không phải của nó, để không biết chương trình còn phục vụ gì khác. Server không đọc body của POST từ visitor. `_within_album` từ chối mọi file mà đường dẫn thật (sau symlink) nằm ngoài thư mục album hay `.thumbs` và `.previews` của nó. Cổng album thêm `Referrer-Policy: no-referrer`, và log thay mã trong URL bằng `/a/…`.
+
+Mã album là `secrets.token_urlsafe(18)`, 144 bit. Album có `id` 8 ký tự hex riêng để trang quản trị gọi tới, nên đổi mã không đổi `id`.
+
+### Thư viện của từng album
+
+Album nằm đúng thư mục máy ảnh đang dùng thì dùng chung `PhotoLibrary` của máy ảnh, nên ảnh mới và ảnh xóa tới người xem cùng lúc. Album khác có `PhotoLibrary` và `FolderWatcher` riêng (`WATCH_SECONDS`, 1 giây), chỉ được dựng lần đầu có người mở (`Albums._build`), để thẻ chia sẻ không chạy watcher cho album chưa ai xem.
+
+Khi thư mục máy ảnh đổi sang thư mục của một album, `Albums._camera_moved` dừng thư viện riêng của album đó và gửi `EndStream`. Trang đang mở kết nối lại và nhận thư viện của máy ảnh. Hai thư viện trên một thư mục sẽ làm và xóa cùng các file cache, nên mã tránh điều đó. Đổi mã hay bỏ album cũng gửi `EndStream` để luồng đang mở đóng lại.
+
+### Tailscale Funnel
+
+`Tailscale` gọi CLI `tailscale` (tìm trên PATH, rồi ở `/Applications/Tailscale.app/Contents/MacOS/Tailscale` trên macOS hoặc `Program Files\Tailscale\tailscale.exe` trên Windows), mỗi lệnh tối đa `CLI_TIMEOUT` (30 giây).
+
+- `check()` đọc `tailscale status --json` và `tailscale funnel status --json`, rồi trả một trong các trạng thái `missing`, `failed`, `needs_login`, `stopped`, `no_https`, `no_funnel`, `port_blocked`, `busy`, `stale`, `off`, `on`.
+- `enable()` chỉ chạy `tailscale funnel --bg --yes --https=443 <cổng>` khi trạng thái là `off`, tức cổng 443 của Funnel chưa chia sẻ gì khác. Trạng thái `stale` thì nó gỡ mục cũ trước. `disable()` chỉ chạy `tailscale funnel --https=443 --yes off` khi Funnel đang trỏ vào cổng của chương trình.
+- `share_funnel` trong file cấu hình nhớ cổng mà chương trình đã trỏ Funnel vào. Nhờ đó Funnel còn trỏ vào cổng album cũ là `stale` (chương trình sửa được), không phải `busy` (của người khác).
+- `Share._follow` giữ quy tắc "Funnel chỉ trỏ vào cổng album khi chương trình đang trả lời ở đó". Các lệnh `tailscale` chạy ngoài `Share._lock` nhưng dưới `_funnel_lock`, vì một lệnh có thể mất vài giây.
+
+Phần Tailscale được test với `tests/fake_tailscale.py`. Chưa thử với Tailscale Funnel thật.
+
+## Giới hạn tải
+
+Mỗi giới hạn dưới đây áp dụng cho từng server riêng, nên trình xem và cổng album mỗi bên có một bộ.
+
+| Giới hạn | Hằng | Vượt thì |
+| --- | --- | --- |
+| Kết nối HTTP cùng lúc | `MAX_CONNECTIONS` = 256 | `process_request` trả ngay `503` với `Retry-After: 2` rồi đóng. |
+| Kết nối im lặng | `IDLE_SECONDS` = 60 | Kết nối bị đóng. |
+| Luồng `/events` cùng lúc | `MAX_STREAMS` = `MAX_CONNECTIONS // 2` = 128 | Luồng cũ nhất bị đóng, luồng mới vẫn mở. Một nửa số kết nối luôn còn cho ảnh. |
+| Request mỗi người xem album | `RATE_PER_SECOND` = 200, `RATE_BURST` = 2000 | `429` với `Retry-After: 1`. Chỉ trên cổng album. |
+| Luồng `/events` mỗi người xem album | `STREAMS_PER_CLIENT` = 16 | `429`, không có `Retry-After`. Chỉ trên cổng album. |
+| Body của POST | `BODY_MAX` = 64 KiB, `DELETE_BODY_MAX` = 1 MiB cho `/api/photos/delete` | Phần thừa không được đọc. |
+| Socket FTP | `FTP_CONNECTIONS` = 64, tính cả cổng nghe và kết nối dữ liệu | pyftpdlib trả `421`. |
+| Phiên FTP mỗi IP | `FTP_CONNECTIONS_PER_IP` = 8 | `handle_max_cons_per_ip` đóng phiên cũ nhất của IP đó, vì máy ảnh rớt Wi-Fi để lại phiên trông như còn mở. |
+
+`RATE_BURST` đủ cho một lần lướt nhanh qua lưới 3000 ảnh, khoảng 200 ảnh thu nhỏ mỗi giây trong 15 giây. Một điện thoại đang xem lưới giữ khoảng 6 kết nối.
+
+`raise_open_file_limit` nâng giới hạn file mở (macOS cho process mở từ Terminal 256) lên `2 * (2 * MAX_CONNECTIONS + FTP_CONNECTIONS) + 64`, vì mỗi kết nối có thể đang gửi một file. Windows không tính socket là file mở nên bỏ qua bước này.
+
+Một luồng `/events` giữ một thread của server tới khi đóng. Khi không có gì để gửi, nó ghi `: heartbeat` mỗi `HEARTBEAT_SECONDS` (15 giây), nên client đã biến mất sẽ làm lần ghi thất bại và trả thread về.
+
+## Trang tải ảnh thế nào
+
+Trang (`index.html`) tải ảnh theo ba mức, từ ảnh thu nhỏ tới ảnh xem trước rồi ảnh gốc. Mục tiêu là lướt nhanh không tải gì thừa, và mạng chậm vẫn thấy ảnh nét sớm.
+
+### Ảnh thu nhỏ trong danh sách và lưới
+
+- Chỉ ô đang hiện trên màn hình mới có ảnh. `wantThumbs` đặt hàng đợi, `pumpThumbs` tải nhiều nhất `THUMB_MAX` (4) ảnh cùng lúc, chừa một trong sáu kết nối của trình duyệt cho luồng sự kiện và còn lại cho ảnh xem trước và danh sách.
+- Số ảnh cùng lúc tự chỉnh. Ảnh về dưới 250 ms thì tăng dần lên `THUMB_MAX`. Ảnh lỗi hoặc chậm hơn 1 giây thì giảm một nửa, nhỏ nhất là 1.
+- Khi cuộn nhanh hơn hai màn hình mỗi giây, danh sách không xin ảnh thu nhỏ nào. Nó xin lại khi tốc độ dưới một màn hình mỗi giây, hoặc 150 ms sau khi ngừng cuộn.
+- Ảnh lỗi thì cả hàng đợi dừng một lúc rồi thử lại, nhiều nhất `BUSY_RETRIES` (3) lần, vì server bận từ chối mọi ảnh nhanh như nhau.
+
+### Ảnh lớn
+
+`showImage` hiện ảnh thu nhỏ đã có trong cache ngay, rồi `sharpen` thay bằng ảnh nét hơn khi tải xong:
+
+1. Ảnh xem trước (`previews/<tên>`) được xin ngay. Khi giữ phím mũi tên (hai ảnh cách nhau dưới `STEP_PAUSE_MS`, 150 ms), chỉ ảnh dừng lại mới xin ảnh xem trước.
+2. Ảnh xem trước tải xong thì trang xin trước chi tiết và ảnh xem trước của hai ảnh hai bên.
+3. Ảnh gốc (`photos/<tên>`) được xin khi người dùng phóng to, hoặc khi ảnh đã hiện quá `FULL_AFTER_MS` (1000 ms). Nó luôn chờ ảnh xem trước xong trước, để mạng chậm thấy ảnh xem trước nét thay vì ảnh thu nhỏ nằm sau 5 MB. Ở lưới ảnh (chưa mở ảnh nào) không có ảnh gốc nào được xin.
+
+Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private, max-age=21600`. Tên ảnh không bao giờ bị ghi đè, nên cache an toàn. `private` giữ proxy không phục vụ ảnh của album sau khi link đổi.
+
+### Server bận và mất kết nối
+
+- `getJson` gặp `503` hoặc `429` thì chờ theo `Retry-After` (thiếu thì `BUSY_MS`, 2 giây), gấp đôi mỗi lần với độ lệch ngẫu nhiên, nhiều nhất `BUSY_RETRIES` lần. Thẻ `<img>` không đọc được header nên ảnh luôn chờ 2 giây.
+- `connect()` mở `EventSource("events")`. Trình duyệt tự kết nối lại sau 2 giây (`retry: 2000` từ server). Khi server trả lỗi, như `403` của link album đã đổi, trang tự mở lại luồng.
+- `resync()` hỏi `api/photos?limit=1` mỗi `RESYNC_MS` (10 giây) và khi tab hiện lại, cửa sổ được chọn hoặc có mạng lại. `epoch` hay `total` khác thì trang đồng bộ lại. Nhờ đó ảnh mới vẫn tới khi proxy hay mạng di động chặn luồng sự kiện.
+
+## File cấu hình
+
+`~/.nikon-tether.json` là một object JSON với các khóa phẳng:
+
+| Khóa | Ai ghi | Nội dung |
+| --- | --- | --- |
+| `last_dir` | `tether.resolve_photo_dir`, đổi thư mục trên trang | Thư mục ảnh lần trước. |
+| `password` | `resolve_password` lần chạy đầu, trang quản trị | Mật khẩu FTP. |
+| `user`, `ftp_port`, `passive_ports`, `http_port`, `preview_cache_mb` | `Station._save` | Cài đặt lưu từ trang quản trị. Chỉ khóa vừa đổi được ghi. |
+| `share_port` | `--share-port`, bật chia sẻ | Cổng album. |
+| `share_on` | `Share._turn_on`, `Share._turn_off` | Chia sẻ đang bật không. |
+| `share_funnel` | `Share._remember` | Cổng mà chương trình đã trỏ Funnel vào, hoặc `null`. |
+| `albums` | `Albums._save_locked` | Mảng `{"id", "name", "folder", "secret"}`. |
+
+`ConfigFile` là nơi duy nhất ghi file này. Mỗi lần `update` nó đọc lại file (để giữ chỗ người dùng sửa tay trong lúc chương trình chạy), gộp khóa mới, ghi vào `.nikon-tether.json.tmp` với quyền `0600` rồi `os.replace`. Một lần tắt giữa chừng vì vậy không để lại file hỏng. File không phải JSON hợp lệ lúc khởi động thì chương trình dừng và in lỗi. Album có dòng không đọc được thì bị bỏ qua với một cảnh báo trong log.
+
+`DEFAULTS` trong `tether.py` giữ giá trị mặc định với cùng tên khóa. Với `user`, `password`, `ftp_port`, `passive_ports`, `http_port` và `preview_cache_mb`, cờ dòng lệnh thắng cho lần chạy đó mà không được lưu, rồi tới giá trị đã lưu, rồi mặc định, và kết quả đi qua `parse_settings`. `--dir` và `--share-port` thì được lưu (`last_dir`, `share_port`). `resolve_share_port` tự kiểm tra cổng album, còn `albums` được `_parse_album` kiểm tra từng dòng.
+
+## Đổi cài đặt khi đang chạy
+
+`Station.apply` đổi server mà không tắt chương trình:
+
+- Cổng trình xem mới được mở trước. Server cũ được trả về cho handler, và handler dừng nó sau khi đã gửi câu trả lời, để trang kịp chuyển sang cổng mới.
+- FTP đổi trên cổng khác thì server mới mở trước, rồi server cũ mới dừng. Trên cùng cổng thì server cũ phải dừng trước, và được mở lại nếu server mới lỗi. Mở lại cũng lỗi thì `_ftp_down` bật và trạng thái máy ảnh là `ftp_down` cho tới một lần lưu thành công.
+- Đổi chỗ cổng FTP và cổng trình xem trong một lần lưu bị từ chối với `HELD` (`_refuse_ports_held_by_the_other_server`), vì cổng mới luôn mở trước khi cổng cũ đóng.
+- `_listening_on_loopback` từ chối một cổng đã có chương trình khác nghe trên `127.0.0.1` hoặc `::1`. Nếu không, chương trình đó sẽ trả lời `http://localhost:<cổng>` thay cho trang quản trị. `Share` cũng dùng hàm này cho cổng album, vì Funnel gửi người xem tới `127.0.0.1`.
+
+## Chạy test
+
+Test dùng `unittest` của thư viện chuẩn và chạy trên cổng ngẫu nhiên, không cần mạng thật. Chạy từ thư mục gốc của repo, mỗi lần một file:
+
+```
+.venv/bin/python -m unittest discover -s tests -p test_e2e.py
+.venv/bin/python -m unittest discover -s tests -p test_public.py
+.venv/bin/python -m unittest discover -s tests -p test_trash.py
+.venv/bin/python -m unittest discover -s tests -p test_netaddr.py
+```
+
+Windows dùng `.venv\Scripts\python.exe` thay cho `.venv/bin/python`.
+
+Đừng chạy `discover` không có `-p`. Trên macOS lệnh đó mở một hộp thoại thật.
+
+- `tests/test_e2e.py` giả lập máy ảnh bằng ftplib (PASV), rồi kiểm tra trình xem, trang quản trị, đổi thư mục, xóa ảnh, cache và các giới hạn tải qua HTTP thật.
+- `tests/test_public.py` kiểm tra cổng album với một `tailscale` giả (`tests/fake_tailscale.py`), không chạm mạng thật hay tailnet của máy chạy test.
+- `tests/test_trash.py` kiểm tra thùng rác freedesktop.
+- `tests/test_netaddr.py` kiểm tra cách đọc danh sách IPv4.
+- `tests/test_folder_dialog.py` kiểm tra hộp thoại chọn thư mục, nhưng không nằm trong bốn lệnh trên.
+
+Test không thay được việc thử với máy thật. Z5II mới được thử với máy Mac theo Cách A trong README. Windows, điện thoại thật, iPhone, Safari và Tailscale Funnel thật chưa được thử.

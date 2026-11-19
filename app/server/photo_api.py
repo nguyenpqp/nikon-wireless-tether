@@ -21,7 +21,7 @@ IMAGE_CACHE = "private, max-age=21600"
 
 
 class PhotoApi:
-    """The photo routes of _Handler: the listing, a photo's details, its file and renditions, and deleting."""
+    """Mixed into _Handler, which supplies self.server, self.scope and the _send helpers."""
 
     def _delete_photos(self, tail: str, body: bytes):
         try:

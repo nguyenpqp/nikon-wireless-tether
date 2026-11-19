@@ -10,7 +10,7 @@ log = logging.getLogger(__name__)
 
 
 class AdminApi:
-    """The admin page's settings, camera and sharing routes of _Handler."""
+    """Mixed into _Handler, which supplies self.server, self.scope and the _send helpers, and FolderApi's _folder_dialog."""
 
     def _send_settings(self, tail: str):
         self._send_json(200, self.server.station.admin_settings())

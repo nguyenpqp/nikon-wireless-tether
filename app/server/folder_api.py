@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 class FolderApi:
-    """The folder routes of _Handler: which folder, its Trash, choosing another and opening it."""
+    """Mixed into _Handler, which supplies self.server, self.scope and the _send helpers."""
 
     def _send_folder(self, tail: str):
         self._send_json(200, self._folder_info())

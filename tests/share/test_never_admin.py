@@ -91,7 +91,7 @@ class NeverAdminTests(AlbumCase):
         self.assertEqual(response.getheader("Referrer-Policy"), "no-referrer")
 
     def test_the_secret_stays_out_of_the_log(self):
-        with self.assertLogs("app.server.handler", logging.DEBUG) as logs:
+        with self.assertLogs("app.server", logging.DEBUG) as logs:
             self.get(self.link(self.a, "api/photos"))
         self.assertTrue(logs.output)
         self.assertNotIn(self.a.secret, "\n".join(logs.output))

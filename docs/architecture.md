@@ -306,10 +306,10 @@ Test nằm trong `tests/<phần>/test_*.py`, mỗi file một mảng:
 - `tests/admin/` kiểm tra trang quản trị: cài đặt FTP, trạng thái máy ảnh, đổi cổng, quyền.
 - `tests/launch/` kiểm tra `tether.py` lúc khởi động: mật khẩu, chọn thư mục, `--open`, giới hạn file mở.
 - `tests/share/` kiểm tra cổng album với một `tailscale` giả (`tests/fake_tailscale.py`), không chạm mạng thật hay tailnet của máy chạy test.
-- `tests/system/` kiểm tra thùng rác freedesktop và cách đọc danh sách IPv4.
+- `tests/system/` kiểm tra thùng rác freedesktop, cách đọc danh sách IPv4 và hộp thoại chọn thư mục (với `osascript` và tkinter giả).
 
 Hàm và lớp dùng chung giữa các phần nằm trong `tests/support.py`. Lớp nền riêng của một phần nằm trong `case.py` của phần đó (`tests/admin/case.py`, `tests/share/case.py`).
 
-`tests/system/unsafe_folder_dialog.py` kiểm tra hộp thoại chọn thư mục. Tên file cố ý không bắt đầu bằng `test`, nên lệnh trên bỏ qua nó, vì trên macOS nó mở một hộp thoại thật. Chạy riêng bằng `.venv/bin/python -m unittest tests.system.unsafe_folder_dialog` khi ngồi trước máy.
+`tests/system/unsafe_folder_dialog.py` giữ test duy nhất gọi `choose_folder` mà không giả nền tảng, nên trên macOS nó mở một hộp thoại thật. Tên file cố ý không bắt đầu bằng `test`, nên lệnh trên bỏ qua nó. Chạy riêng bằng `.venv/bin/python -m unittest tests.system.unsafe_folder_dialog` khi ngồi trước máy.
 
 Test không thay được việc thử với máy thật. Z5II mới được thử với máy Mac theo [Cách A](camera.md#cách-a-chế-độ-station-máy-ảnh-và-máy-tính-cùng-router-wi-fi). Windows, điện thoại thật, iPhone, Safari và Tailscale Funnel thật chưa được thử.

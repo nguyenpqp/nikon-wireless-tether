@@ -25,7 +25,7 @@ HEARTBEAT_SECONDS = 15
 
 
 class EventStream:
-    """The /events route of _Handler."""
+    """Mixed into _Handler, which supplies self.server, self.scope and the _send helpers."""
 
     def _stream_events(self, tail: str):
         scope, station = self.scope, self.server.station

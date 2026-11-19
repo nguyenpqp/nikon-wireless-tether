@@ -124,6 +124,8 @@ Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới 
 
 Ảnh lớn hiện ảnh xem trước 1500px; ảnh gốc chỉ được tải khi bạn phóng to hoặc khi xem một ảnh quá 1 giây, nên lướt nhanh qua nhiều ảnh không tải ảnh gốc nào. Xem quá 1 giây chỉ tải ảnh gốc khi đường truyền đủ nhanh để nó về trong khoảng 2 giây (đo theo ảnh xem trước hoặc ảnh gốc tải gần nhất; trình duyệt nhớ số đo này cả khi mở lại trang); xem album từ xa qua mạng nhà chậm thì ảnh gốc chỉ tải khi phóng to hoặc bấm **Tải ảnh về**, để ảnh xem trước của mọi người xem không bị chậm theo.
 
+Ảnh đã có ảnh gốc trong bộ nhớ đệm của trình duyệt (đã tải trong 6 giờ qua, kể cả trước khi mở lại trang) thì hiện ngay ảnh gốc, không tải ảnh xem trước.
+
 ### Tự xoay ảnh trên điện thoại và iPad
 
 Trên điện thoại và iPad, ảnh tự xoay một góc vuông khi xoay thì ảnh hiện to hơn (ảnh ngang trên màn hình dọc, ảnh dọc trên màn hình ngang; ảnh gần vuông thì không xoay). Thanh nút xoay theo ảnh, và luôn xem bằng cách xoay máy ngược chiều kim đồng hồ (đầu máy sang trái). Nút **Tự xoay ảnh** trên thanh tắt hoặc bật lại việc này, và lựa chọn được nhớ theo trình duyệt. Máy tính không xoay ảnh và không có nút này.

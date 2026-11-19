@@ -1339,31 +1339,43 @@ function showImage(p) {
   else setSize(0, 0);
   loadError = false;
   showNote();
-  const load = () => {
+  const load = async () => {
     loadDetails(p).then(() => {
       if (showing !== shown || !p.details?.width) return;
       if (p.details.width !== view.w || p.details.height !== view.h) setSize(p.details.width, p.details.height);
       renderChrome();
     });
+    const cached = await fullCached(p);
+    if (showing !== shown) return;
+    if (cached) {
+      shown.previewDone = true;
+      loadFull(shown);
+      warmNeighbours(p);
+      return;
+    }
     sharpen(shown, previewUrl(p), 1, (ok) => {
       shown.previewDone = true;
       if (shown.fullWanted) loadFull(shown);
       fullIfQuick(shown);
       if (!ok) return;
       wantFull();
-      for (const j of [p.index - 1, p.index + 1]) {
-        const q = state.photos[j];
-        if (q) {
-          loadDetails(q);
-          new Image().src = previewUrl(q);
-        } else if (j >= 0 && j < state.total) need(j);
-      }
+      warmNeighbours(p);
     });
   };
   // A held arrow key passes photos faster than their previews can be rendered, so only the photo it stops on asks for one.
   if (flipping) shown.pause = setTimeout(load, STEP_PAUSE_MS);
   else load();
   dwell();
+}
+
+function warmNeighbours(p) {
+  for (const j of [p.index - 1, p.index + 1]) {
+    const q = state.photos[j];
+    if (q) {
+      loadDetails(q);
+      new Image().src = previewUrl(q);
+    } else if (j >= 0 && j < state.total) need(j);
+  }
 }
 
 function dwell() {
@@ -1377,6 +1389,17 @@ function dwell() {
     }, FULL_AFTER_MS);
   }
 }
+
+// A stale copy still answers only-if-cached, but an <img> would download it again, before any preview.
+const fullCached = (p) =>
+  fetch(fullUrl(p), { cache: "only-if-cached", mode: "same-origin" }).then(
+    (r) => {
+      r.body?.cancel();
+      const maxAge = Number(/max-age=(\d+)/.exec(r.headers.get("Cache-Control"))?.[1]);
+      return r.ok && Date.now() - Date.parse(r.headers.get("Date")) < maxAge * 1000;
+    },
+    () => false,
+  );
 
 function fullIfQuick(shown) {
   if (shown.dwelled && shown.previewDone && fullArrivesSoon(shown.p)) loadFull(shown);

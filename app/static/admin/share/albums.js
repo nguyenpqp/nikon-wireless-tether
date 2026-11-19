@@ -39,7 +39,8 @@ function albumRow(album, data) {
   row.append(name, path);
   if (!album.on) row.append(hint("Đang tắt: link của album này không mở được. Bật lại thì link cũ dùng tiếp."));
   else for (const [label, url] of albumLinks(album, data)) row.append(albumLink(label, url));
-  if (album.on && data.on && !data.listening) row.append(hint("Link chưa mở được, xem phần Bật chia sẻ."));
+  if (album.on && !data.on) row.append(hint("Chưa có link vì chia sẻ đang tắt, xem phần Bật chia sẻ."));
+  else if (album.on && !data.listening) row.append(hint("Link chưa mở được, xem phần Bật chia sẻ."));
   const actions = document.createElement("div");
   actions.className = "album-row";
   const toggle = pill(album.on ? "Tắt album" : "Bật album", (b) => shareAction(album.on ? "albums/off" : "albums/on", { id: album.id }, b));

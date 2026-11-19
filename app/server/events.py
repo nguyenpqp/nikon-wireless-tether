@@ -70,7 +70,7 @@ class EventStream:
                         self._write_event("share", {})
                     continue
                 if isinstance(item, CameraChanged):
-                    # Most changes leave a stream's status as it was, such as a failed login for a viewer.
+                    # Most changes leave a stream's status as it was.
                     if camera is None or (status := station.camera_status(detail=True)) == camera:
                         continue
                     event, data = "camera", status

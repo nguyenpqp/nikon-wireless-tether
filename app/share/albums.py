@@ -88,11 +88,16 @@ class Albums:
         if None in albums:
             log.warning("skipping unreadable albums in %s", config.path)
         self._albums: dict[str, Album] = {}
+        self._merged = False
         for album in albums:
             # Albums are saved in the order they were added, so the first one on a folder holds its oldest link.
-            if album is not None and _for_folder(self._albums.values(), album.folder) is None:
+            if album is None:
+                continue
+            if (first := _for_folder(self._albums.values(), album.folder)) is not None:
+                log.warning("dropping album %s on %s, which repeats album %s on the same folder", album.id, album.folder, first.id)
+                self._merged = True
+            else:
                 self._albums[album.id] = album
-        self._merged = len(self._albums) < len(albums) - albums.count(None)
         self._own: dict[str, tuple[PhotoLibrary, FolderWatcher]] = {}
         self._unreadable: set[str] = set()
         self._preview_cap = PREVIEW.cap

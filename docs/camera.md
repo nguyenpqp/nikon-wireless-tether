@@ -41,7 +41,7 @@ Máy ảnh tự phát Wi-Fi, máy tính nối vào đó và vẫn là nơi chạ
    - Destination folder: `/`
 6. Lưu profile. Khi tên profile trong Connect to FTP server chuyển xanh là đã nối; nếu chưa, nối lại Wi-Fi của máy ảnh trên máy tính.
 7. Options > Auto upload: ON, Options > Upload RAW + JPEG as: JPEG only.
-8. Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR ở mục **Thư mục đang chụp** trong cửa sổ **Chia sẻ album** dùng địa chỉ mới.
+8. Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR **Trong nhà** của album trong cửa sổ **Chia sẻ album** dùng địa chỉ mới.
 
 Tên menu theo sách hướng dẫn Nikon Z5II, có thể khác nhẹ theo firmware.
 

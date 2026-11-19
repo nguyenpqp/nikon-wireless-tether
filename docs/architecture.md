@@ -174,7 +174,7 @@ Mỗi thư mục có tối đa một album, và chỉ `Albums` giữ quy tắc n
 
 - `add` từ chối thư mục đã có album (`409 duplicate`).
 - `_keep_shooting_locked` thêm album cho `camera.directory` khi nó chưa có. `start` gọi nó lúc khởi động, `_camera_moved` gọi sau mỗi `FolderChanged`. Ghi file cấu hình lỗi thì album vẫn có cho lần chạy đó, để khởi động hay đổi thư mục không dừng.
-- Lúc đọc file cấu hình, album trùng thư mục với một album đứng trước bị bỏ. Album được lưu theo thứ tự thêm vào, nên album giữ lại là album có link cũ nhất. `start` ghi lại danh sách đã gộp.
+- Lúc đọc file cấu hình, album trùng thư mục với một album đứng trước bị bỏ, với một cảnh báo trong log. Album được lưu theo thứ tự thêm vào, nên album giữ lại là album có link cũ nhất. `start` ghi lại danh sách đã gộp.
 - Đổi tên, đổi link, bật tắt không đổi `folder`, nên không tạo được album trùng.
 - `remove` từ chối album đang chụp (`409 shooting`), vì máy ảnh vẫn gửi vào đó và `_camera_moved` sẽ chỉ tạo lại một album với link mới.
 

@@ -40,7 +40,7 @@ python tether.py [--dir THƯ_MỤC] [--ftp-port 2121] [--http-port 8080]
                  [--share-port 8090]
 ```
 
-Khi khởi động, chương trình in ra các địa chỉ IPv4 của máy, đúng các giá trị cần nhập vào máy ảnh, địa chỉ trình xem, và lệnh mở tường lửa. Mở trình xem tại `http://<IP máy tính>:8080`. Trình xem chỉ nhận địa chỉ `localhost` hoặc IP (chặn DNS rebinding), nên mở bằng IP chứ không bằng tên máy.
+Khi khởi động, chương trình in ra các địa chỉ IPv4 của máy, đúng các giá trị cần nhập vào máy ảnh, địa chỉ trình xem, và lệnh mở tường lửa. Mở trình xem trên máy này tại `http://localhost:8080`. Điện thoại, iPad xem qua link album (xem [docs/sharing.md](sharing.md)). Trình xem chỉ nhận địa chỉ `localhost` hoặc IP (chặn DNS rebinding), nên mở bằng IP chứ không bằng tên máy.
 
 ### Thư mục lưu ảnh
 

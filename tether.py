@@ -163,10 +163,11 @@ def print_instructions(photo_dir: Path, settings: Settings, addresses: list[str]
         out("Nhập vào máy ảnh (Network menu > Connect to FTP server > Network settings > Create profile):")
         out("  Server type     : FTP")
         if len(addresses) > 1:
-            address = "(một trong các IP bên dưới, cùng mạng với máy ảnh)"
+            out("  Address         : (một trong các IP bên dưới, cùng mạng với máy ảnh)")
+            for ip in addresses:
+                out(f"                    {ip}")
         else:
-            address = addresses[0] if addresses else "<IP của máy tính này>"
-        out(f"  Address         : {address}")
+            out(f"  Address         : {addresses[0] if addresses else '<IP của máy tính này>'}")
         out(f"  Port            : {ftp.port}")
         out("  Anonymous login : tắt")
         out(f"  User            : {ftp.user}")

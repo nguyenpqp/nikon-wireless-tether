@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import errno
+import io
 import json
 import os
 import socket
@@ -13,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from app.camera.settings import PREVIEW_CACHE_MB, FtpSettings, Settings  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
 from app.server import servers  # noqa: E402
 from app.system import config as config_module  # noqa: E402
@@ -221,6 +224,27 @@ class OpenFlagTests(unittest.TestCase):
 
     def test_browser_stays_closed_without_the_flag(self):
         self.run_main().assert_not_called()
+
+
+class CameraInstructionsTests(unittest.TestCase):
+    """The Terminal is where the camera's FTP address is read off, so every candidate IP must be printed."""
+
+    def printed(self, addresses: list[str]) -> str:
+        settings = Settings(http_port=8080, ftp=FtpSettings("nikon", "pw", 2121, (60000, 60100)), preview_cache_mb=PREVIEW_CACHE_MB[0])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            tether.print_instructions(Path("/photos"), settings, addresses, 8090)
+        return out.getvalue()
+
+    def test_several_ips_are_all_listed_for_the_camera_address(self):
+        text = self.printed(["192.168.1.20", "10.0.0.5"])
+        self.assertIn("một trong các IP bên dưới", text)
+        self.assertIn("192.168.1.20", text)
+        self.assertIn("10.0.0.5", text)
+        self.assertNotIn("http://192.168.1.20", text, "the viewer port answers only this computer, so no LAN viewer link")
+
+    def test_a_single_ip_is_the_address_itself(self):
+        self.assertIn("Address         : 192.168.1.20\n", self.printed(["192.168.1.20"]))
 
 
 if __name__ == "__main__":

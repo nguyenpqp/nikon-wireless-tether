@@ -7,6 +7,9 @@ import sys
 import threading
 from pathlib import Path
 
+if sys.platform == "darwin":
+    import fcntl
+
 log = logging.getLogger(__name__)
 
 
@@ -42,12 +45,20 @@ class ConfigFile:
                     json.dump(self._data, f, indent=2)
                     f.flush()
                     # Without it a power cut can keep the rename but not the contents, leaving an empty file.
-                    os.fsync(f.fileno())
+                    _flush_to_disk(f.fileno())
                 os.replace(partial, self.path)
             except OSError:
                 partial.unlink(missing_ok=True)
                 raise
             _sync_folder(self.path.parent)
+
+
+def _flush_to_disk(fd: int) -> None:
+    if sys.platform == "darwin":
+        # macOS fsync stops at the drive's own cache, which a power cut also loses.
+        fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+    else:
+        os.fsync(fd)
 
 
 def _sync_folder(folder: Path) -> None:
@@ -57,7 +68,7 @@ def _sync_folder(folder: Path) -> None:
     try:
         fd = os.open(folder, os.O_RDONLY)
         try:
-            os.fsync(fd)
+            _flush_to_disk(fd)
         finally:
             os.close(fd)
     except OSError as err:

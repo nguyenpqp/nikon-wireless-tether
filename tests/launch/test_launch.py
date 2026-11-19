@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.library.watcher import FolderWatcher  # noqa: E402
 from app.server import servers  # noqa: E402
+from app.system import config as config_module  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
 from tests.support import AppCase, SSEClient, make_jpeg, make_read_only, setUpModule  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
@@ -84,17 +85,18 @@ class PasswordTests(unittest.TestCase):
 
     def test_save_reaches_the_disk_before_it_replaces_the_old_file(self):
         """A rename that lands before the contents is what leaves an empty file after a power cut."""
-        calls = mock.Mock(**{"fsync.side_effect": os.fsync, "replace.side_effect": os.replace})
-        with mock.patch("app.system.config.os.fsync", calls.fsync), mock.patch("app.system.config.os.replace", calls.replace):
+        calls = mock.Mock(**{"flush.side_effect": config_module._flush_to_disk, "replace.side_effect": os.replace})
+        with mock.patch("app.system.config._flush_to_disk", calls.flush), mock.patch("app.system.config.os.replace", calls.replace):
             ConfigFile(self.config).update(password="12345678")
-        # The last fsync is the folder's, so the rename itself survives.
-        expected = ["fsync", "replace"] if os.name == "nt" else ["fsync", "replace", "fsync"]
+        # The last flush is the folder's, so the rename itself survives.
+        expected = ["flush", "replace"] if os.name == "nt" else ["flush", "replace", "flush"]
         self.assertEqual([name for name, _, _ in calls.mock_calls], expected)
 
     def test_a_failed_save_keeps_the_old_file_and_leaves_nothing_beside_it(self):
         self.config.write_text(json.dumps({"password": "12345678"}))
-        with mock.patch("app.system.config.os.fsync", side_effect=OSError(5, "I/O error")), self.assertRaises(OSError):
-            ConfigFile(self.config).update(password="other")
+        config = ConfigFile(self.config)
+        with mock.patch("app.system.config._flush_to_disk", side_effect=OSError(5, "I/O error")), self.assertRaises(OSError):
+            config.update(password="other")
         self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678"})
         self.assertEqual(list(self.config.parent.iterdir()), [self.config])
 

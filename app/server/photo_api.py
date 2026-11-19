@@ -54,9 +54,17 @@ class PhotoApi:
         if self.scope.album is None:
             return True
         # The album's own folder, not the library's: the camera's library may have just moved to another folder.
-        root = os.path.normcase(os.path.realpath(self.scope.album.folder))
-        allowed = {root, *(os.path.join(root, kind.dir) for kind in RENDITIONS)}
-        return all(os.path.dirname(os.path.normcase(os.path.realpath(path))) in allowed for path in paths)
+        root = self.scope.album.folder
+        renditions = {kind.dir for kind in RENDITIONS}
+
+        def inside(path: Path) -> bool:
+            # Resolved first, so a file or a .thumbs that links out of the album names where it really is.
+            folder = os.path.dirname(os.path.realpath(path))
+            if same_dir(folder, root):
+                return True
+            return os.path.basename(folder) in renditions and same_dir(os.path.dirname(folder), root)
+
+        return all(inside(path) for path in paths)
 
     def _send_page(self, tail: str):
         query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)

@@ -198,6 +198,9 @@ class MigrationTests(ShareCase):
         old = {"id": "0123abcd", "name": "Studio", "folder": str(self.root / "CAMERA"), "secret": "s" * 24}
         self.restart_with({"albums": [old, {**old, "id": "4567cdef", "folder": str(self.camera_dir), "secret": "t" * 24}]})
         self.assertEqual([(a["id"], a["shooting"]) for a in self.share.state()["albums"]], [("0123abcd", True)])
+        self.share.act("on", {})
+        for path in ("api/photos", "photos/CAM_0001.JPG", "thumbs/CAM_0001.JPG"):
+            self.assertEqual(self.album_get(f"/a/{'s' * 24}/{path}"), 200, path)
 
     def test_duplicates_in_an_old_config_merge_into_the_oldest_link(self):
         first = {"id": "0000aaaa", "name": "A cũ", "folder": str(self.a_dir), "secret": "a" * 24}

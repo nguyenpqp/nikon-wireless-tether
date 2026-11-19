@@ -14,9 +14,12 @@ def folder_name(directory: Path) -> str:
 def same_dir(a: Path, b: Path) -> bool:
     # macOS keeps the case and Unicode form a folder was typed in, so "CAMERA" and "camera" are told apart only by the disk.
     try:
-        return os.path.samefile(a, b)
+        sa, sb = os.stat(a), os.stat(b)
     except OSError:
-        pass
+        sa = None
+    # Some network and FUSE drives report inode 0 for every folder, which would make any two of them the same.
+    if sa is not None and sa.st_ino:
+        return (sa.st_dev, sa.st_ino) == (sb.st_dev, sb.st_ino)
     # A folder that is gone, such as on an unplugged drive; realpath folds case, trailing dots and 8.3 short names on Windows.
     return os.path.normcase(os.path.realpath(a)) == os.path.normcase(os.path.realpath(b))
 

@@ -168,7 +168,7 @@ Route không đủ vai   403                                      404
 
 ### Album của thư mục đang chụp
 
-Thư mục đang chụp là một `Album` thường. `Albums` không lưu album nào là album đang chụp; `Albums.shooting()` tìm album có `folder` trùng `camera.directory` mỗi lần được hỏi, ngoài khóa, vì một ổ mạng treo có thể làm việc đọc đĩa chờ vài giây. `same_dir` so hai thư mục bằng `os.path.samefile`, vì macOS giữ nguyên chữ hoa, chữ thường và dạng Unicode (NFC, NFD) của tên đã gõ, nên `CAMERA` và `camera` là một thư mục mà chuỗi khác nhau. Thư mục không còn (ổ đã rút) thì so `realpath`. Đổi thư mục vì vậy không phải sửa cờ nào: album cũ tự thành album thường, và quay lại một thư mục đã có album thì album đó tự thành album đang chụp.
+Thư mục đang chụp là một `Album` thường. `Albums` không lưu album nào là album đang chụp; `Albums.shooting()` tìm album có `folder` trùng `camera.directory` mỗi lần được hỏi, ngoài khóa, vì một ổ mạng treo có thể làm việc đọc đĩa chờ vài giây. `same_dir` so hai thư mục bằng thiết bị và inode (`os.stat`), vì macOS giữ nguyên chữ hoa, chữ thường và dạng Unicode (NFC, NFD) của tên đã gõ, nên `CAMERA` và `camera` là một thư mục mà chuỗi khác nhau. Thư mục không còn (ổ đã rút), hoặc ổ báo inode 0 cho mọi thư mục (một số ổ mạng, FUSE), thì so `realpath`. Đổi thư mục vì vậy không phải sửa cờ nào: album cũ tự thành album thường, và quay lại một thư mục đã có album thì album đó tự thành album đang chụp.
 
 Mỗi thư mục có tối đa một album, và chỉ `Albums` giữ quy tắc này, bằng `_for_folder`:
 
@@ -193,7 +193,7 @@ Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kế
 3. Lấy thư viện của album (`Albums.library`). Thư mục không đọc được thì trả `UNAVAILABLE_PAGE` với `503`, trang này tự tải lại sau 30 giây.
 4. Thiếu dấu `/` cuối thì `308` sang `/a/<mã>/`. Còn lại là `Scope(Role.VISITOR, ...)`.
 
-Visitor chỉ thấy `404` cho route không phải của nó, để không biết chương trình còn phục vụ gì khác. Server không đọc body của POST từ visitor. `_within_album` từ chối mọi file mà đường dẫn thật (sau symlink) nằm ngoài thư mục album hay `.thumbs` và `.previews` của nó. Cổng album thêm `Referrer-Policy: no-referrer`, và log thay mã trong URL bằng `/a/…`.
+Visitor chỉ thấy `404` cho route không phải của nó, để không biết chương trình còn phục vụ gì khác. Server không đọc body của POST từ visitor. `_within_album` từ chối mọi file mà đường dẫn thật (sau symlink) nằm ngoài thư mục album hay `.thumbs` và `.previews` của nó. Thư mục chứa file được so với thư mục album bằng `same_dir`, nên album lưu là `CAMERA` vẫn gửi được ảnh khi thư viện máy ảnh gọi nó là `camera`. Cổng album thêm `Referrer-Policy: no-referrer`, và log thay mã trong URL bằng `/a/…`.
 
 Mã album là `secrets.token_urlsafe(18)`, 144 bit. Album có `id` 8 ký tự hex riêng để trang quản trị gọi tới, nên đổi mã không đổi `id`.
 

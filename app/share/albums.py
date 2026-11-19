@@ -88,7 +88,7 @@ class Albums:
         albums = [_parse_album(raw) for raw in saved]
         if None in albums:
             log.warning("skipping unreadable albums in %s", config.path)
-        # Kept in the file on every save, since the launch now saves by itself and a hand edit with a typo would be lost.
+        # Written back on every save, so a hand edit with a typo can still be fixed.
         self._unparsed = [raw for raw, album in zip(saved, albums) if album is None]
         self._albums: dict[str, Album] = {}
         self._merged = False

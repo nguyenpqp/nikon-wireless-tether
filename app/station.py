@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .config import ConfigFile
+from .system.config import ConfigFile
 from .ftp import CameraEvent, Disconnected, FtpService, LoggedIn, LoginFailed, Uploaded
 from .library import PREVIEW, PhotoLibrary
 from .settings import (

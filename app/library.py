@@ -18,7 +18,7 @@ from typing import Literal
 
 from PIL import Image, ImageOps
 
-from . import trash
+from .system import trash
 
 log = logging.getLogger(__name__)
 

@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import folder_dialog, trash
+from .system import folder_dialog, trash
 from .library import PREVIEW, RENDITIONS, THUMB, Abandoned, Added, FellBehind, FolderChanged, PhotoLibrary, Refused, Rendition, folder_name, same_dir
 from .settings import INVALID, Busy, InvalidSettings
 

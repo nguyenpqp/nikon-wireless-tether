@@ -7,8 +7,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import netaddr  # noqa: E402
-from app.netaddr import Interface  # noqa: E402
+from app.system import netaddr  # noqa: E402
+from app.system.netaddr import Interface  # noqa: E402
 
 
 def iface(address, up=True, loopback=False, tunnel=False):
@@ -16,9 +16,9 @@ def iface(address, up=True, loopback=False, tunnel=False):
 
 
 def listed(interfaces, default_route=None):
-    with mock.patch("app.netaddr._read_interfaces", return_value=interfaces), \
-            mock.patch("app.netaddr._default_route_address", return_value=default_route), \
-            mock.patch("app.netaddr._probed_addresses", side_effect=AssertionError("probe fallback used")):
+    with mock.patch("app.system.netaddr._read_interfaces", return_value=interfaces), \
+            mock.patch("app.system.netaddr._default_route_address", return_value=default_route), \
+            mock.patch("app.system.netaddr._probed_addresses", side_effect=AssertionError("probe fallback used")):
         return netaddr.local_ipv4_addresses()
 
 
@@ -57,22 +57,22 @@ class ListingTests(unittest.TestCase):
 
 class FallbackTests(unittest.TestCase):
     def test_a_failed_native_read_falls_back_to_the_probes_instead_of_showing_no_address(self):
-        with mock.patch("app.netaddr._read_interfaces", side_effect=OSError("boom")), \
-                mock.patch("app.netaddr._probed_addresses", return_value=["192.168.1.20"]) as probed, \
-                self.assertLogs("app.netaddr", "WARNING"):
+        with mock.patch("app.system.netaddr._read_interfaces", side_effect=OSError("boom")), \
+                mock.patch("app.system.netaddr._probed_addresses", return_value=["192.168.1.20"]) as probed, \
+                self.assertLogs("app.system.netaddr", "WARNING"):
             self.assertEqual(netaddr.local_ipv4_addresses(), ["192.168.1.20"])
         probed.assert_called_once()
 
     def test_an_empty_native_read_falls_back_too(self):
         """A platform whose struct layout we mis-decode returns nothing without raising; the probes still find an address."""
-        with mock.patch("app.netaddr._read_interfaces", return_value=[]), \
-                mock.patch("app.netaddr._probed_addresses", return_value=["192.168.1.20"]):
+        with mock.patch("app.system.netaddr._read_interfaces", return_value=[]), \
+                mock.patch("app.system.netaddr._probed_addresses", return_value=["192.168.1.20"]):
             self.assertEqual(netaddr.local_ipv4_addresses(), ["192.168.1.20"])
 
     def test_a_platform_without_the_native_api_falls_back_too(self):
-        with mock.patch("app.netaddr._read_interfaces", side_effect=AttributeError("no getifaddrs")), \
-                mock.patch("app.netaddr._probed_addresses", return_value=["10.0.0.7"]), \
-                self.assertLogs("app.netaddr", "WARNING"):
+        with mock.patch("app.system.netaddr._read_interfaces", side_effect=AttributeError("no getifaddrs")), \
+                mock.patch("app.system.netaddr._probed_addresses", return_value=["10.0.0.7"]), \
+                self.assertLogs("app.system.netaddr", "WARNING"):
             self.assertEqual(netaddr.local_ipv4_addresses(), ["10.0.0.7"])
 
 

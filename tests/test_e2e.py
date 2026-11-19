@@ -27,7 +27,7 @@ from PIL.TiffImagePlugin import IFDRational
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.config import ConfigFile  # noqa: E402
+from app.system.config import ConfigFile  # noqa: E402
 from app.ftp import FtpService  # noqa: E402
 from app.library import (  # noqa: E402
     PREVIEW, RENDER_SLOTS_PER_KIND, RENDITIONS, THUMB, Abandoned, FolderWatcher, PhotoLibrary, Prerenderer, Rendition,
@@ -45,7 +45,7 @@ USER, PASSWORD = "nikon", "secret-pw"
 
 
 def patch_trash(move, available, add_cleanup) -> None:
-    patcher = mock.patch.multiple("app.trash", move=move, available=available)
+    patcher = mock.patch.multiple("app.system.trash", move=move, available=available)
     patcher.start()
     add_cleanup(patcher.stop)
 
@@ -1412,7 +1412,7 @@ class FolderOpenTests(AppCase):
     def setUp(self):
         super().setUp()
         self.opener = mock.Mock(return_value=None)
-        patcher = mock.patch("app.folder_dialog.open_folder", self.opener)
+        patcher = mock.patch("app.system.folder_dialog.open_folder", self.opener)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -1470,7 +1470,7 @@ class FolderSwitchTests(AppCase):
             (self.other / name).write_bytes(make_jpeg(seed=20 + i))
             os.utime(self.other / name, (now - 60 + i, now - 60 + i))
         self.chooser = mock.Mock(return_value=None)
-        patcher = mock.patch("app.folder_dialog.choose_folder", self.chooser)
+        patcher = mock.patch("app.system.folder_dialog.choose_folder", self.chooser)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -1913,7 +1913,7 @@ class FolderSwitchLaunchTests(unittest.TestCase):
         with mock.patch("tether.webbrowser.open", side_effect=lambda url: while_running()), \
                 mock.patch("tether.print_instructions"), \
                 mock.patch("tether.CONFIG_PATH", self.config), \
-                mock.patch("app.folder_dialog.choose_folder", return_value=self.other), \
+                mock.patch("app.system.folder_dialog.choose_folder", return_value=self.other), \
                 mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)):
             code = tether.main(["--open", "--dir", str(self.root / "photos"), "--http-port", str(self.http_port), *flags])
         self.assertEqual(code, 0)
@@ -1950,7 +1950,7 @@ class FolderSwitchLaunchTests(unittest.TestCase):
 
     def test_no_ftp_mode_still_opens_the_folder_on_this_computer(self):
         results = []
-        with mock.patch("app.folder_dialog.open_folder") as opener:
+        with mock.patch("app.system.folder_dialog.open_folder") as opener:
             self.run_main("--no-ftp", while_running=lambda: results.append(self.request("POST", "/api/folder/open")))
         self.assertEqual(results[0][0], 204)
         opener.assert_called_once_with((self.root / "photos").resolve())
@@ -2581,7 +2581,7 @@ class AdminHttpPortTests(AdminCase):
                 pass  # the port change closes this connection while the dialog stays open
 
         old_port, new_port = self.http_port, free_port()
-        with mock.patch("app.folder_dialog.choose_folder", side_effect=slow_dialog) as chooser:
+        with mock.patch("app.system.folder_dialog.choose_folder", side_effect=slow_dialog) as chooser:
             worker = threading.Thread(target=choose_on_the_old_port)
             worker.start()
             self.assertTrue(opened.wait(5))

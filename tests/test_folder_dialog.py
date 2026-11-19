@@ -9,7 +9,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import folder_dialog  # noqa: E402
+from app.system import folder_dialog  # noqa: E402
 
 
 def completed(returncode=0, stdout="", stderr=""):

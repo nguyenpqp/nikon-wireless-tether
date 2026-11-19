@@ -8,11 +8,11 @@ import threading
 import webbrowser
 from pathlib import Path
 
-from app.config import ConfigFile
-from app.folder_dialog import choose_folder
+from app.system.config import ConfigFile
+from app.system.folder_dialog import choose_folder
 from app.ftp import FTP_CONNECTIONS
 from app.library import PREVIEW, FolderWatcher, PhotoLibrary, Prerenderer
-from app.netaddr import local_ipv4_addresses
+from app.system.netaddr import local_ipv4_addresses
 from app.settings import CONFLICT, InvalidSettings, Settings, parse_settings
 from app.share import Albums, Share, Tailscale
 from app.station import Station

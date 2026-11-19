@@ -20,10 +20,10 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import web  # noqa: E402
-from app.config import ConfigFile  # noqa: E402
+from app.system.config import ConfigFile  # noqa: E402
 from app.ftp import FtpService  # noqa: E402
 from app.library import PREVIEW, PhotoLibrary  # noqa: E402
-from app.netaddr import local_ipv4_addresses  # noqa: E402
+from app.system.netaddr import local_ipv4_addresses  # noqa: E402
 from app.settings import parse_settings  # noqa: E402
 from app.share import Albums, Share, Tailscale  # noqa: E402
 from app.station import Station  # noqa: E402
@@ -43,7 +43,7 @@ READY = {
 
 
 def setUpModule():
-    for target in ("app.folder_dialog.choose_folder", "app.folder_dialog.open_folder", "app.trash.move"):
+    for target in ("app.system.folder_dialog.choose_folder", "app.system.folder_dialog.open_folder", "app.system.trash.move"):
         patcher = mock.patch(target, side_effect=AssertionError(f"a test reached the real {target}"))
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
@@ -506,7 +506,7 @@ class LiveAlbumTests(AlbumCase):
             ftp.quit()
 
     def switch_camera(self, folder: Path) -> None:
-        with mock.patch("app.folder_dialog.choose_folder", return_value=folder):
+        with mock.patch("app.system.folder_dialog.choose_folder", return_value=folder):
             status, body = post_from_viewer(self.lan.port, "/api/folder/choose")
         self.assertEqual(status, 200, body)
 
@@ -522,7 +522,7 @@ class LiveAlbumTests(AlbumCase):
     def test_an_admin_delete_reaches_the_album(self):
         album = self.stream(self.link(self.on_camera, "events"))
         epoch = self.camera.page(None, 1)[0]
-        with mock.patch("app.trash.available", return_value=False):
+        with mock.patch("app.system.trash.available", return_value=False):
             status, body = post_from_viewer(self.lan.port, "/api/photos/delete",
                                             body=json.dumps({"epoch": epoch, "indexes": [0], "permanent": True}).encode())
         self.assertEqual(status, 200, body)
@@ -713,7 +713,7 @@ class ShareCase(unittest.TestCase):
         return json.loads(body)
 
     def add_album(self, folder: Path) -> dict:
-        with mock.patch("app.folder_dialog.choose_folder", return_value=folder) as chooser:
+        with mock.patch("app.system.folder_dialog.choose_folder", return_value=folder) as chooser:
             status, state = self.act("albums/add")
         self.assertEqual(status, 200, state)
         chooser.assert_called_once_with(self.camera_dir)
@@ -783,7 +783,7 @@ class ShareAdminTests(ShareCase):
         saved = json.loads(self.config_path.read_text())["albums"]
         self.assertEqual(saved, [{"id": album["id"], "name": "Đám cưới", "folder": str(self.a_dir), "secret": album["secret"]}])
         self.assertEqual(self.act("albums/rename", {"id": album["id"], "name": " "}), (400, {"error": "invalid_name"}))
-        with mock.patch("app.folder_dialog.choose_folder", return_value=self.a_dir):
+        with mock.patch("app.system.folder_dialog.choose_folder", return_value=self.a_dir):
             self.assertEqual(self.act("albums/add"), (409, {"error": "duplicate"}))
         self.assertEqual(self.act("albums/remove", {"id": "00000000"}), (404, {"error": "no_album"}))
 

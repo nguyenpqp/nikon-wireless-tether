@@ -28,7 +28,6 @@ function changeLikes(change) {
   const names = readLikes() ?? likes.names;
   change(names);
   likes.names = names;
-  likes.version++;
   store(likes.key, JSON.stringify([...names]));
 }
 
@@ -67,6 +66,7 @@ const seq = {
     const k = seq.rank(i);
     return k < seq.count() && seq.at(k) === i ? k : -1;
   },
+  has: (i) => seq.pos(i) >= 0,
   newest: () => (seq.count() ? seq.at(seq.count() - 1) : null),
   // The photo `by` places older than i (newer when negative), clamped to the ends; null when nothing is shown. An index not shown,
   // such as the open photo just unliked, sits between its shown neighbours, and by = 0 gives the older one (or the oldest).
@@ -74,7 +74,7 @@ const seq = {
     const n = seq.count();
     if (!n) return null;
     const r = seq.rank(i);
-    const k = (r < n && seq.at(r) === i) || by > 0 ? r - by : r - by - 1;
+    const k = seq.has(i) || by > 0 ? r - by : r - by - 1;
     return seq.at(Math.min(Math.max(k, 0), n - 1));
   },
 };
@@ -84,7 +84,7 @@ function reshow(change) {
   const anchors = lists.map((list) => list.anchor());
   change();
   likes.version++;
-  for (const i of sel.picked) if (seq.pos(i) < 0) sel.picked.delete(i);
+  for (const i of sel.picked) if (!seq.has(i)) sel.picked.delete(i);
   lists.forEach((list, k) => list.restore(anchors[k]));
   renderSel();
   renderChrome();
@@ -100,22 +100,22 @@ function setFilter(on) {
   // A pick the other order hides would still be deleted.
   if (sel.on) setSelecting(false);
   likes.filter = on;
-  likes.version++;
-  if (on) lookup = {};
+  // A failed lookup gets a fresh try when the viewer turns the filter on again.
+  if (on && !lookup.ok) lookup = {};
   const i = state.current;
-  const kept = i !== null && seq.pos(i) >= 0;
+  const kept = i !== null && seq.has(i);
   if (kept) gridList.reveal(i, true);
   else grid.scrollTop = 0;
   for (const list of lists) list.render();
   if (kept) stripList.reveal(i, false);
   renderChrome();
-  if (on && !kept && state.mode === "single") lookup.done?.then(() => likes.filter && seq.pos(state.current ?? -1) < 0 && goLive());
+  if (on && !kept && state.mode === "single") lookup.done?.then(() => likes.filter && !seq.has(state.current ?? -1) && goLive());
 }
 
 $("like").onclick = () => state.current !== null && toggleLike(state.photos[state.current]);
 $("liked-only").onclick = () => setFilter(!likes.filter);
 
-// A request takes a few KB of names at most, and never more than the server's cap.
+// A request takes a few KB of names at most, and never more than the server's NAMES_MAX.
 const ASK_NAMES = 100;
 const ASK_CHARS = 4000;
 function asks(names) {
@@ -139,12 +139,16 @@ function asks(names) {
 // One lookup per listing and folder: a failed one is asked again only once the epoch, the folder or the filter changes,
 // since retrying from every render would run an album visitor into its rate limit.
 let lookup = {};
-const lookupSettled = () => lookup.ok && lookup.epoch === state.epoch && lookup.key === likes.key;
+const lookupCurrent = () => lookup.epoch === state.epoch && lookup.key === likes.key;
+const lookupSettled = () => lookup.ok && lookupCurrent();
 
 function askLiked() {
-  if (!likes.filter || state.epoch === null || (lookup.epoch === state.epoch && lookup.key === likes.key)) return;
+  if (!likes.filter || state.epoch === null || lookupCurrent()) return;
   const mine = (lookup = { epoch: state.epoch, key: likes.key, ok: false });
-  const names = [...likes.names];
+  // A liked photo already loaded stays loaded, so only the others are asked for.
+  const loaded = new Set();
+  state.photos.forEach((p) => loaded.add(p.name));
+  const names = [...likes.names].filter((name) => !loaded.has(name));
   mine.done = Promise.all(asks(names).map((q) => getJson(`api/photos?${q}`))).then((answers) => {
     // A page that moved on to another listing meanwhile asks again for that one.
     if (lookup !== mine || mine.epoch !== state.epoch) return;

@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.library.photo_library import PhotoLibrary  # noqa: E402
+from app.server import page  # noqa: E402
 from app.server.photo_api import NAMES_MAX  # noqa: E402
 from app.server.servers import ViewerServer  # noqa: E402
 from tests.share.case import AlbumCase, request, setUpModule, write_photos  # noqa: E402, F401
@@ -56,6 +57,12 @@ class AlbumLookupTests(AlbumCase):
         renewed = next(a for a in self.albums.list() if a.id == self.a.id)
         self.assertEqual(self.get_json(self.link(renewed, "api/folder"))["id"], first)
         self.assertNotEqual(self.get_json(self.link(self.b, "api/folder"))["id"], first, "two albums on one origin keep separate likes")
+
+
+class ViewerCapTests(unittest.TestCase):
+    def test_the_viewer_asks_for_no_more_names_than_the_server_takes(self):
+        source = (page.STATIC / "viewer" / "likes.js").read_text("utf-8")
+        self.assertIn(f"const ASK_NAMES = {NAMES_MAX};", source)
 
 
 class AdminLookupTests(unittest.TestCase):

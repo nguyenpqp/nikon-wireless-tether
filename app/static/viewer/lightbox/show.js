@@ -26,7 +26,10 @@ function select(i) {
 
 // by > 0 moves toward older photos, among the shown ones.
 const target = (by) => seq.step(wanted, by);
-const canStep = (by) => wanted !== null && ![null, wanted].includes(target(by));
+const canStep = (by) => {
+  const to = wanted === null ? null : target(by);
+  return to !== null && to !== wanted;
+};
 
 function step(by) {
   if (canStep(by)) select(target(by));

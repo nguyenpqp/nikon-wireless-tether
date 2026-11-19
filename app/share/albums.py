@@ -137,11 +137,15 @@ class Albums:
             library.set_cap(PREVIEW, cap_bytes)
 
     def find(self, secret: str) -> Album | None:
-        """An album turned off answers as if its link were gone."""
+        """The album this link opens; an album turned off opens nothing until it is turned on again."""
+        album = self.find_any(secret)
+        return album if album is not None and album.on else None
+
+    def find_any(self, secret: str) -> Album | None:
         found = None
         # Every secret is compared in full, so the time taken tells nothing about any of them.
         for album in self.list():
-            if hmac.compare_digest(album.secret, secret) and album.on:
+            if hmac.compare_digest(album.secret, secret):
                 found = album
         return found
 

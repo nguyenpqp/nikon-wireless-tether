@@ -29,7 +29,7 @@ Link giữ nguyên khi tắt mở chương trình và khi khởi động lại m
 
 Các nút của từng album và của cả cửa sổ:
 
-- **Tắt album**: link của album trả trang báo "Link này không dùng được nữa", như album đã xoá, và trang đang mở chuyển sang trang đó trong vài giây. Tên và mã vẫn giữ, nên **Bật album** cho link cũ dùng tiếp.
+- **Tắt album**: link của album trả trang báo "Album đang tạm tắt", và trang đang mở chuyển sang trang đó trong vài giây. Tên và mã vẫn giữ, nên **Bật album** cho link cũ dùng tiếp; trang báo tự thử lại mỗi 10 giây, nên người đang mở thấy lại album mà không phải làm gì.
 - **Đổi link**: album có mã mới. Link cũ, kể cả trang đang mở, chỉ còn trang báo "Link này không dùng được nữa" trong vòng vài giây. Dùng khi link lỡ gửi nhầm người.
 - **Xoá album**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên. Album của thư mục đang chụp không xoá được, vì máy ảnh vẫn gửi vào đó.
 - **Tắt chia sẻ** của cả cửa sổ: đóng cổng 8090 và tắt Funnel của chương trình. Mọi link ngừng hoạt động cho tới khi bật lại, rồi lại dùng được như cũ.

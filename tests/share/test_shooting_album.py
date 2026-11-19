@@ -87,8 +87,9 @@ class ShootingAlbumTests(ShareCase):
         self.assertEqual((status, self.shooting(state)["on"]), (200, False))
         self.assertTrue(visitor.closed.wait(5), "an open page stops hearing about an album turned off")
         status, _, body = request(self.port, link)
-        self.assertEqual(status, 403)
-        self.assertIn("Link này không dùng được nữa".encode(), body, "an album turned off answers like a removed one")
+        self.assertEqual(status, 403, "an open page's next request fails, so it reloads into the notice")
+        self.assertIn("Album đang tạm tắt".encode(), body, "a visitor learns the album is only off, not that the link is dead")
+        self.assertIn(b'http-equiv="refresh"', body, "the notice keeps retrying, so the page comes back once the album is on")
         self.assertIs(self.saved()["albums"][0]["on"], False)
 
         status, state = self.act("albums/on", {"id": album["id"]})
@@ -98,7 +99,10 @@ class ShootingAlbumTests(ShareCase):
         status, state = self.act("albums/link", {"id": album["id"]})
         relinked = self.shooting(state)
         self.assertNotEqual(relinked["secret"], album["secret"])
-        self.assertEqual(self.album_get(link), 403)
+        status, _, body = request(self.port, link)
+        self.assertEqual(status, 403)
+        self.assertIn("Link này không dùng được nữa".encode(), body, "an old link is gone for good and says so")
+        self.assertNotIn(b'http-equiv="refresh"', body, "a link that never comes back is not retried")
         self.assertEqual(self.album_get(f"/a/{relinked['secret']}/api/photos"), 200)
 
     def test_an_ordinary_album_switches_off_and_on_too(self):
@@ -108,6 +112,19 @@ class ShootingAlbumTests(ShareCase):
         self.assertEqual(self.album_get(f"/a/{added['secret']}/"), 403)
         self.act("albums/on", {"id": added["id"]})
         self.assertEqual(self.album_get(f"/a/{added['secret']}/api/photos"), 200)
+
+    def test_an_album_removed_or_relinked_while_off_says_its_link_is_gone(self):
+        write_photos(self.root / "album-c", ["C_0001.JPG"], seed=30)
+        relinked, removed = self.add_album(self.a_dir), self.add_album(self.root / "album-c")
+        self.act("on")
+        for album in (relinked, removed):
+            self.act("albums/off", {"id": album["id"]})
+        self.act("albums/link", {"id": relinked["id"]})
+        self.act("albums/remove", {"id": removed["id"]})
+        for album in (relinked, removed):
+            status, _, body = request(self.port, f"/a/{album['secret']}/")
+            self.assertEqual(status, 403)
+            self.assertIn("Link này không dùng được nữa".encode(), body, "only an album that can come back says it is off")
 
     def test_the_shooting_album_cannot_be_removed(self):
         album = self.shooting()

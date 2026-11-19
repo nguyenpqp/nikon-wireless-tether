@@ -37,7 +37,7 @@ function albumRow(album, data) {
     row.append(badge);
   }
   row.append(name, path);
-  if (!album.on) row.append(hint("Đang tắt: link của album này không mở được. Bật lại thì link cũ dùng tiếp."));
+  if (!album.on) row.append(hint("Đang tắt: người mở link thấy album đang tạm tắt. Bật lại thì link cũ dùng tiếp, và trang đang mở tự hiện lại ảnh."));
   else for (const [label, url] of albumLinks(album, data)) row.append(albumLink(label, url));
   if (album.on && !data.on) row.append(hint("Chưa có link vì chia sẻ đang tắt, xem phần Bật chia sẻ."));
   else if (album.on && !data.listening) row.append(hint("Link chưa mở được, xem phần Bật chia sẻ."));

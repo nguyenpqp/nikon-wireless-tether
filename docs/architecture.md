@@ -188,7 +188,7 @@ Mỗi thư mục có tối đa một album, và chỉ `Albums` giữ quy tắc n
 - Đổi tên, đổi link, bật tắt không đổi `folder`, nên không tạo được album trùng.
 - `remove` từ chối album đang chụp (`409 shooting`), vì máy ảnh vẫn gửi vào đó và `_camera_moved` sẽ chỉ tạo lại một album với link mới.
 
-Album có `on`. Album tắt bị `Albums.find` bỏ qua, nên link của nó trả `GONE_PAGE` như link đã bỏ, và `serves()` trả `false` cho luồng đăng ký muộn. `switch(id, False)` còn gửi `EndStream` cho các luồng đang mở. Bật lại thì cùng mã dùng tiếp.
+Album có `on`. Album tắt bị `Albums.find` bỏ qua, nên `serves()` trả `false` cho luồng đăng ký muộn. `AlbumServer` tìm bằng `Albums.find_any`, nên link của album tắt trả `OFF_PAGE`, trang báo album đang tạm tắt và tự tải lại sau 10 giây, chứ không phải `GONE_PAGE`. `switch(id, False)` còn gửi `EndStream` cho các luồng đang mở. Bật lại thì cùng mã dùng tiếp.
 
 Khóa `share_folder` của bản trước (công tắc riêng của thư mục đang chụp trong LAN) chỉ được đọc một lần ở `Albums.start`. `false` nghĩa là album tự thêm lúc đó bắt đầu tắt. Album đã có trên thư mục đó giữ nguyên. Khóa bị xóa trong cùng lần ghi `albums` (`ConfigFile.update(drop=...)`).
 
@@ -199,7 +199,7 @@ Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kế
 `AlbumServer` là một `ViewerServer` thứ hai, với `scope()` khác và không có `station` hay `share`. Mọi request ở đó là `VISITOR`, nên không route quản trị nào trả lời. `AlbumServer.scope` làm theo thứ tự:
 
 1. Đếm request theo người xem (`RateLimit`). Người xem là IP của kết nối, hoặc giá trị `X-Forwarded-For` khi kết nối tới từ loopback (Funnel tự đặt header này).
-2. Tìm album theo mã trong `/a/<mã>/` bằng `hmac.compare_digest` trên mọi album, để thời gian trả lời không lộ gì về mã. Không thấy thì trả `GONE_PAGE` với `403`.
+2. Tìm album theo mã trong `/a/<mã>/` bằng `hmac.compare_digest` trên mọi album, để thời gian trả lời không lộ gì về mã. Không thấy thì trả `GONE_PAGE` với `403`. Album đang tắt thì trả `OFF_PAGE` với `403`.
 3. Lấy thư viện của album (`Albums.library`). Thư mục không đọc được thì trả `UNAVAILABLE_PAGE` với `503`, trang này tự tải lại sau 30 giây.
 4. Thiếu dấu `/` cuối thì `308` sang `/a/<mã>/`. Còn lại là `Scope(Role.VISITOR, ...)`.
 

@@ -56,9 +56,13 @@ class ConfigFile:
 def _flush_to_disk(fd: int) -> None:
     if sys.platform == "darwin":
         # macOS fsync stops at the drive's own cache, which a power cut also loses.
-        fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
-    else:
-        os.fsync(fd)
+        try:
+            fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
+            return
+        except OSError:
+            # Not every volume, a network share among them, supports it.
+            pass
+    os.fsync(fd)
 
 
 def _sync_folder(folder: Path) -> None:

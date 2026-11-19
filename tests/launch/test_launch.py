@@ -93,6 +93,13 @@ class PasswordTests(unittest.TestCase):
         expected = ["flush", "replace"] if os.name == "nt" else ["flush", "replace", "flush"]
         self.assertEqual([name for name, _, _ in calls.mock_calls], expected)
 
+    @unittest.skipUnless(sys.platform == "darwin", "only macOS needs F_FULLFSYNC")
+    def test_a_volume_without_a_full_flush_still_saves(self):
+        """A home folder on a volume that refuses F_FULLFSYNC must save as it did before the flush was added."""
+        with mock.patch("app.system.config.fcntl.fcntl", side_effect=OSError(45, "Operation not supported")):
+            ConfigFile(self.config).update(password="12345678")
+        self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678"})
+
     def test_a_failed_save_keeps_the_old_file_and_leaves_nothing_beside_it(self):
         self.config.write_text(json.dumps({"password": "12345678"}))
         config = ConfigFile(self.config)

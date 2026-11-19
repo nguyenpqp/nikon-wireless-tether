@@ -47,4 +47,6 @@ function renderCamera() {
   el.querySelector(".long").textContent = long;
   el.querySelector(".short").textContent = short;
   el.title = `Máy ảnh: ${long}`;
+  // Nothing waits for the camera with --no-ftp; another FTP server fills the folder.
+  if (cameraStatus.state === "ftp_off") $("empty").textContent = "Thư mục chưa có ảnh. Ảnh JPEG mới trong thư mục sẽ tự hiện ở đây.";
 }

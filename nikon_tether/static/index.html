@@ -1934,14 +1934,11 @@ function intoTile(showGrid) {
   cut();
   dropTap();
   hoverX = null;
-  const veiled = viewName() === "opened";
   const from = photoBox();
   showGrid();
   if (calm() || !from) return;
   const to = tileBox(state.current);
-  const anims = [fly(from, to ?? from, from.src, from.size, !to)];
-  if (!veiled) anims.push(tween(grid, { opacity: [0, 1] }));
-  run(anims, hideGhost);
+  run([fly(from, to ?? from, from.src, from.size, !to)], hideGhost);
 }
 
 const onPhoto = (x, y) => x >= view.x && x <= view.x + view.w * view.scale && y >= view.y && y <= view.y + view.h * view.scale;

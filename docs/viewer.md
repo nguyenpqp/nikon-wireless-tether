@@ -5,15 +5,15 @@
 Trình xem có hai kiểu, đổi bằng hai nút ở đầu trang hoặc phím `g`:
 
 - **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Màn hình ngang thì danh sách thành cột bên phải, hai ảnh mỗi hàng.
-- **Lưới ảnh**: bấm một ảnh thì ảnh phóng to ra từ ô của nó trên nền tối, hoặc dùng phím mũi tên để đi qua các ô rồi nhấn Enter. Bấm **← Lưới**, Esc, nút Back, hoặc trên máy cảm ứng vuốt ảnh lên hay xuống, thì ảnh thu nhỏ về ô của nó trong lưới. Chỉ ảnh lớn chuyển động: lúc ảnh thu về, ô để trống cho tới khi ảnh vào đúng chỗ; lúc ảnh phóng ra, ảnh không đổi giữa chừng, và nếu bản nét hơn đã tải xong thì nó hiện dần lên sau khi ảnh tới chỗ.
+- **Lưới ảnh**: bấm một ảnh thì ảnh phóng to ra từ ô của nó trên nền tối, hoặc dùng phím mũi tên để đi qua các ô rồi nhấn Enter. Bấm nút ← hoặc ✕ (**Về lưới ảnh**), Esc, nút Back, hoặc trên máy cảm ứng vuốt ảnh lên hay xuống, thì ảnh thu nhỏ về ô của nó trong lưới. Chỉ ảnh lớn chuyển động: lúc ảnh thu về, ô để trống cho tới khi ảnh vào đúng chỗ; lúc ảnh phóng ra, ảnh không đổi giữa chừng, và nếu bản nét hơn đã tải xong thì nó hiện dần lên sau khi ảnh tới chỗ.
 
 Máy tính chạy chương trình mặc định xem từng ảnh, máy khác mặc định xem lưới, và lựa chọn được nhớ theo trình duyệt. Điện thoại, cửa sổ có cạnh ngắn dưới 600 px hoặc cửa sổ hẹp từ 720 px trở xuống luôn dùng lưới.
 
 ## Thanh nút và bảng thông số
 
-Khi xem ảnh to, mọi nút nằm trên một thanh ngang phía trên ảnh (nút ←, tên file, ngày giờ dạng `2026-11-19 · 14:03:22`, nút (i), nút xoay, nút Mới nhất, nút ✕), nên không có gì che ảnh. Nút ← ở đầu thanh và nút ✕ ở cuối thanh làm cùng một việc là đóng ảnh, để tay nào cũng bấm được. Nút (i) mở bảng thông số (tốc độ, khẩu, ISO, tiêu cự, máy, ống kính, kích thước) đè lên góc ảnh. Bấm lại (i), Esc hoặc bấm chỗ khác để đóng.
+Khi xem ảnh to, mọi nút nằm trên một thanh ngang phía trên ảnh (nút ←, tên file, ngày giờ dạng `2026-11-19 · 14:03:22`, nút (i), nút ♥ **Thích**, nút **Tải ảnh về**, nút thùng rác **Xóa ảnh này**, nút xoay, nút mới nhất, nút ✕), nên không có gì che ảnh. Mỗi nút chỉ có hình, rê chuột vào để xem tên. Nút **Tải ảnh về** chỉ có trên máy khác, nút **Xóa ảnh này** chỉ có trên trang quản trị, nút xoay chỉ có trên điện thoại và iPad. Nút ←, nút ✕ và nút mới nhất trên thanh chỉ có khi mở ảnh từ Lưới ảnh; ở kiểu Xem từng ảnh, nút mới nhất nằm ở đầu trang. Nút ← ở đầu thanh và nút ✕ ở cuối thanh làm cùng một việc là đóng ảnh (cả hai tên là **Về lưới ảnh**), để tay nào cũng bấm được. Nút (i) mở bảng thông số (tốc độ, khẩu, ISO, tiêu cự, máy, ống kính, kích thước) đè lên góc ảnh. Bấm lại (i), Esc hoặc bấm chỗ khác để đóng.
 
-Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới trong lúc bạn đang xem ảnh cũ. Ở kiểu Lưới ảnh, nút này sáng lên khi có ảnh mới trong lúc bạn đã cuộn xuống, và bấm thì cuộn lên đầu lưới.
+Nút mới nhất (hai mũi tên lên) mờ và không bấm được khi bạn đang ở ảnh mới nhất (**Đang ở ảnh mới nhất**). Đang xem ảnh cũ thì bấm nó để về ảnh mới nhất (**Về ảnh mới nhất**). Khi có ảnh mới trong lúc bạn đang xem ảnh cũ, nút sáng màu (**Có ảnh mới, bấm để xem**). Ở kiểu Lưới ảnh, nút này sáng lên khi có ảnh mới trong lúc bạn đã cuộn xuống, và bấm thì cuộn lên đầu lưới.
 
 ## Ảnh đã thích
 
@@ -27,6 +27,7 @@ Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới 
 - Nút < hoặc > chỉ hiện thoáng qua ở mép bên đó, khi vừa chuyển ảnh hoặc khi chuột vừa rê vào 1/3 bên đó, rồi tự ẩn để không che ảnh. Khi đang phóng to thì không hiện. Lúc nút đang hiện, bấm vào nó thì chuyển ảnh ngay, bấm liên tục thì chuyển liên tục và không bao giờ bị hiểu là bấm đúp để phóng to. Rê chuột vào đúng chỗ của nút thì nút hiện lên, kể cả khi nó đã ẩn, và không ẩn cho tới khi chuột rời đi.
 - Bấm như vậy thì dấu ‹ hoặc › nháy nhẹ ở mép đó. Ở ảnh đầu hay cuối danh sách thì phía không còn ảnh không có dấu và bấm không làm gì.
 - Ảnh cũ mờ dần thành ảnh mới ngay trong khung ảnh, không có gì trượt ngang.
+- Phím khi xem ảnh to: mũi tên để chuyển ảnh, End để về ảnh mới nhất, `+` (hoặc `=`) và `-` để phóng to và thu nhỏ, `0` để vừa màn hình, `1` để xem 100% (mỗi điểm ảnh một điểm màn hình), `i` để mở hoặc đóng bảng thông số, Esc để đóng bảng thông số, thôi phóng to hoặc đóng ảnh.
 - Ảnh trên màn hình không bao giờ đổi giữa lúc hiệu ứng đang chạy hay ngón tay đang chạm ảnh. Bản nét hơn (ảnh xem trước, rồi ảnh gốc) về trong lúc đó thì đợi hiệu ứng xong, hoặc ngón tay nhấc lên, mới hiện dần lên; về muộn hơn thì cũng hiện dần lên, không đổi đột ngột.
 - Khi vuốt, ảnh đứng yên. Buông tay sau khi vuốt quá 30% bề ngang hoặc vuốt nhanh thì sang ảnh bằng hiệu ứng mờ dần như khi bấm, không thì ảnh giữ nguyên.
 - Giữ phím mũi tên hoặc chuyển thật nhanh thì ảnh đổi ngay, không có hiệu ứng. Máy đặt chế độ giảm chuyển động thì mọi hiệu ứng tắt.
@@ -50,11 +51,11 @@ Chỉ ảnh xoay: thanh nút, mũi tên, chữ và bảng (i) vẫn đứng th�
 
 Trên điện thoại hoặc máy khác (không phải máy chạy chương trình), thanh trên có nút **Tải ảnh về** để lưu ảnh gốc.
 
-- Trên máy tính và điện thoại Android, ảnh đã tải có dấu ✓ trên nút và ở góc ảnh trong lưới; muốn tải lại thì bấm nút thêm một lần khi nó hiện **Tải lại?**.
+- Trên máy tính và điện thoại Android (Android chưa được thử trên máy thật), ảnh đã tải có dấu ✓ trên nút và ở góc ảnh trong lưới; muốn tải lại thì bấm nút thêm một lần khi nó hiện **Tải lại?**.
 - Trang web không xem được file trong máy, nên dấu ✓ chỉ nhớ đến khi tải lại trang.
-- Trên Android, ảnh tải về nằm trong thư mục Download. Nếu ảnh gốc chưa hiện trên màn hình, nút hiện một khung chữ **Đợi ảnh nét…** trên ảnh, tải ảnh gốc vào màn hình rồi mới tải file về. Sang ảnh khác hay đóng ảnh trong lúc chờ thì thôi, không tự tải nữa.
+- Trên Android (chưa thử trên máy thật), ảnh tải về nằm trong thư mục Download. Nếu ảnh gốc chưa hiện trên màn hình, nút hiện một khung chữ **Đợi ảnh nét…** trên ảnh, tải ảnh gốc vào màn hình rồi mới tải file về. Sang ảnh khác hay đóng ảnh trong lúc chờ thì thôi, không tự tải nữa.
 - Trên iPhone và iPad, Safari không lưu được file vào app Ảnh, nên nút này không tải file mà hiện khung chữ trên ảnh: **Đợi ảnh nét…** trong lúc ảnh gốc đang về, rồi **Nhấn giữ ảnh để lưu** (chọn **Thêm vào Ảnh**). Menu nhấn giữ chỉ hiện khi ảnh gốc đã tải xong, để không bao giờ lưu nhầm ảnh xem trước 1500px; bấm nút này thì ảnh gốc được tải ngay. Cách này không đánh dấu ✓.
-- Sang ảnh khác hoặc đóng ảnh thì khung chữ tắt. Trên iPhone và iPad khung chữ chỉ là lời nhắc, nên chạm vào màn hình cũng tắt nó, và nó tự tắt sau vài giây. Trên Android khung chữ báo file sắp tải về, nên chạm vào màn hình không tắt nó; nó ở lại đến khi file bắt đầu tải. Nếu ảnh gốc không tải được, Android chuyển cho trình duyệt tự tải file.
+- Sang ảnh khác hoặc đóng ảnh thì khung chữ tắt. Trên iPhone và iPad khung chữ chỉ là lời nhắc, nên chạm vào màn hình cũng tắt nó, và nó tự tắt sau vài giây. Trên Android (chưa thử trên máy thật) khung chữ báo file sắp tải về, nên chạm vào màn hình không tắt nó; nó ở lại đến khi file bắt đầu tải. Nếu ảnh gốc không tải được, Android chuyển cho trình duyệt tự tải file.
 
 ## Thư mục đang dùng
 
@@ -68,16 +69,16 @@ Trên điện thoại hoặc máy khác (không phải máy chạy chương trì
 
 ## Hai chấm trạng thái
 
-Hàng đầu của trình xem có hai chấm trạng thái.
+Hàng đầu của trang quản trị (trên máy này) có hai chấm trạng thái. Trang album chỉ có chấm đầu, vì người xem album không ở cùng mạng với máy ảnh, và album có thể không phải thư mục máy ảnh đang gửi vào.
 
 Chấm nhỏ đầu tiên là kết nối của trang tới chương trình trên máy tính (rê chuột vào để xem tên). Xanh là đang nối. Mất kết nối thì chấm chuyển vàng, chữ **Mất kết nối, đang thử lại…** hiện ngay dưới hàng đầu và trạng thái máy ảnh mờ đi vì có thể đã cũ.
 
-Chấm thứ hai kèm chữ là máy ảnh:
+Chấm thứ hai kèm chữ là máy ảnh, chỉ trên trang quản trị:
 
 - **Máy ảnh đang gửi**: máy ảnh đang có phiên FTP mở.
 - **Gửi lần cuối HH:MM**: máy ảnh đã đóng phiên; giờ là lúc ảnh cuối cùng tới. Z5II mở phiên khi có ảnh cần gửi và đóng ngay sau loạt ảnh đó, nên đây là trạng thái bình thường giữa các loạt chụp. Máy ảnh đã đăng nhập mà chưa gửi ảnh nào thì là **Chưa gửi ảnh**.
 - **Chưa kết nối**: máy ảnh chưa đăng nhập lần nào từ khi server FTP khởi động, hoặc khởi động lại vì cài đặt FTP vừa đổi.
 - **FTP tắt**: chạy với `--no-ftp`, hoặc server FTP đang dừng.
-- **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. Chỉ trang quản trị thấy dòng này. IP của máy ảnh chỉ hiện trong cửa sổ **Cài máy ảnh**.
+- **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. IP của máy ảnh chỉ hiện trong cửa sổ **Cài máy ảnh**.
 
 Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Khi xem từng ảnh trên màn hình ngang, cột bên phải bỏ chữ NIKON TETHER để hai chấm nằm ngay hàng đầu. Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).

@@ -13,7 +13,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/system/trash.py` | Chuyển file vào Thùng rác bằng thư viện chuẩn: `NSFileManager trashItemAtURL` trên macOS, `SHFileOperationW` với `FOF_ALLOWUNDO` trên Windows (cả hai qua ctypes), thùng rác freedesktop trên Linux. |
 | `app/system/netaddr.py` | `local_ipv4_addresses()` đọc danh sách card mạng (qua ctypes, `getifaddrs` hoặc `GetAdaptersAddresses`), nên IP trong Wi-Fi của máy ảnh hiện ra dù mạng đó không có gateway. |
 | `app/system/folder_dialog.py` | Hộp thoại chọn thư mục (`osascript` trên macOS, tkinter ở nơi khác) và mở thư mục trong Finder hoặc Explorer. |
-| `app/library/model.py` | Các kiểu dữ liệu: `Photo`, `Details`, `Exif`, `Rendition` cùng `THUMB` và `PREVIEW`, các sự kiện (`Added`, `Deleted`, `FolderChanged`, `FellBehind`) và các lỗi (`IncompleteJpeg`, `Abandoned`, `Refused`). |
+| `app/library/model.py` | Các kiểu dữ liệu: `Photo`, `Details`, `Exif`, `Rendition` cùng `THUMB` và `PREVIEW`, các sự kiện (`Added`, `Deleted`, `FolderChanged`, `FellBehind`), các lỗi (`IncompleteJpeg`, `Unreadable`, `Abandoned`, `Refused`) và `Deletion` (ảnh đã xóa và ảnh không xóa được của một lần xóa). |
 | `app/library/photo_library.py` | `PhotoLibrary`: danh sách ảnh của một thư mục, epoch, sự kiện, xóa ảnh, làm ảnh thu nhỏ và ảnh xem trước, và trim cache. |
 | `app/library/render.py` | Mã hóa một rendition cho vừa mức byte (`_encoded`), file `.tmp` và các khóa có thể bỏ giữa chừng. |
 | `app/library/exif.py` | Đọc EXIF và kích thước ảnh (`read_exif`, `describe`). |
@@ -25,7 +25,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/camera/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
 | `app/server/servers.py` | `ViewerServer` (trang quản trị trên máy này, trang báo `LAN_PAGE` cho máy khác), `AlbumServer` (cổng album), `RateLimit`, các giới hạn kết nối và trang báo lỗi của album. |
 | `app/server/handler.py` | `_Handler`, phần chung của mọi request (gửi trả lời, phân quyền, `_sent_by_this_viewer`), và bảng route `_GET_ROUTES`, `_POST_ROUTES`. |
-| `app/server/access.py` | `Role`, `Scope`, `Reply` và các kiểm tra `host_allowed`, `is_loopback`, `same_machine_origin`. |
+| `app/server/access.py` | `Role`, `Scope`, `Reply`, các kiểm tra `host_allowed`, `is_loopback`, `same_machine_origin`, và `visitor_address` (người xem album là ai). |
 | `app/server/photo_api.py` | Route ảnh của `_Handler`: danh sách, chi tiết, file ảnh và rendition, xóa ảnh. |
 | `app/server/folder_api.py` | Route thư mục của `_Handler`: thư mục nào, có Thùng rác không, chọn thư mục khác, mở thư mục. |
 | `app/server/admin_api.py` | Route quản trị của `_Handler`: cài đặt, trạng thái máy ảnh, chia sẻ. |
@@ -198,7 +198,7 @@ Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kế
 
 `AlbumServer` là một `ViewerServer` thứ hai, với `scope()` khác và không có `station` hay `share`. Mọi request ở đó là `VISITOR`, nên không route quản trị nào trả lời. `AlbumServer.scope` làm theo thứ tự:
 
-1. Đếm request theo người xem (`RateLimit`). Người xem là IP của kết nối, hoặc giá trị `X-Forwarded-For` khi kết nối tới từ loopback (Funnel tự đặt header này).
+1. Đếm request theo người xem (`RateLimit`). Người xem (`visitor_address`) là IP của kết nối, hoặc mục cuối của `X-Forwarded-For` khi kết nối tới từ loopback (Funnel tự đặt header này). IPv6 được tính theo khối /64. Lý do nằm ở [Giới hạn tải](#giới-hạn-tải).
 2. Tìm album theo mã trong `/a/<mã>/` bằng `hmac.compare_digest` trên mọi album, để thời gian trả lời không lộ gì về mã. Không thấy thì trả `GONE_PAGE` với `403`. Album đang tắt thì trả `OFF_PAGE` với `403`.
 3. Lấy thư viện của album (`Albums.library`). Thư mục không đọc được thì trả `UNAVAILABLE_PAGE` với `503`, trang này tự tải lại sau 30 giây.
 4. Thiếu dấu `/` cuối thì `308` sang `/a/<mã>/`. Còn lại là `Scope(Role.VISITOR, ...)`.
@@ -222,7 +222,7 @@ Khi thư mục máy ảnh đổi sang thư mục của một album, `Albums._cam
 - `share_funnel` trong file cấu hình nhớ cổng mà chương trình đã trỏ Funnel vào. Nhờ đó Funnel còn trỏ vào cổng album cũ là `stale` (chương trình sửa được), không phải `busy` (của người khác).
 - `Share._follow` giữ quy tắc "Funnel chỉ trỏ vào cổng album khi chương trình đang trả lời ở đó". Các lệnh `tailscale` chạy ngoài `Share._lock` nhưng dưới `_funnel_lock`, vì một lệnh có thể mất vài giây.
 
-Phần Tailscale được test với `tests/fake_tailscale.py`. Chưa thử với Tailscale Funnel thật.
+Test tự động của phần Tailscale dùng `tests/fake_tailscale.py`. Tailscale Funnel thật cũng đã được thử bằng tay, và album mở được qua Internet công cộng từ máy Mac.
 
 ## Giới hạn tải
 
@@ -244,7 +244,7 @@ Mỗi giới hạn dưới đây áp dụng cho từng server riêng, nên trìn
 | Socket FTP | `FTP_CONNECTIONS` = 64, tính cả cổng nghe và kết nối dữ liệu | pyftpdlib trả `421`. |
 | Phiên FTP mỗi IP | `FTP_CONNECTIONS_PER_IP` = 8 | `handle_max_cons_per_ip` đóng phiên cũ nhất của IP đó, vì máy ảnh rớt Wi-Fi để lại phiên trông như còn mở. |
 | Thời gian để đăng nhập FTP | `LOGIN_SECONDS` = 30 | `421`, phiên bị đóng ngay, kể cả khi còn câu trả lời chưa gửi được cho client không đọc. Máy ảnh đăng nhập ngay sau khi kết nối. |
-| Đăng nhập FTP sai mỗi IP | `FAILED_LOGINS` = 10, `LOCKOUT_SECONDS` = 600, nhớ tối đa `LOCKOUT_ADDRESSES` = 4096 IP | IP đó nhận `421` trong 10 phút, kể cả với mật khẩu đúng. Ghi log một lần. |
+| Đăng nhập FTP sai mỗi IP | `FAILED_LOGINS` = 10, `LOCKOUT_SECONDS` = 600, nhớ tối đa `LOCKOUT_ADDRESSES` = 4096 IP | IP đó nhận `421` trong 10 phút, kể cả với mật khẩu đúng. Ghi log một lần. Mỗi lần khởi động FTP server có bảng riêng, nên lưu cài đặt làm FTP khởi động lại thì xóa mọi khóa. |
 
 Một kết nối HTTP luôn ở một trong ba pha của `Phase`. `HEAD` là đang nhận dòng request và header, `WORKING` là đang chạy request, `IDLE` là đã trả lời và chờ request sau. Server giữ pha, lúc vào pha và hạn chót của mỗi kết nối trong `_connections`, nên hạn chót của header, hạn chót của câu trả lời, việc nhường chỗ cho người mới và số request của mỗi người xem đều đọc cùng một bảng. Timeout của socket chỉ tính cho từng lần `recv`, nên một header gửi từng byte cách nhau dưới 60 giây không bao giờ hết hạn theo nó. Vì vậy hạn chót được kiểm trong `service_actions`, mà `serve_forever` gọi mỗi 0,5 giây.
 
@@ -265,9 +265,9 @@ Trang (`viewer/load/` và `viewer/lightbox/show.js`) tải ảnh theo ba mức, 
 ### Ảnh thu nhỏ trong danh sách và lưới
 
 - Chỉ ô đang hiện trên màn hình mới có ảnh. `wantThumbs` đặt hàng đợi, `pumpThumbs` tải nhiều nhất `THUMB_MAX` (4) ảnh cùng lúc, chừa một trong sáu kết nối của trình duyệt cho luồng sự kiện và còn lại cho ảnh xem trước và danh sách.
-- Số ảnh cùng lúc tự chỉnh. Ảnh về dưới 250 ms thì tăng dần lên `THUMB_MAX`. Ảnh lỗi hoặc chậm hơn 1 giây thì giảm một nửa, nhỏ nhất là 1.
+- Số ảnh cùng lúc tự chỉnh. Ảnh về dưới 250 ms thì tăng dần lên `THUMB_MAX`. Server bận (`503`, `429`), kết nối rớt, hoặc ảnh chậm hơn 1 giây thì giảm một nửa, nhỏ nhất là 1.
 - Khi cuộn nhanh hơn hai màn hình mỗi giây, danh sách không xin ảnh thu nhỏ nào. Nó xin lại khi tốc độ dưới một màn hình mỗi giây, hoặc 150 ms sau khi ngừng cuộn.
-- Ảnh lỗi thì cả hàng đợi dừng một lúc rồi thử lại, nhiều nhất `BUSY_RETRIES` (3) lần, vì server bận từ chối mọi ảnh nhanh như nhau.
+- Ảnh lỗi vì server bận hay kết nối rớt thì cả hàng đợi dừng một lúc rồi thử lại, nhiều nhất `BUSY_RETRIES` (3) lần, vì server bận từ chối mọi ảnh nhanh như nhau. Thẻ `<img>` không biết mã lỗi, nên lần lỗi đầu trang hỏi lại đúng URL đó một lần bằng `fetch`. Lỗi khác, như `500` của ảnh không đọc được, chỉ để trống ô đó, để một ảnh hỏng không giữ ảnh thu nhỏ của mọi ảnh khác.
 
 ### Ảnh lớn
 
@@ -275,7 +275,7 @@ Trang (`viewer/load/` và `viewer/lightbox/show.js`) tải ảnh theo ba mức, 
 
 1. Ảnh xem trước (`previews/<tên>`) được xin ngay. Khi giữ phím mũi tên (hai ảnh cách nhau dưới `STEP_PAUSE_MS`, 150 ms), chỉ ảnh dừng lại mới xin ảnh xem trước.
 2. Ảnh xem trước tải xong thì trang xin trước chi tiết và ảnh xem trước của hai ảnh hai bên.
-3. Ảnh gốc (`photos/<tên>`) được xin khi người dùng phóng to, hoặc khi ảnh đã hiện quá `FULL_AFTER_MS` (1000 ms). Nó luôn chờ ảnh xem trước xong trước, để mạng chậm thấy ảnh xem trước nét thay vì ảnh thu nhỏ nằm sau 5 MB. Ở lưới ảnh (chưa mở ảnh nào) không có ảnh gốc nào được xin.
+3. Ảnh gốc (`photos/<tên>`) được xin khi người dùng phóng to, hoặc khi ảnh đã hiện quá `FULL_AFTER_MS` (1000 ms). Lối thứ hai chỉ chạy khi `fullArrivesSoon` tính rằng ảnh gốc về trong `FULL_QUICK_MS` (2000 ms), theo ảnh xem trước hoặc ảnh gốc gần nhất tải qua mạng (từ 16 KiB trở lên, lưu trong localStorage). Album xem từ xa qua mạng nhà chậm vì vậy chỉ tải ảnh gốc khi phóng to hoặc tải về. Nó luôn chờ ảnh xem trước xong trước, để mạng chậm thấy ảnh xem trước nét thay vì ảnh thu nhỏ nằm sau 5 MB. Ở lưới ảnh (chưa mở ảnh nào) không có ảnh gốc nào được xin.
 
 Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private, max-age=21600`. Tên ảnh không bao giờ bị ghi đè, nên cache an toàn. `private` giữ proxy không phục vụ ảnh của album sau khi link đổi.
 
@@ -330,7 +330,7 @@ Test nằm trong `tests/<phần>/test_*.py`, mỗi file một mảng:
 - `tests/server/` kiểm tra giới hạn kết nối và luồng sự kiện, `Host`, loopback và client ngắt giữa chừng, và cách ghép trang (gzip, 304, trang album không có `admin/`, máy khác ở cổng trình xem chỉ nhận trang báo).
 - `tests/folder/` kiểm tra mở thư mục, đổi thư mục và xóa ảnh.
 - `tests/admin/` kiểm tra trang quản trị: cài đặt FTP, trạng thái máy ảnh, đổi cổng, quyền.
-- `tests/launch/` kiểm tra `tether.py` lúc khởi động: mật khẩu, chọn thư mục, `--open`, giới hạn file mở.
+- `tests/launch/` kiểm tra `tether.py` lúc khởi động: mật khẩu, chọn thư mục, `--open`, giới hạn file mở, các IP in ra cho máy ảnh.
 - `tests/share/` kiểm tra cổng album với một `tailscale` giả (`tests/fake_tailscale.py`), không chạm mạng thật hay tailnet của máy chạy test.
 - `tests/system/` kiểm tra thùng rác freedesktop, cách đọc danh sách IPv4 và hộp thoại chọn thư mục (với `osascript` và tkinter giả).
 
@@ -338,4 +338,4 @@ Hàm và lớp dùng chung giữa các phần nằm trong `tests/support.py`. L�
 
 `tests/system/unsafe_folder_dialog.py` giữ test duy nhất gọi `choose_folder` mà không giả nền tảng, nên trên macOS nó mở một hộp thoại thật. Tên file cố ý không bắt đầu bằng `test`, nên lệnh trên bỏ qua nó. Chạy riêng bằng `.venv/bin/python -m unittest tests.system.unsafe_folder_dialog` khi ngồi trước máy.
 
-Test không thay được việc thử với máy thật. Z5II mới được thử với máy Mac theo [Cách A](camera.md#cách-a-chế-độ-station-máy-ảnh-và-máy-tính-cùng-router-wi-fi). Windows, điện thoại thật, iPhone, Safari và Tailscale Funnel thật chưa được thử.
+Test không thay được việc thử với máy thật. Đã thử Z5II thật gửi ảnh về máy Mac theo [Cách A](camera.md#cách-a-chế-độ-station-máy-ảnh-và-máy-tính-cùng-router-wi-fi), Tailscale Funnel thật mở album từ máy Mac, và trang trên Safari của máy Mac và trong iPhone Simulator. Điện thoại và iPad thật, Android, Windows và [Cách B](camera.md#cách-b-access-point-mode-máy-ảnh-phát-wi-fi-máy-tính-nối-vào) chưa được thử.

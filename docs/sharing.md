@@ -31,7 +31,7 @@ Các nút của từng album và của cả cửa sổ:
 
 - **Tắt album**: link của album trả trang báo "Album đang tạm tắt", và trang đang mở chuyển sang trang đó trong vài giây. Tên và mã vẫn giữ, nên **Bật album** cho link cũ dùng tiếp; trang báo tự thử lại mỗi 10 giây, nên người đang mở thấy lại album mà không phải làm gì.
 - **Đổi link**: album có mã mới. Link cũ, kể cả trang đang mở, chỉ còn trang báo "Link này không dùng được nữa" trong vòng vài giây. Dùng khi link lỡ gửi nhầm người.
-- **Xóa album**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên. Album của thư mục đang chụp không xóa được, vì máy ảnh vẫn gửi vào đó.
+- **Xóa album**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên. Nếu album đã có người mở trong lần chạy này, `.thumbs` và `.previews` của nó được xóa bớt như thư mục vừa rời đi (xem [docs/api.md](api.md)). Album của thư mục đang chụp không xóa được, vì máy ảnh vẫn gửi vào đó.
 - **Tắt chia sẻ** của cả cửa sổ: đóng cổng 8090 và tắt Funnel của chương trình. Mọi link ngừng hoạt động cho tới khi bật lại, rồi lại dùng được như cũ.
 
 ## Cài Tailscale cho link ở xa
@@ -59,7 +59,7 @@ Link là chìa khóa duy nhất (mã ngẫu nhiên 144 bit), nên chỉ gửi ch
 - Cổng 8090 không bao giờ là trang quản trị, kể cả với kết nối từ chính máy này (Funnel đi vào từ `127.0.0.1`).
 - Mọi yêu cầu ở đó chỉ xem được album có trong link, các route khác trả `404`, mã sai hoặc cũ trả trang `403`.
 - File trong album là symlink trỏ ra ngoài thư mục album không được gửi.
-- Mỗi người xem được tối đa khoảng 200 yêu cầu mỗi giây (đủ để lướt nhanh qua album vài nghìn ảnh) và 16 luồng cập nhật mở cùng lúc, để một link bị lộ không chiếm hết máy.
+- Mỗi người xem được tối đa khoảng 200 yêu cầu mỗi giây (đủ để lướt nhanh qua album vài nghìn ảnh), 32 yêu cầu đang chạy cùng lúc (`REQUESTS_PER_CLIENT`, quá thì `429`) và 16 luồng cập nhật mở cùng lúc, để một link bị lộ không chiếm hết máy. Mỗi địa chỉ không phải loopback giữ tối đa 32 kết nối (`CONNECTIONS_PER_ADDRESS`, quá thì `503`).
 
 ## Ảnh mới trong album
 

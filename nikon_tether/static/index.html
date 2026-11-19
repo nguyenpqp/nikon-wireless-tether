@@ -23,6 +23,7 @@
   --on-accent: #061420;
   --danger: #d83a56;
   --bar: 44px;
+  --tile: 1;
   /* Wide enough that a 3:2 photo filling the height below the photo bar still fits beside it. */
   --col: clamp(180px, calc(100vw - 1.5 * (100vh - var(--bar))), min(300px, 30vw));
 }
@@ -83,6 +84,9 @@ header h1, #status { flex: none; white-space: nowrap; }
 #folder:not(.local) #folder-path { display: none; }
 #setup-open[aria-expanded="true"], #share-open[aria-expanded="true"], #select-open[aria-pressed="true"], #info-toggle[aria-expanded="true"], #rotate[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--text); border-color: transparent; color: var(--bg); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
 #change-folder:disabled { color: var(--warn); cursor: wait; }
+#tile-size { position: static; display: flex; flex: none; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; background: none; color: var(--dim); overflow: visible; }
+#tile-size-open { display: none; }
+#tile-size input { width: 96px; margin: 0; accent-color: var(--accent); }
 #modes { display: flex; flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--glass); box-shadow: var(--edge); overflow: hidden; }
 #modes button {
   display: grid;
@@ -252,7 +256,7 @@ body:not([data-view="opened"]) :is(#close, #close-right, #live-lb) { display: no
   position: absolute;
   inset: 0;
   display: none;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(150px * var(--tile))), 1fr));
   grid-auto-rows: max-content;
   align-content: start;
   gap: 8px;
@@ -285,7 +289,7 @@ body:not([data-view="single"]) #strip { display: none; }
 .thumb {
   position: relative;
   flex: none;
-  width: 108px;
+  width: calc(108px * var(--tile));
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -512,7 +516,7 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 }
 [hidden] { display: none !important; }
 @media (max-width: 600px) {
-  .thumb { width: 90px; }
+  .thumb { width: calc(90px * var(--tile)); }
   header { gap: 8px; padding: 0 10px; }
   header h1 { display: none; }
   #camera .long { display: none; }
@@ -525,10 +529,16 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
   #camera .short { display: block; max-height: 2.3em; overflow: hidden; white-space: normal; line-height: 1.15; }
   #folder.local #folder-name { display: block; }
   #folder.local #folder-path { display: none; }
-  #grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; padding: 8px; }
+  #grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(100px * var(--tile))), 1fr)); gap: 6px; padding: 8px; }
   #grid .name { font-size: 12px; }
 }
 body.touch:not([data-view="grid"]) #rotate { display: grid; }
+@media (max-width: 599px), (max-height: 599px) {
+  #tile-size-open { display: grid; }
+  #tile-size:not(:popover-open) { display: none; }
+  #tile-size { position: fixed; inset: calc(env(safe-area-inset-top) + 50px) 8px auto auto; padding: 10px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); box-shadow: var(--edge); }
+  #tile-size input { width: 200px; }
+}
 @media (pointer: coarse) {
   :root { --bar: 48px; }
   button { touch-action: manipulation; }
@@ -554,7 +564,7 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
   body[data-view="single"] #strip {
     grid-area: 2 / 2;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, calc((100% - 6px) * 3 / 8 * var(--tile))), 1fr));
     grid-auto-rows: max-content;
     align-content: start;
     min-height: 0;
@@ -582,6 +592,8 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
     <button id="mode-single" title="Xem từng ảnh" aria-label="Xem từng ảnh" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="12.5" height="9" rx="1"/><path d="M2 14.25h3M6.5 14.25h3M11 14.25h3"/></svg></button>
     <button id="mode-grid" title="Lưới ảnh" aria-label="Lưới ảnh" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="5" height="5" rx="1"/><rect x="9.25" y="1.75" width="5" height="5" rx="1"/><rect x="1.75" y="9.25" width="5" height="5" rx="1"/><rect x="9.25" y="9.25" width="5" height="5" rx="1"/></svg></button>
   </div>
+  <button id="tile-size-open" class="barbtn" type="button" popovertarget="tile-size" title="Cỡ ảnh nhỏ" aria-label="Cỡ ảnh nhỏ"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="5" height="5" rx="1"/><rect x="9.25" y="9.25" width="5" height="5" rx="1"/><path d="M9.5 6.5l4-4M10.5 2.5h3v3M6.5 9.5l-4 4M2.5 10.5v3h3"/></svg></button>
+  <div id="tile-size" title="Cỡ ảnh nhỏ" popover><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="2"/></svg><input id="tile-zoom" type="range" autocomplete="off" min="66" max="266" step="2" value="100" aria-label="Cỡ ảnh nhỏ"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="12.5" height="12.5" rx="2"/></svg></div>
 </header>
 <main id="stage">
   <div id="selbar" hidden>
@@ -1246,6 +1258,33 @@ const gridList = tileList(grid, (i, e) => (sel.on ? pickTile(i, e.shiftKey) : op
 const stripList = tileList($("strip"), (i) => select(i));
 const lists = [gridList, stripList];
 
+const tileZoom = $("tile-zoom");
+const SLIDER_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"]);
+const inView = (t) => {
+  if (!t) return false;
+  const r = t.getBoundingClientRect();
+  const v = t.parentNode.getBoundingClientRect();
+  return r.bottom > v.top && r.top < v.bottom && r.right > v.left && r.left < v.right;
+};
+
+function sizeTiles() {
+  const kept = lists.map((list) => [list, list.anchor(), inView(list.tile(state.current))]);
+  document.documentElement.style.setProperty("--tile", tileZoom.value / 100);
+  for (const [list, a, seen] of kept) {
+    if (a && !a.top) a.offset = 0;
+    list.restore(a);
+    if (seen) list.reveal(state.current, false);
+  }
+}
+
+if (Number(stored("tile-size"))) tileZoom.value = stored("tile-size");
+sizeTiles();
+tileZoom.oninput = sizeTiles;
+tileZoom.onchange = () => store("tile-size", tileZoom.value);
+tileZoom.onpointerup = function giveArrowKeysBackToPhotos() {
+  tileZoom.blur();
+};
+
 let wanted = null;
 function pickOnceKnown(i, show) {
   wanted = i;
@@ -1280,8 +1319,8 @@ function step(by) {
   if (canStep(by)) select(target(by));
 }
 
-// The side column lays the strip out as a grid of two per row, where Up and Down move a whole row.
-const stripRow = () => (getComputedStyle($("strip")).display === "grid" ? 2 : 1);
+// In the side column Up and Down move a whole row.
+const stripRow = () => stripList.lanes();
 
 // Replaced by every showImage call, so a slow request from an earlier one never lands, even for the same photo.
 let showing = null;
@@ -2060,7 +2099,7 @@ new ResizeObserver(() => {
 
 document.addEventListener("keydown", (e) => {
   if (document.querySelector("dialog[open]")) return;
-  if (pointers.size) return;
+  if (pointers.size || (e.target === tileZoom && SLIDER_KEYS.has(e.key))) return;
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (plain && e.key === "g" && !cramped()) return choose(state.mode === "grid" ? "single" : "grid");
   if (viewName() === "grid") {

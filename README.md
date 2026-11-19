@@ -116,8 +116,8 @@ Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới 
 - Ảnh cũ mờ dần thành ảnh mới ngay trong khung ảnh, không có gì trượt ngang.
 - Khi vuốt, ảnh đứng yên. Buông tay sau khi vuốt quá 30% bề ngang hoặc vuốt nhanh thì sang ảnh bằng hiệu ứng mờ dần như khi bấm, không thì ảnh giữ nguyên.
 - Giữ phím mũi tên hoặc chuyển thật nhanh thì ảnh đổi ngay, không có hiệu ứng. Máy đặt chế độ giảm chuyển động thì mọi hiệu ứng tắt.
-- Bấm vào 1/3 bên trái hay bên phải thì chuyển ảnh ngay.
-- Bấm đúp vào phần giữa ảnh hoặc chụm hai ngón để phóng to. Khi đang phóng to, kéo để di chuyển ảnh và bấm một lần không làm gì.
+- Bấm vào vùng tối cạnh ảnh ở 1/3 bên trái hay bên phải thì chuyển ảnh ngay. Bấm lên chính ảnh thì trang đợi khoảng 0,3 giây xem có phải bấm đúp không rồi mới chuyển.
+- Bấm đúp vào bất kỳ chỗ nào trên ảnh hoặc chụm hai ngón để phóng to, không bao giờ chuyển ảnh. Khi đang phóng to, kéo để di chuyển ảnh và bấm một lần không làm gì.
 - Ở kiểu Xem từng ảnh trên máy cảm ứng, vuốt ảnh lên hoặc xuống thì chuyển sang Lưới ảnh, như nút Lưới.
 
 ### Ảnh xem trước và ảnh gốc

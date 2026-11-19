@@ -133,7 +133,10 @@ function setFilter(on) {
 
 // Also after a reset, which leaves single mode with no photo and grow does not follow while filtered.
 function pickLiked() {
-  if (state.mode !== "single" || !(likes.pick || state.current === null)) return;
+  if (state.mode !== "single") return;
+  // The viewer has moved to a shown photo since.
+  if (state.current !== null && seq.has(state.current)) likes.pick = false;
+  if (!(likes.pick || state.current === null)) return;
   if (seq.newest() !== null) {
     likes.pick = false;
     goLive();

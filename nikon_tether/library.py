@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import itertools
 import logging
 import os
@@ -42,10 +43,13 @@ class Rendition:
     size: int
     quality: int
     cap: int
+    max_bytes: int
 
 
-THUMB = Rendition(".thumbs", 320, 82, 256 << 20)
-PREVIEW = Rendition(".previews", 1500, 85, 1 << 30)
+THUMB = Rendition(".thumbs", 320, 82, 256 << 20, 15_000)
+PREVIEW = Rendition(".previews", 1500, 85, 1 << 30, 200_000)
+# Below this a detailed photo shows blocks, so it is made smaller instead.
+MIN_QUALITY = 60
 RENDITIONS = (THUMB, PREVIEW)
 STILL_ARRIVING_SECONDS = 60
 RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
@@ -470,10 +474,10 @@ class PhotoLibrary:
         source = self.path(name)
         target = source.parent / kind.dir / name
         with self._claim(target) as claim:
-            if not _is_fresh(target, source):
+            if not _is_fresh(target, source, kind):
                 # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
                 with _acquired(claim.lock, abandoned):
-                    if not _is_fresh(target, source):
+                    if not _is_fresh(target, source, kind):
                         self._render(source, target, kind, abandoned)
             else:
                 _mark_served(target)
@@ -489,9 +493,7 @@ class PhotoLibrary:
             image.draft("RGB", (kind.size, kind.size))
             image = ImageOps.exif_transpose(image)
             image.thumbnail((kind.size, kind.size))
-            image.convert("RGB").save(
-                out, format="JPEG", quality=kind.quality, icc_profile=image.info.get("icc_profile")
-            )
+            out.write(_encoded(image.convert("RGB"), kind, image.info.get("icc_profile")))
         os.replace(partial, target)
         size = target.stat().st_size
         with self._lock:
@@ -606,8 +608,31 @@ def _partial(target: Path) -> Path:
     return target.with_name(target.name + _PARTIAL)
 
 
-def _is_fresh(target: Path, source: Path) -> bool:
-    return target.exists() and target.stat().st_mtime >= source.stat().st_mtime
+def _is_fresh(target: Path, source: Path, kind: Rendition) -> bool:
+    if not target.exists():
+        return False
+    made = target.stat()
+    return made.st_mtime >= source.stat().st_mtime and made.st_size <= kind.max_bytes
+
+
+def _encoded(image: Image.Image, kind: Rendition, icc: bytes | None) -> bytes:
+    side = max(image.size)
+    while True:
+        sized = image if side == max(image.size) else image.resize(_fit(image.size, side), Image.LANCZOS)
+        for quality in range(kind.quality, MIN_QUALITY - 1, -5):
+            buf = io.BytesIO()
+            sized.save(buf, format="JPEG", quality=quality, icc_profile=icc)
+            if buf.tell() <= kind.max_bytes:
+                return buf.getvalue()
+        if side <= 64:
+            # A colour profile can be larger than the whole cap.
+            icc = None
+        side = max(1, side * 4 // 5)
+
+
+def _fit(size: tuple[int, int], side: int) -> tuple[int, int]:
+    scale = side / max(size)
+    return max(1, round(size[0] * scale)), max(1, round(size[1] * scale))
 
 
 def _scan(directory: Path) -> list[Photo]:

@@ -61,7 +61,8 @@ def setUpModule():
 
 def make_jpeg(seed: int = 0, size=(1200, 800), orientation: int | None = None) -> bytes:
     rng = random.Random(seed)
-    base = Image.frombytes("RGB", (60, 40), rng.randbytes(60 * 40 * 3)).resize(size, Image.BICUBIC)
+    # As busy as a real Z5II photo, whose renditions come out near the middle of their byte caps.
+    base = Image.frombytes("RGB", (24, 16), rng.randbytes(24 * 16 * 3)).resize(size, Image.BICUBIC)
     exif = Image.Exif()
     exif[0x0110] = "NIKON Z5_2"
     if orientation:
@@ -574,6 +575,38 @@ class BoundedMemoryTests(AppCase):
         with self.assertLogs("nikon_tether.library", "WARNING"):
             self.library.set_cap(PREVIEW, cap)
             self.assertTrue(wait_until(lambda: sum(self.on_disk(PREVIEW).values()) <= cap), self.on_disk(PREVIEW))
+
+    def test_every_rendition_fits_its_byte_cap_even_for_the_busiest_photo(self):
+        """Visitors on a slow home uplink wait on these files, so their size is a promise, not an average."""
+        rng = random.Random(7)
+        noise = Image.frombytes("RGB", (3000, 2000), rng.randbytes(3000 * 2000 * 3))
+        buf = io.BytesIO()
+        noise.save(buf, "JPEG", quality=95)
+        (self.photos_dir / "DSC_BUSY.JPG").write_bytes(buf.getvalue())
+        calm = Image.frombytes("RGB", (12, 8), rng.randbytes(12 * 8 * 3)).resize((3000, 2000), Image.BICUBIC)
+        calm.save(self.photos_dir / "DSC_CALM.JPG", "JPEG", quality=95)
+        self.library.scan()
+        for kind, route in ((THUMB, "thumbs"), (PREVIEW, "previews")):
+            for name in ("DSC_BUSY.JPG", "DSC_CALM.JPG"):
+                with self.subTest(kind=kind.dir, name=name):
+                    status, _, body = self.http_get(f"/{route}/{name}")
+                    self.assertEqual(status, 200)
+                    self.assertLessEqual(len(body), kind.max_bytes)
+                    with Image.open(io.BytesIO(body)) as made:
+                        made.load()
+                        if name == "DSC_CALM.JPG":
+                            self.assertEqual(max(made.size), kind.size, "a photo that fits keeps the full size")
+
+    def test_a_rendition_made_before_the_cap_is_made_again(self):
+        """Folders keep renditions from older versions, and those may be over the cap."""
+        names = self.seed(1)
+        self.assertEqual(self.http_get(f"/previews/{names[0]}")[0], 200)
+        target = self.photos_dir / PREVIEW.dir / names[0]
+        target.write_bytes(target.read_bytes() + b"\0" * PREVIEW.max_bytes)
+        status, _, body = self.http_get(f"/previews/{names[0]}")
+        self.assertEqual(status, 200)
+        self.assertLessEqual(len(body), PREVIEW.max_bytes)
+        self.assertLessEqual(target.stat().st_size, PREVIEW.max_bytes)
 
     def test_partial_renders_left_behind_are_removed_but_not_one_being_written(self):
         """A crash or a full disk mid-render leaves a .tmp file that nothing would ever delete."""

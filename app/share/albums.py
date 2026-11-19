@@ -5,7 +5,7 @@ import logging
 import re
 import secrets
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -31,6 +31,7 @@ class Album:
     name: str
     folder: Path
     secret: str
+    on: bool = True
 
 
 class Refusal(Exception):
@@ -49,18 +50,28 @@ def _parse_album(raw: object) -> Album | None:
     if not isinstance(raw, dict):
         return None
     album_id, name, folder, secret = (raw.get(key) for key in ("id", "name", "folder", "secret"))
+    on = raw.get("on", True)
     if not (
         isinstance(album_id, str) and _ID.fullmatch(album_id)
         and isinstance(name, str) and 0 < len(name) <= NAME_MAX
         and isinstance(folder, str) and folder
         and isinstance(secret, str) and _SECRET.fullmatch(secret)
+        and isinstance(on, bool)
     ):
         return None
-    return Album(album_id, name, Path(folder), secret)
+    return Album(album_id, name, Path(folder), secret, on)
 
 
 def _album_to_config(album: Album) -> dict:
-    return {"id": album.id, "name": album.name, "folder": str(album.folder), "secret": album.secret}
+    return {"id": album.id, "name": album.name, "folder": str(album.folder), "secret": album.secret, "on": album.on}
+
+
+def _new_album(folder: Path, on: bool = True) -> Album:
+    return Album(secrets.token_hex(4), folder_name(folder)[:NAME_MAX], folder, new_secret(), on)
+
+
+def _for_folder(albums: Iterable[Album], folder: Path) -> Album | None:
+    return next((album for album in albums if same_dir(album.folder, folder)), None)
 
 
 class Albums:
@@ -76,7 +87,12 @@ class Albums:
         albums = [_parse_album(raw) for raw in saved] if isinstance(saved, list) else []
         if None in albums:
             log.warning("skipping unreadable albums in %s", config.path)
-        self._albums: dict[str, Album] = {album.id: album for album in albums if album is not None}
+        self._albums: dict[str, Album] = {}
+        for album in albums:
+            # Albums are saved in the order they were added, so the first one on a folder holds its oldest link.
+            if album is not None and _for_folder(self._albums.values(), album.folder) is None:
+                self._albums[album.id] = album
+        self._merged = len(self._albums) < len(albums) - albums.count(None)
         self._own: dict[str, tuple[PhotoLibrary, FolderWatcher]] = {}
         self._unreadable: set[str] = set()
         self._preview_cap = PREVIEW.cap
@@ -85,6 +101,10 @@ class Albums:
         self._thread = threading.Thread(target=self._follow_camera, name="albums", daemon=True)
 
     def start(self) -> None:
+        # Before 2026-11 the shooting folder had its own LAN switch instead of an album; off there means its new album starts off.
+        legacy = self.config.get("share_folder")
+        with self._lock:
+            self._keep_shooting_locked(on=legacy is not False, save=self._merged or legacy is not None, drop=("share_folder",))
         self._thread.start()
 
     def stop(self) -> None:
@@ -109,12 +129,18 @@ class Albums:
             library.set_cap(PREVIEW, cap_bytes)
 
     def find(self, secret: str) -> Album | None:
+        """An album turned off answers as if its link were gone."""
         found = None
         # Every secret is compared in full, so the time taken tells nothing about any of them.
         for album in self.list():
-            if hmac.compare_digest(album.secret, secret):
+            if hmac.compare_digest(album.secret, secret) and album.on:
                 found = album
         return found
+
+    def shooting(self) -> Album | None:
+        """The album on the folder the camera uploads into."""
+        # Outside the lock, which every visitor's request takes, since a folder on a stalled drive can take seconds to resolve.
+        return _for_folder(self.list(), self.camera.directory)
 
     def library(self, album: Album) -> PhotoLibrary | None:
         built = self._built(album)
@@ -180,9 +206,9 @@ class Albums:
         if not folder.is_dir():
             raise Refusal(400, "not_a_folder")
         with self._lock:
-            if any(same_dir(a.folder, folder) for a in self._albums.values()):
+            if _for_folder(self._albums.values(), folder) is not None:
                 raise Refusal(409, "duplicate")
-            album = Album(secrets.token_hex(4), folder_name(folder)[:NAME_MAX], folder, new_secret())
+            album = _new_album(folder)
             self._save_locked({**self._albums, album.id: album})
         return album
 
@@ -194,6 +220,13 @@ class Albums:
             album = self._get(album_id)
             self._save_locked({**self._albums, album.id: replace(album, name=name)})
 
+    def switch(self, album_id: object, on: bool) -> None:
+        with self._lock:
+            album = self._get(album_id)
+            self._save_locked({**self._albums, album.id: replace(album, on=on)})
+        if not on:
+            self._end_streams(album.id)
+
     def change_link(self, album_id: object) -> None:
         with self._lock:
             album = self._get(album_id)
@@ -203,6 +236,9 @@ class Albums:
     def remove(self, album_id: object) -> None:
         with self._lock:
             album = self._get(album_id)
+            # The camera keeps uploading into this folder, which would only get a new album with a new link.
+            if same_dir(album.folder, self.camera.directory):
+                raise Refusal(409, "shooting")
             self._save_locked({k: v for k, v in self._albums.items() if k != album.id})
             own = self._own.pop(album.id, None)
         if own is not None:
@@ -215,9 +251,25 @@ class Albums:
             raise Refusal(404, "no_album")
         return album
 
-    def _save_locked(self, albums: dict[str, Album]) -> None:
-        self.config.update(albums=[_album_to_config(a) for a in albums.values()])
+    def _save_locked(self, albums: dict[str, Album], drop: tuple[str, ...] = ()) -> None:
+        self.config.update(albums=[_album_to_config(a) for a in albums.values()], drop=drop)
         self._albums = albums
+
+    def _keep_shooting_locked(self, on: bool = True, save: bool = False, drop: tuple[str, ...] = ()) -> None:
+        """The folder the camera uploads into always has an album, and never a second one."""
+        albums = self._albums
+        folder = self.camera.directory
+        if _for_folder(albums.values(), folder) is None:
+            album = _new_album(folder, on)
+            albums = {**albums, album.id: album}
+        elif not save:
+            return
+        try:
+            self._save_locked(albums, drop)
+        except OSError as err:
+            # A launch or a camera move must go on when the settings file is read-only; the next run adds the album again.
+            log.warning("cannot save albums to %s: %s", self.config.path, err)
+            self._albums = albums
 
     def _end_streams(self, album_id: str, own: tuple[PhotoLibrary, FolderWatcher] | None = None) -> None:
         """Open pages hold an event stream on whichever library served them, and must stop hearing about this album."""
@@ -241,4 +293,6 @@ class Albums:
         for album_id, (library, watcher) in moved.items():
             watcher.stop()
             library.notify(EndStream(album_id))
+        with self._lock:
+            self._keep_shooting_locked()
         self.on_change()

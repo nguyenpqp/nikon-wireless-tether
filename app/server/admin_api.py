@@ -19,10 +19,7 @@ class AdminApi:
         self._send_json(200, {"camera": self.server.station.camera_status(detail=True)})
 
     def _send_share(self, tail: str):
-        self._send_share_with_viewer_port(200, self.server.share.state())
-
-    def _send_share_with_viewer_port(self, status: int, data: dict):
-        self._send_json(status, {**data, "viewer_port": self.server.port} if status == 200 else data)
+        self._send_json(200, self.server.share.state())
 
     def _apply_settings(self, tail: str, body: bytes):
         station = self.server.station
@@ -64,7 +61,7 @@ class AdminApi:
                     return
                 chosen = folder_dialog.choose_folder(self.scope.library.directory)
             if chosen is None:
-                self._send_share_with_viewer_port(200, self.server.share.state())
+                self._send_json(200, self.server.share.state())
                 return
             raw = {"folder": str(chosen)}
-        self._send_share_with_viewer_port(*self.server.share.act(action, raw))
+        self._send_json(*self.server.share.act(action, raw))

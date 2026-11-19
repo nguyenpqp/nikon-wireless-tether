@@ -80,8 +80,9 @@ class DeleteTests(AppCase):
 
     def test_lan_viewer_cannot_delete(self):
         """Anyone on the shoot's Wi-Fi can open the viewer; only the PC's own browser may throw photos away."""
+        epoch = self.epoch()
         with mock.patch("app.server.servers.is_loopback", return_value=False):
-            self.assertEqual(self.delete([0])[0], 403)
+            self.assertEqual(self.delete([0], epoch)[0], 403)
             self.assertEqual(self.http_get("/api/folder/trash")[0], 403)
         self.assertEqual(len(self.on_disk()), 4)
         self.trash_move.assert_not_called()

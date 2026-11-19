@@ -77,8 +77,7 @@ class NeverAdminTests(AlbumCase):
             self.assertEqual(status, 404)
 
     def test_visitors_get_no_camera_event(self):
-        album = self.albums.add(self.camera_dir)
-        stream = self.stream(self.link(album, "events"))
+        stream = self.stream(self.link(self.albums.shooting(), "events"))
         self.camera.notify(CameraChanged())
         self.camera.notify(ShareChanged())
         write_photos(self.camera_dir, ["CAM_0002.JPG"], seed=3)

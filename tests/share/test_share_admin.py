@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import queue
 import sys
 import unittest
 from pathlib import Path
@@ -61,7 +60,7 @@ class ShareAdminTests(ShareCase):
             status, _, body = request(self.lan.port, "/api/admin/share")
             self.assertEqual(status, 403)
             self.assertNotIn(album["secret"].encode(), body)
-            for action in ("on", "albums/add", "albums/link", "albums/remove", "albums/rename"):
+            for action in ("on", "albums/add", "albums/link", "albums/remove", "albums/rename", "albums/on", "albums/off"):
                 self.assertEqual(self.act(action, {"id": album["id"], "name": "x"})[0], 403)
         for origin in ("http://evil.example", None):
             self.assertEqual(post_from_viewer(self.lan.port, "/api/admin/share/on", origin)[0], 403)
@@ -73,24 +72,19 @@ class ShareAdminTests(ShareCase):
         self.assertRegex(album["secret"], r"^[A-Za-z0-9_-]{24}$")
         status, state = self.act("albums/rename", {"id": album["id"], "name": "  Đám cưới  "})
         self.assertEqual(status, 200)
-        self.assertEqual(state["albums"][0]["name"], "Đám cưới")
+        self.assertEqual(state["albums"][1]["name"], "Đám cưới")
         saved = json.loads(self.config_path.read_text())["albums"]
-        self.assertEqual(saved, [{"id": album["id"], "name": "Đám cưới", "folder": str(self.a_dir), "secret": album["secret"]}])
+        self.assertEqual(saved[1], {"id": album["id"], "name": "Đám cưới", "folder": str(self.a_dir), "secret": album["secret"], "on": True})
         self.assertEqual(self.act("albums/rename", {"id": album["id"], "name": " "}), (400, {"error": "invalid_name"}))
         with mock.patch("app.system.folder_dialog.choose_folder", return_value=self.a_dir):
             self.assertEqual(self.act("albums/add"), (409, {"error": "duplicate"}))
         self.assertEqual(self.act("albums/remove", {"id": "00000000"}), (404, {"error": "no_album"}))
 
-    def test_admin_stream_hears_of_changes_and_viewers_do_not(self):
+    def test_admin_stream_hears_of_changes(self):
         admin = Stream(self.lan.port, "/events")
         self.addCleanup(admin.close)
-        with mock.patch("app.server.servers.is_loopback", return_value=False):
-            viewer = Stream(self.lan.port, "/events")
-        self.addCleanup(viewer.close)
         self.add_album(self.a_dir)
         self.assertEqual(admin.next(), ("share", {}))
-        with self.assertRaises(queue.Empty):
-            viewer.next(timeout=0.5)
 
 
 class LaunchTests(ShareCase):

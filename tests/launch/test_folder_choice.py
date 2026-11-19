@@ -100,7 +100,7 @@ class FolderChoiceTests(unittest.TestCase):
         self.config.write_text(json.dumps({"password": "12345678"}))
 
         self.run_main("--dir", str(self.root / "x"))
-        self.assertEqual(self.saved(), {"password": "12345678", "last_dir": str(self.root / "x")})
+        self.assertEqual({k: v for k, v in self.saved().items() if k != "albums"}, {"password": "12345678", "last_dir": str(self.root / "x")})
 
     def test_corrupt_config_stops_before_any_dialog(self):
         """Overwriting an unreadable config would silently reset the password the camera already knows."""
@@ -158,7 +158,9 @@ class FolderSwitchLaunchTests(unittest.TestCase):
         self.run_main("--ftp-port", str(self.free_port()), while_running=lambda: results.append(self.request("POST", "/api/folder/choose")))
 
         self.assertEqual(results[0][0], 200)
-        self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678", "last_dir": str(self.other)})
+        saved = json.loads(self.config.read_text())
+        self.assertEqual({k: v for k, v in saved.items() if k != "albums"}, {"password": "12345678", "last_dir": str(self.other)})
+        self.assertEqual([a["folder"] for a in saved["albums"]], [str(self.root / "photos"), str(self.other)], "each shooting folder got an album")
 
     def test_no_ftp_mode_cannot_switch_because_the_external_server_keeps_its_folder(self):
         """IIS keeps writing to the folder it was set up with, so a switch would split the shoot in two."""

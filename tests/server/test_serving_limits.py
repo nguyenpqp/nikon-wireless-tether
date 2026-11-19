@@ -62,7 +62,7 @@ class ServingLimitTests(AppCase):
     def test_ending_a_full_stream_for_a_newer_one_never_holds_up_the_camera(self):
         """A stream at its event limit can also be the oldest over the stream limit; ending it twice must not block an upload."""
         with mock.patch("app.library.photo_library.EVENTS_KEPT", 3), mock.patch("app.server.servers.MAX_STREAMS", 1):
-            scope = access.Scope(access.Role.VIEWER, self.library, "/events")
+            scope = access.Scope(access.Role.ADMIN, self.library, "/events")
             stalled = self.library.subscribe()
             self.web.open_stream(scope, stalled)
             for i in range(3):

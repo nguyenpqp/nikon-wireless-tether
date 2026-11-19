@@ -47,12 +47,10 @@ class EventStream:
             # A stream that subscribed after its album changed library or link came too late to hear FolderChanged or EndStream.
             if album is not None and not self.server.albums.serves(album, library):
                 return
-            if scope.role is Role.VIEWER and not self.server.folder_shared():
-                return
             camera = None
             # An album visitor is not on the camera's network, and the album may not be the camera's folder.
-            if station is not None and scope.role is not Role.VISITOR:
-                camera = station.camera_status(detail=admin)
+            if station is not None and admin:
+                camera = station.camera_status(detail=True)
                 self._write_event("camera", camera)
             while True:
                 try:
@@ -70,12 +68,10 @@ class EventStream:
                 if isinstance(item, ShareChanged):
                     if admin:
                         self._write_event("share", {})
-                    elif scope.role is Role.VIEWER and not self.server.folder_shared():
-                        return
                     continue
                 if isinstance(item, CameraChanged):
                     # Most changes leave a stream's status as it was, such as a failed login for a viewer.
-                    if camera is None or (status := station.camera_status(detail=admin)) == camera:
+                    if camera is None or (status := station.camera_status(detail=True)) == camera:
                         continue
                     event, data = "camera", status
                     camera = status

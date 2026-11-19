@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..library.model import PREVIEW, THUMB
-from .access import ADMIN, EVERYONE, LAN, Reply, Role, Scope, same_machine_origin
+from .access import ADMIN, EVERYONE, Reply, Role, Scope, same_machine_origin
 from . import page
 from .admin_api import AdminApi
 from .events import EventStream
@@ -119,10 +119,7 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
             return
         if self.scope.role not in route.roles:
             # An album visitor is not told what else this program serves.
-            if self.scope.role is Role.VISITOR:
-                self._send(404, b"not found", "text/plain")
-            else:
-                self._send(403, b"only the viewer on this computer can " + (b"do this" if body else b"see this"), "text/plain")
+            self._send(404, b"not found", "text/plain")
         elif body and not self._sent_by_this_viewer():
             self._send(403, b"only the viewer on this computer can do this", "text/plain")
         else:
@@ -171,7 +168,7 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
 
 _GET_ROUTES = (
     Route("/", EVERYONE, _Handler._send_index),
-    Route("/qrcode.js", LAN, _Handler._send_qr_script),
+    Route("/qrcode.js", ADMIN, _Handler._send_qr_script),
     Route("/api/folder", EVERYONE, _Handler._send_folder),
     Route("/api/folder/trash", ADMIN, _Handler._send_trash),
     Route("/api/admin/settings", ADMIN, _Handler._send_settings, server_attr="station"),

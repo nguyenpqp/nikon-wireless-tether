@@ -19,7 +19,8 @@ class ConfigFile:
         with self._lock:
             return self._data.get(key)
 
-    def update(self, **values) -> None:
+    def update(self, drop: tuple[str, ...] = (), **values) -> None:
+        """drop names keys to delete in the same write."""
         with self._lock:
             # Re-read so a hand edit made while the program runs survives; an unreadable file keeps what was loaded at launch.
             try:
@@ -29,6 +30,8 @@ class ConfigFile:
             if isinstance(current, dict):
                 self._data = current
             self._data.update(values)
+            for key in drop:
+                self._data.pop(key, None)
             partial = self.path.with_name(self.path.name + ".tmp")
             fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as f:

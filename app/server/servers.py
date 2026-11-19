@@ -47,10 +47,9 @@ UNAVAILABLE_PAGE = _notice_page(
     "Máy tính chứa album chưa đọc được thư mục ảnh, có thể ổ đĩa đang rút ra. Trang này tự thử lại sau 30 giây.",
     '<meta http-equiv="refresh" content="30">',
 )
-FOLDER_OFF_PAGE = _notice_page(
-    "Thư mục đang chụp đã tắt chia sẻ", "Thư mục đang chụp đã tắt chia sẻ",
-    "Người chụp đã tắt chia sẻ thư mục này trong mạng nhà. Trang tự thử lại sau 30 giây, nên khi chia sẻ bật lại thì ảnh tự hiện.",
-    '<meta http-equiv="refresh" content="30">',
+LAN_PAGE = _notice_page(
+    "Xem ảnh qua link album", "Trang này chỉ mở trên máy tính nhận ảnh",
+    "Điện thoại, iPad và các máy khác xem ảnh qua link album. Hãy xin người chụp link album. Họ chép link hoặc cho bạn quét mã QR ở phần Chia sẻ trên máy tính.",
 )
 # A flick through a grid of 3000 photos asks for about 200 thumbnails a second for 15 s.
 RATE_PER_SECOND, RATE_BURST = 200.0, 2000
@@ -119,14 +118,9 @@ class ViewerServer(ThreadingHTTPServer):
         if not host_allowed(handler.headers.get("Host")):
             return Reply(403, b"forbidden host")
         # Tailscale Funnel connects from loopback too, and adds X-Forwarded-For.
-        local = is_loopback(handler.client_address[0]) and "X-Forwarded-For" not in handler.headers
-        if not local and not self.folder_shared():
-            return Reply(403, FOLDER_OFF_PAGE, "text/html; charset=utf-8")
-        role = Role.ADMIN if local else Role.VIEWER
-        return Scope(role, self.library, unquote(urlsplit(handler.path).path))
-
-    def folder_shared(self) -> bool:
-        return self.share is None or self.share.folder_on
+        if not is_loopback(handler.client_address[0]) or "X-Forwarded-For" in handler.headers:
+            return Reply(403, LAN_PAGE, "text/html; charset=utf-8")
+        return Scope(Role.ADMIN, self.library, unquote(urlsplit(handler.path).path))
 
     def start(self) -> None:
         self._thread.start()

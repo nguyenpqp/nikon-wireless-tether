@@ -169,10 +169,8 @@ def print_instructions(photo_dir: Path, settings: Settings, addresses: list[str]
         out("")
         out("Chế độ --no-ftp: chỉ xem ảnh. Trỏ FTP server khác (ví dụ IIS) vào đúng thư mục trên.")
     out("")
-    out("Mở trình xem trên máy tính, điện thoại hoặc iPad cùng mạng:")
-    for ip in addresses:
-        out(f"  http://{ip}:{settings.http_port}")
-    out(f"  http://localhost:{settings.http_port} (trang này có thêm phần cài máy ảnh và sửa cài đặt)")
+    out(f"Mở trình xem trên máy tính này: http://localhost:{settings.http_port}")
+    out("Điện thoại, iPad và máy khác xem qua link album, ở phần Chia sẻ của trình xem trên máy này.")
     out("")
     for line in firewall_help(settings, share_port):
         out(line)

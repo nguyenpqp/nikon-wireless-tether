@@ -15,12 +15,10 @@ if TYPE_CHECKING:
 
 class Role(enum.Enum):
     ADMIN = "admin"
-    VIEWER = "viewer"
     VISITOR = "visitor"
 
 
 EVERYONE = frozenset(Role)
-LAN = frozenset({Role.ADMIN, Role.VIEWER})
 ADMIN = frozenset({Role.ADMIN})
 
 

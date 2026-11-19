@@ -26,7 +26,6 @@ class Share:
         self.tailscale = tailscale
         self.host = host
         self.on = config.get("share_on") is True
-        self.folder_on = config.get("share_folder") is not False
         self.server: AlbumServer | None = None
         self.error: str | None = None
         self._lock = threading.Lock()
@@ -53,9 +52,15 @@ class Share:
         self.albums.stop()
 
     def state(self, remote: Remote | None = None) -> dict:
+        shooting = self.albums.shooting()
+        shooting_id = shooting.id if shooting is not None else None
         albums = [
-            {"id": album.id, "name": album.name, "path": str(album.folder), "secret": album.secret, "count": self.albums.count(album)}
-            for album in self.albums.list()
+            {
+                "id": album.id, "name": album.name, "path": str(album.folder), "secret": album.secret, "on": album.on,
+                "shooting": album.id == shooting_id, "count": self.albums.count(album),
+            }
+            # The shooting folder's album comes first, the rest in the order they were added.
+            for album in sorted(self.albums.list(), key=lambda album: album.id != shooting_id)
         ]
         return {
             "on": self.on,
@@ -66,7 +71,6 @@ class Share:
             "remote": asdict(remote or self.tailscale.check(self.port, self._funnel())) if self.on else None,
             "platform": sys.platform,
             "albums": albums,
-            "folder": {"path": str(self.albums.camera.directory), "count": len(self.albums.camera.list()), "on": self.folder_on},
         }
 
     def act(self, action: str, raw: dict) -> tuple[int, dict]:
@@ -76,12 +80,12 @@ class Share:
                 remote = self._turn_on()
             elif action == "off":
                 self._turn_off()
-            elif action in ("folder/on", "folder/off"):
-                self._share_folder(action == "folder/on")
             elif action == "albums/add":
                 self.albums.add(Path(raw.get("folder") or ""))
             elif action == "albums/rename":
                 self.albums.rename(raw.get("id"), raw.get("name"))
+            elif action in ("albums/on", "albums/off"):
+                self.albums.switch(raw.get("id"), action == "albums/on")
             elif action == "albums/link":
                 self.albums.change_link(raw.get("id"))
             elif action == "albums/remove":
@@ -130,16 +134,6 @@ class Share:
         self._follow()
         if unsaved is not None:
             raise unsaved
-
-    def _share_folder(self, on: bool) -> None:
-        with self._lock:
-            self.folder_on = on
-            try:
-                self.config.update(share_folder=on)
-            except OSError:
-                log.exception("cannot save sharing to %s", self.config.path)
-                self.albums.on_change()
-                raise Refusal(500, "unsaved_for_run")
 
     def _follow(self) -> Remote:
         """Funnel publishes the album port only while this program answers there, or it would publish whatever else does."""

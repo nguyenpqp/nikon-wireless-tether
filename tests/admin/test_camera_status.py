@@ -91,33 +91,18 @@ class AdminCameraStatusTests(AdminCase):
         self.login(port)
         self.assertEqual(self.status()["state"], "connected")
 
-    def test_viewers_see_the_camera_state_but_not_its_ip_or_a_failed_login(self):
-        """The viewer is open to anyone on the shoot's Wi-Fi; only the admin needs to know where the camera is or what it got wrong."""
-        port = self.raw["ftp"]["port"]
+    def test_only_this_computer_hears_about_the_camera(self):
+        """Anyone on the shoot's Wi-Fi can reach the viewer port; only the admin needs to know where the camera is or what it got wrong."""
+        with mock.patch("app.server.servers.is_loopback", return_value=False):
+            lan = SSEClient(self.http_port)
+            self.addCleanup(lan.close)
+        self.assertEqual(lan.status, 403)
         admin = SSEClient(self.http_port)
         self.addCleanup(admin.close)
-        with mock.patch("app.server.servers.is_loopback", return_value=False):
-            viewer = SSEClient(self.http_port)
-            self.addCleanup(viewer.close)
-            self.assertEqual(next_camera(viewer), {"state": "none", "last_sent": None})
         self.assertEqual(next_camera(admin), {"state": "none", "last_sent": None})
-
         with self.assertRaises(ftplib.error_perm):
-            self.login(port, USER, "wrong-pw")
+            self.login(self.raw["ftp"]["port"], USER, "wrong-pw")
         self.assertEqual(next_camera(admin)["wrong"], "password")
-        camera = self.login(port)
-        self.assertEqual(next_camera(admin)["ip"], "127.0.0.1")
-        seen = [next_camera(viewer)]
-        self.assertEqual(seen[0], {"state": "connected", "last_sent": None})
-        camera.storbinary("STOR DSC_0001.JPG", io.BytesIO(make_jpeg(seed=1)))
-        camera.quit()
-
-        while seen[-1]["state"] != "idle":
-            seen.append(next_camera(viewer))
-        self.assertIsInstance(seen[-1]["last_sent"], float)
-        for camera in seen:
-            self.assertEqual(set(camera), {"state", "last_sent"})
-        self.assertNotIn("127.0.0.1", json.dumps(seen))
 
     def test_status_during_a_save_neither_claims_the_old_login_nor_an_outage(self):
         """A page may ask while the server swaps; either answer would send the admin to the camera for nothing."""

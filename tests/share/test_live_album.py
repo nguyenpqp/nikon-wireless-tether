@@ -31,7 +31,7 @@ class LiveAlbumTests(AlbumCase):
         self.lan = ViewerServer(self.camera, "127.0.0.1", 0, on_folder_changed=self.remembered.append)
         self.lan.start()
         self.addCleanup(self.lan.stop)
-        self.on_camera = self.albums.add(self.camera_dir)
+        self.on_camera = self.albums.shooting()
 
     def upload(self, name: str, seed: int) -> None:
         ftp = ftplib.FTP()
@@ -155,8 +155,8 @@ class LiveAlbumTests(AlbumCase):
         funnel = {"Host": "localhost", "X-Forwarded-For": "198.51.100.1", "Origin": f"http://localhost:{self.lan.port}",
                   "Content-Type": "application/json"}
         status, _, body = request(self.lan.port, "/api/folder", headers=funnel)
-        self.assertEqual(status, 200)
-        self.assertEqual({k: json.loads(body)[k] for k in ("local", "path", "can_change")}, {"local": False, "path": None, "can_change": False})
+        self.assertEqual(status, 403)
+        self.assertNotIn(str(self.camera_dir).encode(), body)
         self.assertEqual(request(self.lan.port, "/api/folder/open", "POST", funnel, b"{}")[0], 403)
         self.assertTrue(json.loads(request(self.lan.port, "/api/folder")[2])["local"], "the admin's own browser still is")
 

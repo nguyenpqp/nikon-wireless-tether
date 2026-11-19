@@ -82,11 +82,12 @@ class ServedPageTests(unittest.TestCase):
                 status, _, body = self.get(Accept_Encoding=encoding, If_None_Match=f'"stale", W/{etag}')
                 self.assertEqual((status, body), (304, b""))
 
-    def test_a_lan_viewer_page_carries_no_admin_code(self):
-        # A LAN phone, and Tailscale Funnel on the viewer port, reach the server as a viewer.
+    def test_a_lan_client_gets_a_notice_and_no_page_code(self):
+        # A LAN phone, and Tailscale Funnel on the viewer port, see photos only through an album link.
         status, _, body = self.get(X_Forwarded_For="192.168.1.20")
-        self.assertEqual(status, 200)
-        assert_viewer_page(self, body)
+        self.assertEqual(status, 403)
+        self.assertIn("link album".encode(), body)
+        self.assertNotIn(source("viewer/state.js").encode(), body)
 
     def test_the_gzip_tag_does_not_validate_the_plain_page(self):
         _, zipped, _ = self.get(Accept_Encoding="gzip")

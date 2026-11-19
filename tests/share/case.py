@@ -124,7 +124,7 @@ class ShareCase(unittest.TestCase):
         self.installed = True
         self.port = free_port()
         self.share = self.make_share()
-        self.lan = ViewerServer(self.camera, "127.0.0.1", 0, share=self.share)
+        self.lan = ViewerServer(self.camera, "127.0.0.1", 0, on_folder_changed=lambda directory: None, share=self.share)
         self.lan.start()
         self.addCleanup(self.lan.stop)
 
@@ -148,6 +148,9 @@ class ShareCase(unittest.TestCase):
 
     def act(self, action: str, body: dict | None = None) -> tuple[int, dict]:
         return post_from_viewer(self.lan.port, f"/api/admin/share/{action}", body=json.dumps(body or {}).encode())
+
+    def saved(self) -> dict:
+        return json.loads(self.config_path.read_text())
 
     def state(self) -> dict:
         status, _, body = request(self.lan.port, "/api/admin/share")

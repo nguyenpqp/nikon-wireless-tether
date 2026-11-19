@@ -114,8 +114,8 @@ class AlbumBoundsTests(AlbumCase):
         self.assert_hears_a_new_photo(mine)
         self.assert_hears_a_new_photo(theirs)
 
-    def test_album_visitors_cannot_take_the_lan_viewers_streams_or_connections(self):
-        """A leaked link may fill the album listener; the family at home and the admin page must still get in."""
+    def test_album_visitors_cannot_take_the_admin_pages_streams_or_connections(self):
+        """A leaked link may fill the album listener; the admin page must still get in."""
         with mock.patch("app.server.servers.MAX_CONNECTIONS", 2):
             album_server = AlbumServer(self.albums, "127.0.0.1", 0)
             lan = ViewerServer(self.camera, "127.0.0.1", 0)

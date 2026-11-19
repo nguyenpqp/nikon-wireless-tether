@@ -51,10 +51,12 @@ class FolderSwitchTests(AppCase):
     def test_viewer_on_this_computer_sees_the_full_path_and_may_change_it(self):
         self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True, "album": False})
 
-    def test_lan_viewer_sees_only_the_folder_name_and_cannot_change_it(self):
-        """Anyone on the shoot's Wi-Fi can open the viewer; they must not learn the PC's paths or move the shoot."""
+    def test_lan_client_learns_nothing_and_cannot_change_the_folder(self):
+        """Anyone on the shoot's Wi-Fi can reach the viewer port; they must not learn the PC's paths or move the shoot."""
         with mock.patch("app.server.servers.is_loopback", return_value=False):
-            self.assertEqual(self.folder(), {"name": "photos", "path": None, "can_change": False, "local": False, "album": False})
+            status, _, body = self.http_get("/api/folder")
+            self.assertEqual(status, 403)
+            self.assertNotIn(str(self.photos_dir).encode(), body)
             self.assertEqual(self.choose()[0], 403)
         self.chooser.assert_not_called()
 

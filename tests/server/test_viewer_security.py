@@ -100,7 +100,7 @@ class HostHeaderTests(AppCase):
             with self.subTest(host=host):
                 self.assertEqual(self.get(host), 403)
 
-    def test_localhost_and_ip_literals_still_work_for_lan_viewers(self):
+    def test_localhost_and_ip_literals_still_work(self):
         port = self.web.port
         for host in (f"localhost:{port}", "LocalHost", f"127.0.0.1:{port}", "192.168.1.20:8080", f"[::1]:{port}", "[fe80::1]"):
             with self.subTest(host=host):

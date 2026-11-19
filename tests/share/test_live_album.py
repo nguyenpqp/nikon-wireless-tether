@@ -17,8 +17,8 @@ from app.camera.ftp import FtpService  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.server.events import EndStream  # noqa: E402
 from app.server.servers import ViewerServer  # noqa: E402
-from tests.share.case import PASSWORD, USER, AlbumCase, request, setUpModule, write_photos  # noqa: E402
-from tests.support import make_jpeg, post_from_viewer, wait_until  # noqa: E402
+from tests.share.case import AlbumCase, request, setUpModule, write_photos  # noqa: E402
+from tests.support import PASSWORD, USER, make_jpeg, post_from_viewer, wait_until  # noqa: E402
 
 
 class LiveAlbumTests(AlbumCase):

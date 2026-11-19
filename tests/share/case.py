@@ -22,7 +22,6 @@ from app.system.config import ConfigFile  # noqa: E402
 from tests.support import SSEClient, free_port, make_jpeg, post_from_viewer  # noqa: E402
 
 FAKE_TAILSCALE = Path(__file__).parents[1] / "fake_tailscale.py"
-USER, PASSWORD = "nikon", "secret-pw"
 HOST = "pc.tail1234.ts.net"
 READY = {
     "BackendState": "Running",

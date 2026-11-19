@@ -8,21 +8,21 @@ import threading
 import webbrowser
 from pathlib import Path
 
-from app.system.config import ConfigFile
-from app.system.folder_dialog import choose_folder
 from app.camera.ftp import FTP_CONNECTIONS
+from app.camera.settings import CONFLICT, InvalidSettings, Settings, parse_settings
+from app.camera.station import Station
 from app.library.model import PREVIEW
 from app.library.photo_library import PhotoLibrary
 from app.library.prerender import Prerenderer
 from app.library.watcher import FolderWatcher
-from app.system.netaddr import local_ipv4_addresses
-from app.camera.settings import CONFLICT, InvalidSettings, Settings, parse_settings
+from app.server.events import ShareChanged
+from app.server.servers import MAX_CONNECTIONS
 from app.share.albums import Albums
 from app.share.sharing import Share
 from app.share.tailscale import Tailscale
-from app.camera.station import Station
-from app.server.events import ShareChanged
-from app.server.servers import MAX_CONNECTIONS
+from app.system.config import ConfigFile
+from app.system.folder_dialog import choose_folder
+from app.system.netaddr import local_ipv4_addresses
 
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
 CONFIG_PATH = Path.home() / ".nikon-tether.json"

@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.server import access, handler  # noqa: E402
 from app.server.events import CameraChanged, ShareChanged  # noqa: E402
-from tests.share.case import PASSWORD, AlbumCase, setUpModule, write_photos  # noqa: E402
+from tests.share.case import AlbumCase, setUpModule, write_photos  # noqa: E402
+from tests.support import PASSWORD  # noqa: E402
 
 
 def paths_of(route: handler.Route) -> str:

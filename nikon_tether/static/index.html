@@ -366,16 +366,18 @@ body.selecting #grid .thumb::before {
 }
 body.selecting #grid .thumb.picked::before { content: "✓"; border-color: var(--accent); background: var(--accent); }
 body.selecting #grid .thumb.picked img { opacity: 0.7; }
-#confirm {
-  width: min(420px, calc(100vw - 32px));
-  padding: 20px 22px 18px;
+#confirm, #setup, #share {
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: rgba(24, 28, 40, 0.97);
   box-shadow: var(--edge), 0 40px 80px -20px rgba(0, 0, 0, 0.9);
   color: var(--text);
 }
-#confirm::backdrop { background: rgba(4, 6, 10, 0.6); }
+dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
+#confirm {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px 22px 18px;
+  background: rgba(24, 28, 40, 0.97);
+}
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   @media (pointer: fine) {
     #details { background: rgba(16, 19, 28, 0.8); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); }
@@ -392,15 +394,15 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
 .confirm-end .barbtn { padding: 0 16px; }
 #confirm-ok.permanent { background: linear-gradient(135deg, var(--danger), #a8203f); color: #fff; box-shadow: 0 8px 24px -8px rgba(216, 58, 86, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
 #setup, #share {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  overflow-y: auto;
+  width: min(1040px, calc(100vw - 48px));
+  max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0;
   overscroll-behavior: contain;
   background: radial-gradient(800px 380px at 15% 0, rgba(79, 163, 255, 0.15), transparent 70%), radial-gradient(700px 420px at 95% 30%, rgba(139, 123, 255, 0.13), transparent 70%), radial-gradient(600px 400px at 40% 100%, rgba(45, 212, 191, 0.08), transparent 70%), var(--bg);
   scrollbar-width: thin;
 }
-.setup-inner { max-width: 1040px; margin: 0 auto; padding: 22px 24px 40px; }
+.setup-inner { padding: 22px 24px 40px; }
 .setup-head { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
 .setup-head h2 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: 0.01em; }
 #setup-close { margin-left: auto; }
@@ -502,6 +504,7 @@ body.selecting #grid .thumb.picked img { opacity: 0.7; }
   /* The admin's header has no room left on a phone, so sharing opens from the setup panel there. */
   #share-open { display: none !important; }
   #setup-share { display: inline-flex; align-items: center; }
+  #setup, #share { width: 100%; height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; }
   .setup-inner { padding: 16px 16px 32px; }
   .setup-card { padding: 16px; }
   .values { gap: 6px 12px; padding: 10px 12px; }
@@ -589,12 +592,12 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
   </div>
   <div id="grid" aria-label="Lưới ảnh"></div>
   <div id="empty">Đang chờ ảnh từ máy ảnh…</div>
-  <section id="setup" aria-labelledby="setup-title" hidden>
+  <dialog id="setup" aria-labelledby="setup-title">
     <div class="setup-inner">
       <div class="setup-head">
         <h2 id="setup-title">Cài máy ảnh</h2>
         <button id="setup-share" class="pill" type="button">Chia sẻ album</button>
-        <button id="setup-close" class="barbtn" type="button" title="Đóng" aria-label="Đóng phần cài máy ảnh"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+        <button id="setup-close" class="barbtn" type="button" autofocus title="Đóng" aria-label="Đóng phần cài máy ảnh"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
       </div>
       <div class="setup-cols">
         <div class="setup-col">
@@ -699,12 +702,12 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
         </div>
       </div>
     </div>
-  </section>
-  <section id="share" aria-labelledby="share-title" hidden>
+  </dialog>
+  <dialog id="share" aria-labelledby="share-title">
     <div class="setup-inner">
       <div class="setup-head">
         <h2 id="share-title">Chia sẻ album cho gia đình</h2>
-        <button id="share-close" class="barbtn" type="button" title="Đóng" aria-label="Đóng phần chia sẻ"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+        <button id="share-close" class="barbtn" type="button" autofocus title="Đóng" aria-label="Đóng phần chia sẻ"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
       </div>
       <div class="setup-cols">
         <div class="setup-col">
@@ -726,7 +729,7 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
         </div>
       </div>
     </div>
-  </section>
+  </dialog>
   <div id="veil"></div>
   <div id="frame">
     <div id="bar" class="blank">
@@ -2057,12 +2060,7 @@ new ResizeObserver(() => {
 }).observe(stage);
 
 document.addEventListener("keydown", (e) => {
-  if (confirmBox.open) return;
-  // The card holds text fields, and the photo shortcuts would act on the photo hidden behind it.
-  if (!$("setup").hidden) {
-    if (e.key === "Escape") closeSetup();
-    return;
-  }
+  if (document.querySelector("dialog[open]")) return;
   if (pointers.size) return;
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (plain && e.key === "g" && !cramped()) return choose(state.mode === "grid" ? "single" : "grid");
@@ -2389,7 +2387,7 @@ confirmBox.addEventListener("close", () => {
 });
 
 // The PC running tether is the admin: it sets up the camera and changes settings. Every other device only views.
-const admin = { on: false, settings: null, addresses: [], autoOpened: false, poll: 0, qr: null };
+const admin = { on: false, settings: null, addresses: [], autoOpened: false, edited: false, poll: 0, qr: null };
 const ERROR_TEXT = {
   conflict: "Trùng với một cổng khác trong cài đặt.",
   held: "Chương trình đang dùng cổng này cho phần còn lại. Đổi cổng kia trước, lưu, rồi đổi cổng này.",
@@ -2443,23 +2441,45 @@ for (const b of $("setup-ftp").querySelectorAll("[data-pick]")) b.onclick = () =
 setHotspotOs(/Macintosh|Mac OS X/.test(navigator.userAgent) ? "mac" : "windows");
 
 function openSetup(auto) {
-  closeShare();
   admin.autoOpened = auto;
-  $("setup").hidden = false;
+  $("setup").showModal();
   $("setup-open").setAttribute("aria-expanded", "true");
   refreshSettings(true);
 }
 
-function closeSetup() {
-  admin.autoOpened = false;
-  $("setup").hidden = true;
-  $("setup-open").setAttribute("aria-expanded", "false");
-  clearInterval(admin.poll);
-  admin.poll = 0;
+const closeSetup = () => $("setup").close();
+
+const within = (el, e) => {
+  const r = el.getBoundingClientRect();
+  return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+};
+
+function closeOnBackdrop(dialog, keep = () => false) {
+  let pressStartedOnBackdrop = false;
+  const onBackdrop = (e) => e.target === dialog && !within(dialog, e);
+  dialog.addEventListener("pointerdown", (e) => (pressStartedOnBackdrop = onBackdrop(e)));
+  dialog.addEventListener("click", (e) => pressStartedOnBackdrop && onBackdrop(e) && !keep(e) && dialog.close());
 }
 
-$("setup-open").onclick = () => ($("setup").hidden ? openSetup(false) : closeSetup());
+function onClosed(dialog, button, cleanup, opener = () => button) {
+  dialog.addEventListener("close", () => {
+    button.setAttribute("aria-expanded", "false");
+    cleanup?.();
+    const a = document.activeElement;
+    // Opened with nothing focused, the dialog keeps the focus after closing until it falls to the body.
+    if (a === document.body || dialog.contains(a)) opener().focus({ preventScroll: true });
+  });
+}
+
+$("setup-open").onclick = () => openSetup(false);
 $("setup-close").onclick = closeSetup;
+const unsavedAndNotOnSetupButton = (e) => admin.edited && !within($("setup-open"), e);
+closeOnBackdrop($("setup"), unsavedAndNotOnSetupButton);
+onClosed($("setup"), $("setup-open"), () => {
+  admin.autoOpened = false;
+  clearInterval(admin.poll);
+  admin.poll = 0;
+});
 
 function loadQr() {
   admin.qr ??= new Promise((resolve, reject) => {
@@ -2485,7 +2505,7 @@ async function refreshSettings(withForm) {
   }
   clearInterval(admin.poll);
   // A computer that joins the camera's Wi-Fi gets a new IP while this card is open.
-  if (!$("setup").hidden) admin.poll = setInterval(pollAddresses, 4000);
+  if ($("setup").open) admin.poll = setInterval(pollAddresses, 4000);
 }
 
 async function fetchSettings() {
@@ -2581,6 +2601,7 @@ function fillSettingsForm() {
     $("f-ftp-port").value = ftp.port;
     [$("f-passive-low").value, $("f-passive-high").value] = ftp.passive_ports;
   }
+  admin.edited = false;
   showErrors({});
 }
 
@@ -2613,6 +2634,7 @@ const portValue = (id) => {
   return /^\d+$/.test(text) ? Number(text) : text;
 };
 
+$("settings-form").oninput = () => (admin.edited = true);
 $("settings-form").onsubmit = async (e) => {
   e.preventDefault();
   const before = admin.settings;
@@ -2765,19 +2787,17 @@ function richText(parts) {
 
 function openShare() {
   closeSetup();
-  $("share").hidden = false;
+  $("share").showModal();
   $("share-open").setAttribute("aria-expanded", "true");
   refreshShare();
 }
 
-function closeShare() {
-  $("share").hidden = true;
-  $("share-open").setAttribute("aria-expanded", "false");
-}
-
-$("share-open").onclick = () => ($("share").hidden ? openShare() : closeShare());
-$("share-close").onclick = closeShare;
+$("share-open").onclick = openShare;
+$("share-close").onclick = () => $("share").close();
 $("setup-share").onclick = openShare;
+closeOnBackdrop($("share"));
+const visibleShareOpener = () => $($("share-open").getClientRects().length ? "share-open" : "setup-open");
+onClosed($("share"), $("share-open"), null, visibleShareOpener);
 
 async function refreshShare() {
   try {
@@ -2940,7 +2960,7 @@ function connect() {
     grow(Math.max(state.total, p.index + 1), [p]);
     if (onNewest) gridList.tile(state.total - 1)?.focus({ preventScroll: true });
     // The card opened by itself only because nothing had arrived yet, so the first test shot takes its place.
-    if (admin.autoOpened && !$("edit").open) closeSetup();
+    if (admin.autoOpened && !$("edit").open && !admin.edited) closeSetup();
     else {
       admin.autoOpened = false;
       renderCameraStatus();
@@ -2960,7 +2980,7 @@ function connect() {
   });
   es.addEventListener("share", () => {
     // The reply to this page's own action already carries the new state.
-    if (!$("share").hidden && !shareView.acting) refreshShare();
+    if ($("share").open && !shareView.acting) refreshShare();
   });
   es.addEventListener("folder-changed", (e) => {
     useEpoch(JSON.parse(e.data).epoch);

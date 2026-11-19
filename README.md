@@ -22,7 +22,7 @@ Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows). Cần Python 3.10 tr
 
 - Lần đầu script tự tạo `.venv` và cài thư viện, cần internet và mất vài phút. Các lần sau chạy ngay.
 - Mac: nếu macOS cảnh báo không mở được file, bấm chuột phải vào `run.command` > Open > Open (chỉ cần một lần).
-- Trình duyệt tự mở trình xem trên chính máy tính đó, kèm thẻ **Cài máy ảnh** (xem [Trang trên máy tính chạy chương trình](#trang-trên-máy-tính-chạy-chương-trình)).
+- Trình duyệt tự mở trình xem trên chính máy tính đó, kèm cửa sổ **Cài máy ảnh** nổi trên trình xem (xem [Trang trên máy tính chạy chương trình](#trang-trên-máy-tính-chạy-chương-trình)).
 - Cửa sổ Terminal/CMD phải để mở suốt buổi chụp. Đóng cửa sổ hoặc nhấn Ctrl+C để dừng.
 - Mỗi lần khởi động hiện hộp thoại chọn thư mục lưu ảnh, mở sẵn ở thư mục lần trước. Bấm Cancel thì dùng lại đúng thư mục đó (lần đầu là `~/Pictures/NikonTether`).
 - Muốn bỏ qua hộp thoại hoặc thêm tùy chọn khác, chạy script từ Terminal: `./run.command --dir ~/Pictures/Shoot1` (Windows: `run.bat --dir D:\Shoot1`).
@@ -158,7 +158,7 @@ Chấm thứ hai kèm chữ là máy ảnh:
 - **Gửi lần cuối HH:MM**: máy ảnh đã đóng phiên; giờ là lúc ảnh cuối cùng tới. Z5II mở phiên khi có ảnh cần gửi và đóng ngay sau loạt ảnh đó, nên đây là trạng thái bình thường giữa các loạt chụp. Máy ảnh đã đăng nhập mà chưa gửi ảnh nào thì là **Chưa gửi ảnh**.
 - **Chưa kết nối**: máy ảnh chưa đăng nhập lần nào từ khi server FTP khởi động, hoặc khởi động lại vì cài đặt FTP vừa đổi.
 - **FTP tắt**: chạy với `--no-ftp`, hoặc server FTP đang dừng.
-- **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. Chỉ trang quản trị thấy dòng này; máy khác vẫn thấy trạng thái trước đó. IP của máy ảnh chỉ hiện trong thẻ **Cài máy ảnh**.
+- **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. Chỉ trang quản trị thấy dòng này; máy khác vẫn thấy trạng thái trước đó. IP của máy ảnh chỉ hiện trong cửa sổ **Cài máy ảnh**.
 
 Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Khi xem từng ảnh trên màn hình ngang, cột bên phải bỏ chữ NIKON TETHER để hai chấm nằm ngay hàng đầu. Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).
 
@@ -166,10 +166,12 @@ Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Khi
 
 Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Mọi máy khác trong mạng chỉ xem ảnh. Chúng không thấy nút, không thấy mật khẩu, và khi thư mục còn trống chỉ hiện "Đang chờ ảnh từ máy ảnh…". Không cần đăng nhập.
 
-Thẻ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở phần sửa cài đặt). Khi đã có ảnh, nút **Cài máy ảnh** (hình máy ảnh trên màn hình hẹp) ở đầu trang mở lại thẻ. Thẻ có:
+**Cài máy ảnh** và **Chia sẻ album** mở thành cửa sổ nổi đè lên trình xem, có nền tối phía sau (trên điện thoại thì phủ cả màn hình). Trình xem bên dưới vẫn nhận ảnh mới. Đóng bằng nút ×, Esc, hoặc bấm vào nền tối (kể cả lên nút đã mở nó, nếu nút đó không bị cửa sổ che); riêng khi đang sửa cài đặt mà chưa lưu, bấm vào nền tối không đóng, trừ khi bấm đúng nút **Cài máy ảnh**, để không mất phần đang gõ.
+
+Cửa sổ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở hoặc đã gõ vào phần sửa cài đặt). Khi đã có ảnh, nút **Cài máy ảnh** (hình máy ảnh trên màn hình hẹp) ở đầu trang mở lại cửa sổ. Cửa sổ có:
 
 - Các bước trong menu Z5II, với ba tab: **Cùng router Wi-Fi** (mặc định), **Máy ảnh phát Wi-Fi (Access point)** và **Máy này phát Wi-Fi** (máy tính bật Mobile hotspot trên Windows hoặc Internet Sharing trên macOS, máy ảnh nối vào đó). Trình duyệt nhớ tab đã chọn.
-- Các giá trị cần nhập vào profile FTP, chung cho mọi tab: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi thẻ đang mở, danh sách IPv4 và mã QR tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
+- Các giá trị cần nhập vào profile FTP, chung cho mọi tab: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi cửa sổ đang mở, danh sách IPv4 và mã QR tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
 - Trạng thái máy ảnh, cập nhật ngay khi đổi: chưa kết nối, đang kết nối hay đã ngắt (kèm IP và giờ đăng nhập), hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.
 - Một mã QR cho mỗi địa chỉ trình xem trong mạng LAN, để điện thoại quét. Mã được vẽ ngay trong trình duyệt bằng `nikon_tether/static/qrcode.js` (qrcode-generator 1.4.4, MIT), không cần internet.
 - **Sửa cài đặt**, với các ô sau:
@@ -191,7 +193,7 @@ Bấm **Lưu và áp dụng** thì FTP server khởi động lại với giá tr
 
 Khi đổi cổng trình xem, cổng mới được mở trước, rồi trang quản trị tự chuyển sang `http://localhost:<cổng mới>`. Cổng cũ được đóng, nên điện thoại và iPad đang xem báo mất kết nối và phải mở lại bằng địa chỉ mới (mã QR đã đổi theo). Nhớ mở cổng mới trong tường lửa.
 
-Ở chế độ `--no-ftp`, thẻ chỉ nói rằng FTP đang tắt, hiện mã QR và cho đổi cổng trình xem và dung lượng ảnh xem trước.
+Ở chế độ `--no-ftp`, cửa sổ chỉ nói rằng FTP đang tắt, hiện mã QR và cho đổi cổng trình xem và dung lượng ảnh xem trước.
 
 Giới hạn đã biết:
 
@@ -224,7 +226,7 @@ Ai có link chỉ xem, phóng to và tải ảnh gốc của đúng album đó, 
 
 ### Bật chia sẻ
 
-Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối nhau ở đầu trang; trên màn hình hẹp là nút trong thẻ **Cài máy ảnh**):
+Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối nhau ở đầu trang; trên màn hình hẹp là nút trong cửa sổ **Cài máy ảnh**):
 
 1. **Thêm album…**, chọn thư mục. Tên album mặc định là tên thư mục, sửa ngay trong ô tên.
 2. **Bật chia sẻ**. Mỗi album có hai link, mỗi link có nút chép và mã QR:
@@ -234,7 +236,7 @@ Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối 
 
 Link giữ nguyên khi tắt mở chương trình và khi khởi động lại máy. Mã của album, cổng 8090 và trạng thái bật chia sẻ nằm trong `~/.nikon-tether.json`, còn Funnel do Tailscale tự bật lại. Người nhà chỉ xem được khi máy này bật và đang chạy Nikon Tether. Xem ở xa thì ảnh đi ra từ mạng nhà, nên tốc độ tải tùy tốc độ upload của mạng (ảnh gốc Z5II khoảng 10 MB một tấm).
 
-Các nút của từng album và của cả thẻ:
+Các nút của từng album và của cả cửa sổ:
 
 - **Đổi link**: album có mã mới. Link cũ, kể cả trang đang mở, chỉ còn trang báo "Link này không dùng được nữa" trong vòng vài giây. Dùng khi link lỡ gửi nhầm người.
 - **Bỏ chia sẻ**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên.
@@ -248,15 +250,15 @@ Link ở xa cần Tailscale trên máy này, một lần:
 2. Trong [trang DNS của Tailscale](https://login.tailscale.com/admin/dns), bật **HTTPS Certificates**.
 3. Cho máy này dùng Funnel: thêm quyền `funnel` trong **Access controls** theo [hướng dẫn của Tailscale](https://tailscale.com/kb/1223/funnel).
 
-Thiếu bước nào thì thẻ chia sẻ nói đúng bước đó, có nút **Kiểm tra lại**, và chương trình không đổi gì trong Tailscale.
+Thiếu bước nào thì cửa sổ chia sẻ nói đúng bước đó, có nút **Kiểm tra lại**, và chương trình không đổi gì trong Tailscale.
 
 - Chương trình chỉ chạy `tailscale funnel --bg --yes --https=443 8090` khi cổng 443 của Funnel chưa chia sẻ thứ gì khác, và khi tắt chỉ gỡ đúng mục đó (`tailscale funnel --https=443 --yes off`).
-- Nếu Funnel đang dùng cho việc khác, thẻ báo và không ghi đè.
+- Nếu Funnel đang dùng cho việc khác, cửa sổ báo và không ghi đè.
 - Link trong nhà vẫn chạy khi thiếu Tailscale.
 
 ### Đổi cổng album
 
-Cổng cho link album đổi bằng `--share-port` (giá trị đó được lưu lại cho các lần sau). Nếu cổng đó trùng cổng khác hoặc đang bị chương trình khác dùng, chương trình vẫn chạy bình thường, chỉ thẻ chia sẻ báo cổng bận. Funnel do chương trình bật sẽ tự chuyển sang cổng mới khi khởi động lại. Nếu bấm **Tắt chia sẻ** lúc Tailscale đang tắt, Funnel được gỡ ở lần chạy sau.
+Cổng cho link album đổi bằng `--share-port` (giá trị đó được lưu lại cho các lần sau). Nếu cổng đó trùng cổng khác hoặc đang bị chương trình khác dùng, chương trình vẫn chạy bình thường, chỉ cửa sổ chia sẻ báo cổng bận. Funnel do chương trình bật sẽ tự chuyển sang cổng mới khi khởi động lại. Nếu bấm **Tắt chia sẻ** lúc Tailscale đang tắt, Funnel được gỡ ở lần chạy sau.
 
 ### An toàn
 
@@ -300,7 +302,7 @@ Chụp thử. Ảnh sẽ hiện trên trình xem sau khoảng một giây kể t
 
 ### Cách B: access point mode (máy ảnh phát Wi-Fi, máy tính nối vào)
 
-Máy ảnh tự phát Wi-Fi, máy tính nối vào đó và vẫn là nơi chạy FTP server. Thẻ **Cài máy ảnh** có tab **Máy ảnh phát Wi-Fi (Access point)** với đúng các bước dưới đây. Cách này chưa được thử với máy ảnh thật.
+Máy ảnh tự phát Wi-Fi, máy tính nối vào đó và vẫn là nơi chạy FTP server. Cửa sổ **Cài máy ảnh** có tab **Máy ảnh phát Wi-Fi (Access point)** với đúng các bước dưới đây. Cách này chưa được thử với máy ảnh thật.
 
 1. Chạy `tether.py` trên máy tính.
 2. Trên máy ảnh: Network menu > Connect to FTP server > Network settings > Create profile > Connection wizard.
@@ -308,7 +310,7 @@ Máy ảnh tự phát Wi-Fi, máy tính nối vào đó và vẫn là nơi chạ
 4. Trên máy tính, mở danh sách Wi-Fi (macOS: biểu tượng Wi-Fi trên thanh menu; Windows: biểu tượng mạng trên taskbar), chọn SSID của máy ảnh và nhập encryption key. Máy tính sẽ mất Internet trong lúc nối, trừ khi còn có kết nối mạng dây.
 5. Máy ảnh hỏi tiếp thông tin FTP server:
    - Server type: FTP
-   - Address: IP mới của máy tính trong Wi-Fi của máy ảnh. Thẻ **Cài máy ảnh** tự cập nhật danh sách IP vài giây sau khi máy tính nối xong, nên không cần tải lại trang. Terminal chỉ in các IP có lúc khởi động, hãy xem IP trên thẻ.
+   - Address: IP mới của máy tính trong Wi-Fi của máy ảnh. Cửa sổ **Cài máy ảnh** tự cập nhật danh sách IP vài giây sau khi máy tính nối xong, nên không cần tải lại trang. Terminal chỉ in các IP có lúc khởi động, hãy xem IP trên thẻ.
    - Port: 2121 (hoặc giá trị bạn đặt)
    - Anonymous login: tắt
    - User / Password: `nikon` / mật khẩu in ra khi khởi động (hoặc giá trị bạn đặt)
@@ -316,13 +318,13 @@ Máy ảnh tự phát Wi-Fi, máy tính nối vào đó và vẫn là nơi chạ
    - Destination folder: `/`
 6. Lưu profile. Khi tên profile trong Connect to FTP server chuyển xanh là đã nối; nếu chưa, nối lại Wi-Fi của máy ảnh trên máy tính.
 7. Options > Auto upload: ON, Options > Upload RAW + JPEG as: JPEG only.
-8. Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR trên thẻ **Cài máy ảnh** dùng địa chỉ mới.
+8. Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR trên cửa sổ **Cài máy ảnh** dùng địa chỉ mới.
 
 Tên menu theo sách hướng dẫn Nikon Z5II, có thể khác nhẹ theo firmware.
 
 ### Máy tính phát Wi-Fi
 
-Tab **Máy này phát Wi-Fi** trong thẻ **Cài máy ảnh** có các bước cho cách thứ ba, khi máy tính tự phát Wi-Fi và máy ảnh nối vào đó. Cách này chưa được thử với máy ảnh thật.
+Tab **Máy này phát Wi-Fi** trong cửa sổ **Cài máy ảnh** có các bước cho cách thứ ba, khi máy tính tự phát Wi-Fi và máy ảnh nối vào đó. Cách này chưa được thử với máy ảnh thật.
 
 ## Tường lửa
 
@@ -350,8 +352,8 @@ macOS: khi hộp thoại "Allow incoming network connections" hiện cho Python,
 - **Máy ảnh đăng nhập được nhưng ảnh không lên.** Thường là cổng thụ động bị chặn. Nikon cho phép cổng trong khoảng 32768-61000, mặc định 60000-60100 nằm trong khoảng này. Nếu đổi `--passive-ports`, hãy mở đúng dải đó trong tường lửa.
 - **Có nhiều IP được in ra.** Các IP của card ảo (VPN, WSL, Hyper-V) cũng hiện. Chọn IP cùng dải mạng với máy ảnh.
 - **Trình xem báo "Mất kết nối".** Trình duyệt tự kết nối lại mỗi 2 giây và tự đồng bộ ảnh bị lỡ. Ngoài luồng sự kiện, trang còn hỏi danh sách mỗi 10 giây và khi được mở lại, nên ảnh mới vẫn hiện (chậm tối đa khoảng 10 giây) cả khi mạng di động hay proxy chặn luồng sự kiện. Nếu mãi không được, kiểm tra `tether.py` còn chạy và cổng 8080 được mở.
-- **Cổng đang bận.** Đổi cổng trong thẻ **Cài máy ảnh** (hoặc `--ftp-port`, `--http-port` cho một lần chạy), và cập nhật lại profile trong máy ảnh nếu đổi cổng FTP.
-- **Thẻ Cài máy ảnh báo đăng nhập sai.** Ô User hoặc Password trong profile FTP của máy ảnh không khớp với giá trị trong thẻ **Cài máy ảnh**.
+- **Cổng đang bận.** Đổi cổng trong cửa sổ **Cài máy ảnh** (hoặc `--ftp-port`, `--http-port` cho một lần chạy), và cập nhật lại profile trong máy ảnh nếu đổi cổng FTP.
+- **Cửa sổ Cài máy ảnh báo đăng nhập sai.** Ô User hoặc Password trong profile FTP của máy ảnh không khớp với giá trị trong cửa sổ **Cài máy ảnh**.
 - **Ảnh không lên dù đã gửi RAW.** Auto upload phải ở chế độ JPEG only. File NEF/HEIF không được hiển thị.
 
 ## Lưu ý quan trọng: FTP server của bên thứ ba

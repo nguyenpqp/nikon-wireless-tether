@@ -1,28 +1,45 @@
 let chipTimer = 0;
-let chip = null;
+let chip = false;
 let loadError = false;
-function chipText() {
-  if (chip === "zoom") return isZoomed() ? `${Math.round((view.scale / oneToOne()) * 100)}%` : "Vừa màn hình";
-  if (img.classList.contains("full")) return "Nhấn giữ ảnh, chọn Thêm vào Ảnh";
-  return loadError ? null : "Đợi ảnh nét rồi nhấn giữ ảnh";
-}
-
 function showNote() {
-  const text = chip && chipText();
+  const text = chip && (isZoomed() ? `${Math.round((view.scale / oneToOne()) * 100)}%` : "Vừa màn hình");
   $("note").textContent = text || (loadError ? "Không tải được ảnh gốc" : "");
   $("note").classList.toggle("error", !text && loadError);
   $("title").classList.toggle("noted", !!text || loadError);
 }
 
-function showChip(kind, ms) {
-  chip = kind;
+function showChip(ms) {
+  chip = true;
   showNote();
   clearTimeout(chipTimer);
   chipTimer = setTimeout(() => {
-    chip = null;
+    chip = false;
     showNote();
   }, ms);
 }
+
+let saveHintTimer = 0;
+function showSaveHint() {
+  const full = img.classList.contains("full");
+  if (loadError && !full) return hideSaveHint();
+  const overlay = $("save-hint");
+  overlay.textContent = full ? "Nhấn giữ ảnh để lưu" : "Đợi ảnh nét…";
+  overlay.hidden = false;
+  clearTimeout(saveHintTimer);
+  // Elsewhere the overlay stands for a download still to come, so it stays until that starts.
+  if (IOS) saveHintTimer = setTimeout(hideSaveHint, 4000);
+}
+
+function hideSaveHint() {
+  $("save-hint").hidden = true;
+}
+
+function downloadOnceFull() {
+  hideSaveHint();
+  $("download").click();
+}
+
+document.addEventListener("pointerdown", hideSaveHint, true);
 
 function toggleZoom(x, y) {
   if (isZoomed()) zoomTo(view.fit, x, y);
@@ -102,7 +119,7 @@ function renderDownload(p) {
   a.href = fullUrl(p);
   a.download = p.name;
   clearTimeout(armTimer);
-  setDownloadState(!IOS && downloaded.has(downloadKey(p)) ? "done" : "new");
+  setDownloadState(downloaded.has(downloadKey(p)) ? "done" : "new");
 }
 
 // The browser's own Save image would keep a thumbnail or the preview; only the shown original may be saved that way.
@@ -113,21 +130,22 @@ document.addEventListener("contextmenu", (e) => {
 $("download").onclick = (e) => {
   const p = state.photos[state.current];
   if (!p) return e.preventDefault();
-  // Safari puts a downloaded file in Files, not Photos; only the image's long-press menu reaches Photos, and it saves what is on screen.
-  if (IOS) {
-    e.preventDefault();
-    if (showing) {
-      showing.saveHint = true;
-      loadFull(showing);
-    }
-    showChip("save", 4000);
-    return;
-  }
   clearTimeout(armTimer);
   if ($("download").dataset.state === "done") {
     e.preventDefault();
     setDownloadState("armed");
     armTimer = setTimeout(() => setDownloadState("done"), 3000);
+    return;
+  }
+  // Safari puts a downloaded file in Files, not Photos; only the image's long-press menu reaches Photos, and it saves what is on screen.
+  // Another phone downloads the original the view loads instead of fetching the same 5 MB beside it.
+  if (IOS || (TOUCH && !img.classList.contains("full") && !loadError)) {
+    e.preventDefault();
+    if (showing) {
+      showing.whenFull = IOS ? showSaveHint : downloadOnceFull;
+      loadFull(showing);
+    }
+    showSaveHint();
     return;
   }
   downloaded.add(downloadKey(p));

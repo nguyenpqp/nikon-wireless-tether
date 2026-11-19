@@ -47,6 +47,7 @@ function dropShowing() {
   showing = null;
   img.classList.remove("full");
   $("loading").hidden = true;
+  hideSaveHint();
 }
 
 function showImage(p) {
@@ -56,7 +57,7 @@ function showImage(p) {
   const flipping = now - shownAt < STEP_PAUSE_MS;
   shownAt = now;
   dropShowing();
-  const shown = (showing = { p, sharpness: 0, loaders: [], pending: 0, full: false, saveHint: false, dwell: 0, pause: 0 });
+  const shown = (showing = { p, sharpness: 0, loaders: [], pending: 0, full: false, whenFull: null, dwell: 0, pause: 0 });
   img.hidden = false;
   img.alt = p.name;
   img.src = thumbUrl(p);
@@ -171,7 +172,8 @@ function loadFull(shown) {
     if (!ok) {
       loadError = true;
       showNote();
-    } else if (shown.saveHint) showChip("save", 4000);
+    }
+    shown.whenFull?.();
   });
 }
 

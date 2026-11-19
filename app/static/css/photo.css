@@ -41,8 +41,24 @@
 .hint.live { cursor: pointer; }
 .hint.held { opacity: 0.9; }
 #scroller.zoomed .hint { opacity: 0; pointer-events: none; }
+/* Lets a long-press through to the photo underneath, whose own menu is an iPhone's only way into Photos. */
+#save-hint {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 15px;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
 #ghost { position: fixed; left: 0; top: 0; z-index: 12; max-width: none; transform-origin: 0 0; pointer-events: none; }
-/* iOS saves whatever src the image shows at the moment of the long-press, so only the full photo offers that menu. */
+/* A long-press saves whatever src the image shows at that moment, so only the full photo offers that menu. */
 /* Only the original may be saved: no long-press menu or drag on thumbnails, stand-ins or the preview. */
 img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 #photo.full { -webkit-touch-callout: default; }
@@ -56,7 +72,7 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
   font-size: 18px;
   pointer-events: none;
 }
-/* Every control of the large photo lives in this bar, so nothing but the (i) panel ever covers the photo. */
+/* Every control of the large photo lives in this bar, so nothing but the (i) panel and the save hint ever covers the photo. */
 #bar {
   position: relative;
   z-index: 1;
@@ -79,7 +95,7 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 #title.noted #title-text, #title:not(.noted) #note { visibility: hidden; }
 #filename { min-width: 0; font-size: 15px; font-weight: 700; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; }
 #time { flex: none; color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
-/* Wraps rather than truncates, so the save hint reads in full beside the phone's row of buttons. */
+/* Wraps rather than truncates, so a load error reads in full beside the phone's row of buttons. */
 #note { align-self: center; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--dim); font-size: 13px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 #note.error { color: var(--warn); }
 .barbtn {

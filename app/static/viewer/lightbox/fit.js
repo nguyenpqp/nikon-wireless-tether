@@ -62,7 +62,7 @@ function zoomTo(s, x, y, fromX = x, fromY = y) {
   view.y = y - ((fromY - view.y) / view.scale) * target;
   view.scale = target;
   apply();
-  showChip("zoom", 1500);
+  showChip(1500);
 }
 
 const zoomAtCenter = (s) => zoomTo(s, scroller.clientWidth / 2, scroller.clientHeight / 2);

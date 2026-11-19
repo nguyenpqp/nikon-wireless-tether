@@ -97,12 +97,10 @@ Thư mục hàng nghìn ảnh vẫn mở nhanh. Khi khởi động hay đổi th
 
 Trình xem có hai kiểu, đổi bằng hai nút ở đầu trang hoặc phím `g`:
 
-- **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Màn hình ngang thì danh sách thành cột bên phải, hai ảnh mỗi hàng ở cỡ mặc định.
+- **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Màn hình ngang thì danh sách thành cột bên phải, hai ảnh mỗi hàng.
 - **Lưới ảnh**: bấm một ảnh thì ảnh phóng to ra từ ô của nó trên nền tối, hoặc dùng phím mũi tên để đi qua các ô rồi nhấn Enter. Bấm **← Lưới**, Esc, nút Back, hoặc trên máy cảm ứng vuốt ảnh lên hay xuống, thì ảnh thu nhỏ về ô của nó trong lưới.
 
 Máy tính chạy chương trình mặc định xem từng ảnh, máy khác mặc định xem lưới, và lựa chọn được nhớ theo trình duyệt. Điện thoại hoặc cửa sổ có cạnh ngắn dưới 600 px luôn dùng lưới.
-
-Thanh trượt cạnh hai nút kiểu xem đổi cỡ ảnh nhỏ, từ khoảng hai phần ba tới gần ba lần cỡ mặc định. Nó áp dụng cho cả lưới lẫn danh sách bên cạnh hay bên dưới ảnh lớn, và được nhớ theo trình duyệt. Ô ảnh giữ nguyên hình (ảnh 3:2, tên bên dưới), chỉ to nhỏ đi, lưới và cột bên phải tự xếp lại số ảnh mỗi hàng, và ảnh đang chọn, nếu đang hiện, vẫn nằm trong màn hình. Trên điện thoại, đầu trang không còn chỗ nên thanh trượt mở ra từ một nút riêng.
 
 ### Thanh nút và bảng thông số
 

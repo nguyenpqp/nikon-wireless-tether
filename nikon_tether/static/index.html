@@ -499,7 +499,7 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 @media (max-width: 860px) {
   .setup-cols { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 600px) {
+@media (max-width: 720px) {
   /* The admin's header has no room left on a phone, so sharing opens from the setup panel there. */
   #share-open { display: none !important; }
   #setup-share { display: inline-flex; align-items: center; }
@@ -511,7 +511,7 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
   .seg { flex-direction: column; border-radius: 18px; }
 }
 [hidden] { display: none !important; }
-@media (max-width: 600px) {
+@media (max-width: 720px) {
   .thumb { width: 90px; }
   header { gap: 8px; padding: 0 10px; }
   header h1 { display: none; }
@@ -822,7 +822,8 @@ const state = {
   autoRotate: stored("autorotate") !== "0",
 };
 
-const cramped = () => Math.min(window.innerWidth, window.innerHeight) < 600;
+// Below 720px wide the full header's buttons overlap, so the page takes the phone layout there too.
+const cramped = () => Math.min(window.innerWidth, window.innerHeight) < 600 || window.innerWidth <= 720;
 
 function effectiveMode() {
   if (cramped()) return "grid";

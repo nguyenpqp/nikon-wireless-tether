@@ -68,7 +68,12 @@ def _read(path: Path) -> dict:
     if not path.exists():
         return {}
     try:
-        config = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        if not text.strip():
+            # What a power cut during a save can leave behind; there is nothing in it to keep.
+            log.warning("%s is empty, so this launch starts from the defaults", path)
+            return {}
+        config = json.loads(text)
     except ValueError as err:
         sys.exit(f"Không đọc được {path}: {err}. Sửa hoặc xóa file đó.")
     if not isinstance(config, dict):

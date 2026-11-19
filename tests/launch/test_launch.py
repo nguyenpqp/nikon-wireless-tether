@@ -65,6 +65,12 @@ class PasswordTests(unittest.TestCase):
         generated = resolve_password(None, ConfigFile(self.config))
         self.assertEqual(json.loads(self.config.read_text()), {"note": "keep", "password": generated})
 
+    def test_empty_config_starts_from_the_defaults(self):
+        """A power cut during a save can leave the file empty; nothing in it is worth keeping, so it must not stop every launch."""
+        self.config.write_text("")
+        generated = resolve_password(None, ConfigFile(self.config))
+        self.assertEqual(json.loads(self.config.read_text()), {"password": generated})
+
     def test_save_reaches_the_disk_before_it_replaces_the_old_file(self):
         """A rename that lands before the contents is what leaves an empty file after a power cut."""
         calls = mock.Mock(**{"fsync.side_effect": os.fsync, "replace.side_effect": os.replace})

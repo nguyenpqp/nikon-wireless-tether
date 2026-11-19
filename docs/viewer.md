@@ -15,6 +15,12 @@ Khi xem ảnh to, mọi nút nằm trên một thanh ngang phía trên ảnh (n�
 
 Nút **Mới nhất** sáng màu thành **Ảnh mới ›** khi có ảnh mới trong lúc bạn đang xem ảnh cũ. Ở kiểu Lưới ảnh, nút này sáng lên khi có ảnh mới trong lúc bạn đã cuộn xuống, và bấm thì cuộn lên đầu lưới.
 
+## Ảnh đã thích
+
+- Khi xem ảnh to, nút ♥ trên thanh đánh dấu ảnh là đã thích, bấm lại thì bỏ thích. Ô của ảnh đã thích có trái tim nhỏ ở góc trên bên trái, trong lưới và trong danh sách ảnh.
+- Nút **Chỉ xem ảnh đã thích** (♥ ở đầu trang) hiện khi đã có ảnh được thích. Bấm nó thì lưới, danh sách và việc chuyển ảnh chỉ đi qua các ảnh đã thích, bấm lại thì xem mọi ảnh. Trong lúc lọc, ảnh mới từ máy ảnh chưa được thích nên chỉ hiện khi tắt lọc. Mở lại trang thì vẫn đang lọc, như kiểu xem và bảng (i), riêng cho từng album.
+- Danh sách ảnh đã thích chỉ nằm trong trình duyệt của người xem (localStorage) và chỉ gồm tên file, riêng cho từng album, hoặc từng thư mục trên máy chạy chương trình. Danh sách không gửi lên máy tính, nên mỗi người xem có danh sách của mình. Đổi tên album hay đổi link album không làm mất danh sách; ảnh bị xóa thì tự rời danh sách. Với trình duyệt, link LAN và link Funnel là hai trang khác nhau, nên ảnh thích ở link này không hiện ở link kia.
+
 ## Chuyển ảnh và phóng to
 
 - Chuyển ảnh bằng phím mũi tên, vuốt ngang, hoặc bấm (chạm) vào 1/3 bên trái của khung ảnh để sang ảnh mới hơn, 1/3 bên phải để sang ảnh cũ hơn, kể cả vùng tối cạnh ảnh. Bấm một lần vào 1/3 ở giữa thì không làm gì.

@@ -15,12 +15,11 @@ function readLikes() {
 function useLikes(id) {
   const key = `likes:${id}`;
   if (key === likes.key) return;
-  const before = likes.key;
   likes.key = key;
   likes.names = readLikes() ?? new Set();
   likes.version++;
-  // Another folder on the admin's page starts with every photo shown.
-  if (before !== null) setFilter(false);
+  // Kept per album or folder across reloads, as Google Photos keeps you in Favorites.
+  setFilter(stored(`${key}:only`) === "1");
   for (const list of lists) list.mark();
 }
 
@@ -150,7 +149,10 @@ function pickLiked() {
 }
 
 $("like").onclick = () => state.current !== null && toggleLike(state.photos[state.current]);
-$("liked-only").onclick = () => setFilter(!likes.filter);
+$("liked-only").onclick = () => {
+  setFilter(!likes.filter);
+  store(`${likes.key}:only`, likes.filter ? "1" : "0");
+};
 
 // A request takes a few KB of names at most, and never more than the server's NAMES_MAX.
 const ASK_NAMES = 100;

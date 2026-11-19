@@ -39,7 +39,10 @@ function need(index) {
   return pages.get(block);
 }
 
-const keep = (entries) => entries.forEach((p) => (state.photos[p.index] ??= p));
+const keep = (entries) => {
+  entries.forEach((p) => (state.photos[p.index] ??= p));
+  likes.version++;
+};
 
 const KEEP_AROUND = 1;
 function forgetFar() {

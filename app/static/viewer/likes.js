@@ -1,6 +1,7 @@
 // File names only, kept in this browser under the id the server gives: the album's, or on the admin's page the folder's.
-// version moves on every change to names or filter, and is all the filtered order needs to know of them.
-const likes = { key: null, names: new Set(), filter: false, version: 0 };
+// version moves whenever the names or the loaded photos change, and is all the filtered order needs to know of them.
+// pick: single mode is to move to the newest liked photo once one is loaded, since the filter hid the one on screen.
+const likes = { key: null, names: new Set(), filter: false, version: 0, pick: false };
 
 function readLikes() {
   try {
@@ -74,7 +75,9 @@ const seq = {
     const n = seq.count();
     if (!n) return null;
     const r = seq.rank(i);
-    const k = seq.has(i) || by > 0 ? r - by : r - by - 1;
+    const shown = seq.has(i);
+    if (!shown && ((by < 0 && r === n) || (by > 0 && r === 0))) return i;
+    const k = shown || by > 0 ? r - by : r - by - 1;
     return seq.at(Math.min(Math.max(k, 0), n - 1));
   },
 };
@@ -108,8 +111,16 @@ function setFilter(on) {
   else grid.scrollTop = 0;
   for (const list of lists) list.render();
   if (kept) stripList.reveal(i, false);
+  likes.pick = on && !kept && state.mode === "single";
   renderChrome();
-  if (on && !kept && state.mode === "single") lookup.done?.then(() => likes.filter && !seq.has(state.current ?? -1) && goLive());
+  pickLiked();
+}
+
+// Also after a reset, which leaves single mode with no photo and grow does not follow while filtered.
+function pickLiked() {
+  if (!likes.filter || state.mode !== "single" || !(likes.pick || state.current === null) || seq.newest() === null) return;
+  likes.pick = false;
+  goLive();
 }
 
 $("like").onclick = () => state.current !== null && toggleLike(state.photos[state.current]);
@@ -136,8 +147,9 @@ function asks(names) {
   return parts;
 }
 
-// One lookup per listing and folder: a failed one is asked again only once the epoch, the folder or the filter changes,
+// One lookup per listing and folder, asked again after a failure only once LOOKUP_RETRY_MS has passed,
 // since retrying from every render would run an album visitor into its rate limit.
+const LOOKUP_RETRY_MS = 10000;
 let lookup = {};
 const lookupCurrent = () => lookup.epoch === state.epoch && lookup.key === likes.key;
 const lookupSettled = () => lookup.ok && lookupCurrent();
@@ -149,16 +161,22 @@ function askLiked() {
   const loaded = new Set();
   state.photos.forEach((p) => loaded.add(p.name));
   const names = [...likes.names].filter((name) => !loaded.has(name));
-  mine.done = Promise.all(asks(names).map((q) => getJson(`api/photos?${q}`))).then((answers) => {
+  const again = () => {
+    if (lookup !== mine) return;
+    lookup = {};
+    renderChrome();
+  };
+  Promise.all(asks(names).map((q) => getJson(`api/photos?${q}`))).then((answers) => {
     // A page that moved on to another listing meanwhile asks again for that one.
     if (lookup !== mine || mine.epoch !== state.epoch) return;
     // The server answered from another folder or a newer listing than the page holds; catching up asks again.
-    if (answers.some((a) => `likes:${a.id}` !== mine.key || a.epoch !== mine.epoch)) return sync();
+    if (answers.some((a) => `likes:${a.id}` !== mine.key || a.epoch !== mine.epoch)) return sync().then(again);
     const found = new Set(answers.flatMap((a) => a.photos.map((p) => p.name)));
     const gone = names.filter((name) => !found.has(name));
     // An empty listing may be a drive that is not mounted yet, not a folder whose photos all went.
     if (gone.length && answers.every((a) => a.total > 0)) changeLikes((set) => gone.forEach((name) => set.delete(name)));
     mine.ok = true;
     reshow(() => answers.forEach((a) => keep(a.photos)));
-  }, () => {});
+    pickLiked();
+  }, () => setTimeout(again, LOOKUP_RETRY_MS));
 }

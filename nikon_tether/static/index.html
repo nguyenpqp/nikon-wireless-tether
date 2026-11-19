@@ -1796,7 +1796,7 @@ function acrossTurn(t) {
 function hidePeek() {
   peek.hidden = true;
   peek.removeAttribute("src");
-  peek.style.translate = peek.style.opacity = "";
+  peek.style.opacity = "";
 }
 
 // Only the leaving photo fades, on top, so the grid under the lightbox never shows through both.
@@ -1817,14 +1817,9 @@ function slide(by, { quick = false } = {}) {
   step(by);
   if (!animate || !view.w) return hidePeek();
   peek.style.opacity = "0";
-  // Across a turn, left and right change meaning on screen, so the step only crossfades.
-  if (view.rotated !== turned) {
-    peek.style.transform = acrossTurn(peek.style.transform);
-    return run([tween(peek, { opacity: [1, 0] })], hidePeek);
-  }
-  const off = Math.sign(by) * scroller.clientWidth * 0.12;
-  peek.style.translate = `${-off}px 0px`;
-  run([tween(peek, { translate: ["0px 0px", `${-off}px 0px`], opacity: [1, 0] }), tween(img, { translate: [`${off}px 0px`, "0px 0px"] })], hidePeek);
+  // A crossfade inside the photo's own frame; the flashed ‹ or › gives the direction. Across a turn, the old photo takes the new frame's turn.
+  if (view.rotated !== turned) peek.style.transform = acrossTurn(peek.style.transform);
+  run([tween(peek, { opacity: [1, 0] })], hidePeek);
 }
 
 function flashHint(side) {

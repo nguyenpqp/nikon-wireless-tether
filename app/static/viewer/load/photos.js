@@ -51,7 +51,7 @@ function forgetFar() {
   };
   for (const list of lists) list.shown().forEach(around);
   [state.current, wanted, sel.last, state.total - 1].forEach(around);
-  state.photos.forEach((p, i) => near.has(Math.floor(i / PAGE)) || delete state.photos[i]);
+  state.photos.forEach((p, i) => near.has(Math.floor(i / PAGE)) || isLiked(p) || delete state.photos[i]);
   for (const block of pages.keys()) if (!near.has(block)) pages.delete(block);
 }
 
@@ -81,7 +81,7 @@ function grow(total, entries) {
   if (total <= before) return fill(entries);
   keep(entries);
   const picking = wanted !== state.current;
-  const follow = state.mode === "single" && !picking && (state.current === null || (state.current === before - 1 && !isZoomed()));
+  const follow = !likes.filter && state.mode === "single" && !picking && (state.current === null || (state.current === before - 1 && !isZoomed()));
   const anchors = lists.map((list) => list.anchor());
   state.total = total;
   lists.forEach((list, i) => list.restore(anchors[i]));

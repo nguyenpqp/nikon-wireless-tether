@@ -24,9 +24,9 @@ function select(i) {
   hover(hoverX);
 }
 
-// by > 0 moves toward older photos.
-const target = (by) => Math.min(Math.max(wanted - by, 0), state.total - 1);
-const canStep = (by) => wanted !== null && target(by) !== wanted;
+// by > 0 moves toward older photos, among the shown ones.
+const target = (by) => seq.step(wanted, by);
+const canStep = (by) => wanted !== null && ![null, wanted].includes(target(by));
 
 function step(by) {
   if (canStep(by)) select(target(by));
@@ -98,7 +98,8 @@ function showImage(p) {
 }
 
 function warmNeighbours(p) {
-  for (const j of [p.index - 1, p.index + 1]) {
+  for (const j of [seq.step(p.index, 1), seq.step(p.index, -1)]) {
+    if (j === null || j === p.index) continue;
     const q = state.photos[j];
     if (q) {
       loadDetails(q);

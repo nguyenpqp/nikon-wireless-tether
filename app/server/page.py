@@ -21,6 +21,7 @@ STYLES = (
 # One classic script, so the files share one top-level scope and run in this order.
 SCRIPTS = (
     "viewer/state.js",
+    "viewer/likes.js",
     "viewer/load/photos.js",
     "viewer/load/thumbs.js",
     "viewer/grid/tiles.js",

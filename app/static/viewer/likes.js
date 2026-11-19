@@ -1,0 +1,160 @@
+// File names only, kept in this browser under the id the server gives: the album's, or on the admin's page the folder's.
+// version moves on every change to names or filter, and is all the filtered order needs to know of them.
+const likes = { key: null, names: new Set(), filter: false, version: 0 };
+
+function readLikes() {
+  try {
+    const names = JSON.parse(stored(likes.key));
+    return Array.isArray(names) ? new Set(names.filter((n) => typeof n === "string")) : null;
+  } catch {
+    return null;
+  }
+}
+
+function useLikes(id) {
+  const key = `likes:${id}`;
+  if (key === likes.key) return;
+  const before = likes.key;
+  likes.key = key;
+  likes.names = readLikes() ?? new Set();
+  likes.version++;
+  // Another folder on the admin's page starts with every photo shown.
+  if (before !== null) setFilter(false);
+  for (const list of lists) list.mark();
+}
+
+// Read again before writing, so a like made meanwhile in another tab of the same album is kept; without storage the set lives as long as the page.
+function changeLikes(change) {
+  const names = readLikes() ?? likes.names;
+  change(names);
+  likes.names = names;
+  likes.version++;
+  store(likes.key, JSON.stringify([...names]));
+}
+
+const isLiked = (p) => !!p && likes.names.has(p.name);
+
+// While a name is liked its photo stays in state.photos (forgetFar keeps it), so the shown order is derived from what is loaded.
+let likedMemo = {};
+function likedList() {
+  const m = likedMemo;
+  if (m.epoch === state.epoch && m.total === state.total && m.version === likes.version) return m.list;
+  const list = [];
+  state.photos.forEach((p, i) => i < state.total && isLiked(p) && list.push(i));
+  likedMemo = { epoch: state.epoch, total: state.total, version: likes.version, list };
+  return list;
+}
+
+function lowerBound(list, i) {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid] < i) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+// The photos on screen as places 0..count-1, oldest first: every photo, or only the liked ones. Places lay out the lists and step
+// the lightbox; everything else, from state.current to the delete request, keeps the server's index.
+const seq = {
+  count: () => (likes.filter ? likedList().length : state.total),
+  at: (k) => (likes.filter ? likedList()[k] : k),
+  // How many shown photos are older than index i; for a shown photo that is its place.
+  rank: (i) => (likes.filter ? lowerBound(likedList(), i) : i),
+  pos: (i) => {
+    const k = seq.rank(i);
+    return k < seq.count() && seq.at(k) === i ? k : -1;
+  },
+  newest: () => (seq.count() ? seq.at(seq.count() - 1) : null),
+  // The photo `by` places older than i (newer when negative), clamped to the ends; null when nothing is shown. An index not shown,
+  // such as the open photo just unliked, sits between its shown neighbours, and by = 0 gives the older one (or the oldest).
+  step(i, by) {
+    const n = seq.count();
+    if (!n) return null;
+    const r = seq.rank(i);
+    const k = (r < n && seq.at(r) === i) || by > 0 ? r - by : r - by - 1;
+    return seq.at(Math.min(Math.max(k, 0), n - 1));
+  },
+};
+
+// The lists keep the photo at their top edge in place, picks stay among the shown photos, and every tile repaints its heart.
+function reshow(change) {
+  const anchors = lists.map((list) => list.anchor());
+  change();
+  likes.version++;
+  for (const i of sel.picked) if (seq.pos(i) < 0) sel.picked.delete(i);
+  lists.forEach((list, k) => list.restore(anchors[k]));
+  renderSel();
+  renderChrome();
+}
+
+function toggleLike(p) {
+  const on = !isLiked(p);
+  reshow(() => changeLikes((names) => (on ? names.add(p.name) : names.delete(p.name))));
+}
+
+function setFilter(on) {
+  if (on === likes.filter) return;
+  // A pick the other order hides would still be deleted.
+  if (sel.on) setSelecting(false);
+  likes.filter = on;
+  likes.version++;
+  if (on) lookup = {};
+  const i = state.current;
+  const kept = i !== null && seq.pos(i) >= 0;
+  if (kept) gridList.reveal(i, true);
+  else grid.scrollTop = 0;
+  for (const list of lists) list.render();
+  if (kept) stripList.reveal(i, false);
+  renderChrome();
+  if (on && !kept && state.mode === "single") lookup.done?.then(() => likes.filter && seq.pos(state.current ?? -1) < 0 && goLive());
+}
+
+$("like").onclick = () => state.current !== null && toggleLike(state.photos[state.current]);
+$("liked-only").onclick = () => setFilter(!likes.filter);
+
+// A request takes a few KB of names at most, and never more than the server's cap.
+const ASK_NAMES = 100;
+const ASK_CHARS = 4000;
+function asks(names) {
+  const parts = [];
+  let part = [];
+  let chars = 0;
+  for (const name of names) {
+    const q = `name=${encodeURIComponent(name)}`;
+    if (part.length === ASK_NAMES || (part.length && chars + q.length > ASK_CHARS)) {
+      parts.push(part.join("&"));
+      part = [];
+      chars = 0;
+    }
+    part.push(q);
+    chars += q.length + 1;
+  }
+  if (part.length) parts.push(part.join("&"));
+  return parts;
+}
+
+// One lookup per listing and folder: a failed one is asked again only once the epoch, the folder or the filter changes,
+// since retrying from every render would run an album visitor into its rate limit.
+let lookup = {};
+const lookupSettled = () => lookup.ok && lookup.epoch === state.epoch && lookup.key === likes.key;
+
+function askLiked() {
+  if (!likes.filter || state.epoch === null || (lookup.epoch === state.epoch && lookup.key === likes.key)) return;
+  const mine = (lookup = { epoch: state.epoch, key: likes.key, ok: false });
+  const names = [...likes.names];
+  mine.done = Promise.all(asks(names).map((q) => getJson(`api/photos?${q}`))).then((answers) => {
+    // A page that moved on to another listing meanwhile asks again for that one.
+    if (lookup !== mine || mine.epoch !== state.epoch) return;
+    // The server answered from another folder or a newer listing than the page holds; catching up asks again.
+    if (answers.some((a) => `likes:${a.id}` !== mine.key || a.epoch !== mine.epoch)) return sync();
+    const found = new Set(answers.flatMap((a) => a.photos.map((p) => p.name)));
+    const gone = names.filter((name) => !found.has(name));
+    // An empty listing may be a drive that is not mounted yet, not a folder whose photos all went.
+    if (gone.length && answers.every((a) => a.total > 0)) changeLikes((set) => gone.forEach((name) => set.delete(name)));
+    mine.ok = true;
+    reshow(() => answers.forEach((a) => keep(a.photos)));
+  }, () => {});
+}

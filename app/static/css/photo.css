@@ -62,14 +62,16 @@
 /* Only the original may be saved: no long-press menu or drag on thumbnails, stand-ins or the preview. */
 img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 #photo.full { -webkit-touch-callout: default; }
-#empty {
+#empty, #no-likes {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0 16px;
   color: var(--dim);
   font-size: 18px;
+  text-align: center;
   pointer-events: none;
 }
 /* Every control of the large photo lives in this bar, so nothing but the (i) panel and the save hint ever covers the photo. */
@@ -119,6 +121,7 @@ body:not(.client) #download { display: none; }
 #download > * { grid-area: 1 / 1; visibility: hidden; }
 #download[data-state="new"] > .dl-new, #download[data-state="done"] > .dl-done, #download[data-state="armed"] > .dl-armed { visibility: visible; }
 #download[data-state="done"] { color: var(--ok); }
+#like[aria-pressed="true"] { color: var(--like); }
 #rotate { display: none; color: var(--dim); }
 #offline { display: none; flex: none; align-items: center; gap: 6px; color: var(--warn); font-size: 12px; white-space: nowrap; }
 #offline::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }

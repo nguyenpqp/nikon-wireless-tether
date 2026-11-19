@@ -4,7 +4,7 @@ document.addEventListener("keydown", (e) => {
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (plain && e.key === "g" && !cramped()) return choose(state.mode === "grid" ? "single" : "grid");
   if (viewName() === "grid") {
-    if (GRID_MOVES[e.key] && plain && state.total) {
+    if (GRID_MOVES[e.key] && plain && seq.count()) {
       e.preventDefault();
       moveGridFocus(GRID_MOVES[e.key]);
     } else if (sel.on && e.key === "Escape") setSelecting(false);
@@ -36,7 +36,7 @@ const GRID_MOVES = { ArrowRight: () => -1, ArrowLeft: () => 1, ArrowDown: () => 
 
 function moveGridFocus(delta) {
   const from = gridList.indexOf(document.activeElement) ?? state.current;
-  const i = from === null ? state.total - 1 : Math.min(state.total - 1, Math.max(0, from + delta()));
+  const i = from === null ? seq.newest() : seq.step(from, -delta());
   gridList.reveal(i, false);
   gridList.tile(i)?.focus({ preventScroll: true });
 }

@@ -24,7 +24,8 @@ function renderSel() {
 function pickTile(i, range) {
   const add = !sel.picked.has(i);
   const other = range && sel.last !== null ? sel.last : i;
-  for (let j = Math.min(i, other); j <= Math.max(i, other); j++) add ? sel.picked.add(j) : sel.picked.delete(j);
+  // Over the shown photos only, so a range picked among liked photos never takes the hidden ones between them.
+  for (let k = seq.rank(Math.min(i, other)); k < seq.rank(Math.max(i, other) + 1); k++) add ? sel.picked.add(seq.at(k)) : sel.picked.delete(seq.at(k));
   sel.last = i;
   renderSel();
 }

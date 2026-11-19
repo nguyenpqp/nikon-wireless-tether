@@ -55,13 +55,18 @@ function labelButton(b, text) {
 
 function renderChrome() {
   const n = state.total;
+  const shown = seq.count();
   const idx = state.current;
-  const isLive = idx === n - 1;
+  const isLive = idx === seq.newest();
   const inGrid = viewName() === "grid";
   $("empty").hidden = n > 0;
-  $("count").textContent = n ? `${n} ảnh` : "";
-  const behind = inGrid ? grid.scrollTop > TOP_SLACK : n > 0 && !isLive;
-  const live = !behind ? "live" : state.unseenNew ? "unseen" : "behind";
+  $("no-likes").hidden = !likes.filter || shown > 0 || n === 0 || !lookupSettled();
+  $("count").textContent = likes.filter ? `${shown} ảnh đã thích` : n ? `${n} ảnh` : "";
+  $("liked-only").hidden = !likes.filter && (n === 0 || likes.names.size === 0);
+  $("liked-only").setAttribute("aria-pressed", String(likes.filter));
+  const behind = inGrid ? grid.scrollTop > TOP_SLACK : shown > 0 && !isLive;
+  // A photo that arrived while filtered is not liked, so it shows up once the filter is off.
+  const live = !behind ? "live" : state.unseenNew && !likes.filter ? "unseen" : "behind";
   for (const b of [$("live"), $("live-lb")]) {
     b.dataset.state = live;
     b.disabled = live === "live";
@@ -73,6 +78,7 @@ function renderChrome() {
   const p = idx === null ? null : state.photos[idx];
   if (p) renderInfo(p);
   renderCameraStatus();
+  askLiked();
 }
 
 const ymd = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => String(v).padStart(2, "0")).join("-");
@@ -86,6 +92,9 @@ function renderInfo(p) {
   $("filename").title = p.name;
   $("time").textContent = time;
   renderDownload(p);
+  const liked = isLiked(p);
+  $("like").setAttribute("aria-pressed", String(liked));
+  labelButton($("like"), liked ? "Bỏ thích" : "Thích");
   const exposure = $("exposure");
   exposure.replaceChildren();
   for (const v of [e.shutter, e.aperture, e.iso ? `ISO ${e.iso}` : null, e.focal_length]) {

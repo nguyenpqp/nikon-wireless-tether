@@ -17,12 +17,12 @@ function tileList(el, pick) {
 
   function measure() {
     const cs = getComputedStyle(el);
-    if (cs.display === "none" || state.total === 0) return null;
+    if (cs.display === "none" || seq.count() === 0) return null;
     const vertical = cs.display === "grid";
     let probe = tiles.values().next().value;
     if (!probe) {
-      probe = tile(state.total - 1);
-      tiles.set(state.total - 1, probe);
+      probe = tile(seq.newest());
+      tiles.set(seq.newest(), probe);
       el.insertBefore(probe, tail);
     }
     const box = probe.getBoundingClientRect();
@@ -60,6 +60,7 @@ function tileList(el, pick) {
   function paint(b, i) {
     b.classList.toggle("sel", i === state.current);
     b.classList.toggle("picked", sel.picked.has(i));
+    b.classList.toggle("liked", isLiked(state.photos[i]));
     if (sel.on) b.setAttribute("aria-pressed", String(sel.picked.has(i)));
     else b.removeAttribute("aria-pressed");
   }
@@ -78,9 +79,11 @@ function tileList(el, pick) {
   }
 
   function render(measured = measure()) {
+    // measure() has nothing to lay out then, while tiles of photos the filter now hides would stay.
+    if (seq.count() === 0) return reset();
     geo = measured;
     if (!geo) return;
-    const n = state.total;
+    const n = seq.count();
     const lanes = geo.lanes;
     const lines = Math.ceil(n / lanes);
     const p = pos();
@@ -94,8 +97,9 @@ function tileList(el, pick) {
     const to = Math.min(n, end * lanes);
     const gone = new Set();
     for (const [i, b] of tiles) {
-      const v = n - 1 - i;
-      if (v < from || v >= to || (b.dataset.placeholder !== undefined && state.photos[i])) {
+      const k = seq.pos(i);
+      const v = n - 1 - k;
+      if (k < 0 || v < from || v >= to || (b.dataset.placeholder !== undefined && state.photos[i])) {
         gone.add(b);
         tiles.delete(i);
       }
@@ -103,7 +107,7 @@ function tileList(el, pick) {
     let ref = head.nextSibling;
     for (let v = from; v < to; v++) {
       while (gone.has(ref)) ref = ref.nextSibling;
-      const i = n - 1 - v;
+      const i = seq.at(n - 1 - v);
       let b = tiles.get(i);
       if (!b) tiles.set(i, (b = tile(i)));
       if (b === ref) ref = ref.nextSibling;
@@ -123,7 +127,7 @@ function tileList(el, pick) {
     for (let v = visFrom - 1; v >= from; v--) order.push(v);
     const imgs = [];
     for (const v of order) {
-      const i = n - 1 - v;
+      const i = seq.at(n - 1 - v);
       const t = tiles.get(i).firstChild;
       if (!state.photos[i]) need(i);
       else if (!t.src) imgs.push(t);
@@ -141,7 +145,7 @@ function tileList(el, pick) {
     }
     if (anchor?.pos !== p) {
       const v = Math.max(0, Math.floor((p - geo.start) / geo.step)) * geo.lanes;
-      anchor = { index: state.total - 1 - v, offset: lineStart(v) - p };
+      anchor = { index: seq.at(seq.count() - 1 - v), offset: lineStart(v) - p };
     }
     return anchor;
   }
@@ -149,7 +153,7 @@ function tileList(el, pick) {
   function restore(a) {
     if (a && !a.top) {
       render();
-      setPos(lineStart(state.total - 1 - a.index) - a.offset);
+      setPos(lineStart(seq.count() - 1 - seq.rank(a.index)) - a.offset);
       a.pos = pos();
     }
     render();
@@ -158,7 +162,7 @@ function tileList(el, pick) {
   function reveal(i, center) {
     geo = measure();
     if (!geo) return;
-    const a = lineStart(state.total - 1 - i);
+    const a = lineStart(seq.count() - 1 - seq.rank(i));
     const b = a + geo.step - geo.gap;
     const p = pos();
     const s = span();

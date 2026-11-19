@@ -17,6 +17,7 @@ function renderFolder(f) {
   // The PC running tether already has the file in the folder.
   document.body.classList.toggle("client", !f.local);
   state.local = f.local;
+  useLikes(f.id);
   if (f.album) {
     document.title = f.name;
     $("empty").textContent = "Album chưa có ảnh.";
@@ -94,7 +95,7 @@ function removePhotos({ indexes, next_epoch, total }) {
   if (focused && !focused.isConnected) keepFocus();
   if (shown !== null && gone.has(shown)) {
     clearPhoto();
-    if (total > 0) select(near(shown));
+    if (seq.count() > 0) select(seq.step(near(shown), 0));
     else closeOpened();
   }
   renderSel();

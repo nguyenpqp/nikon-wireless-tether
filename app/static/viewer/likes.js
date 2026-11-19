@@ -196,7 +196,7 @@ function askLiked() {
     // A page that moved on to another listing meanwhile asks again for that one.
     if (lookup !== mine || mine.epoch !== state.epoch) return;
     // The server answered from another folder or a newer listing than the page holds; catching up asks again.
-    if (answers.some((a) => `likes:${a.id}` !== mine.key || a.epoch !== mine.epoch)) return sync().then(again);
+    if (answers.some((a) => `likes:${a.id}` !== mine.key || a.epoch !== mine.epoch)) return sync().then(() => setTimeout(again, LOOKUP_RETRY_MS));
     const found = new Set(answers.flatMap((a) => a.photos.map((p) => p.name)));
     const gone = names.filter((name) => !found.has(name));
     // An empty listing may be a drive that is not mounted yet, not a folder whose photos all went.

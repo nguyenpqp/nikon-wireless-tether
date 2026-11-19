@@ -511,14 +511,13 @@ class Share:
 
     def _share_folder(self, on: bool) -> None:
         with self._lock:
+            self.folder_on = on
             try:
                 self.config.update(share_folder=on)
             except OSError:
-                if not on:
-                    self.folder_on = False
-                    self.albums.on_change()
-                raise
-            self.folder_on = on
+                log.exception("cannot save sharing to %s", self.config.path)
+                self.albums.on_change()
+                raise Refusal(500, "unsaved_for_run")
 
     def _follow(self) -> Remote:
         """Funnel publishes the album port only while this program answers there, or it would publish whatever else does."""

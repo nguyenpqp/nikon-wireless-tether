@@ -883,14 +883,18 @@ class FolderShareTests(ShareCase):
         with mock.patch("nikon_tether.web.is_loopback", return_value=False):
             self.assertEqual(request(lan.port, "/api/folder")[0], 403)
 
-    def test_turning_off_holds_for_the_run_even_when_it_cannot_be_saved(self):
+    def test_a_choice_that_cannot_be_saved_holds_for_the_run_both_ways(self):
         stream = self.lan_stream()
         with mock.patch.object(self.share.config, "update", side_effect=OSError("read-only")):
-            self.assertEqual(self.act("folder/off"), (500, {"error": "unsaved"}))
+            self.assertEqual(self.act("folder/off"), (500, {"error": "unsaved_for_run"}))
             self.assertTrue(stream.closed.wait(5))
             self.assertEqual(self.from_lan("/api/folder")[0], 403)
-            self.assertEqual(self.act("folder/on"), (500, {"error": "unsaved"}))
-            self.assertEqual(self.from_lan("/api/folder")[0], 403, "turning on unsaved has no effect")
+            self.assertEqual(self.act("folder/on"), (500, {"error": "unsaved_for_run"}))
+            self.assertEqual(self.from_lan("/api/folder")[0], 200)
+            self.act("folder/off")
+            self.assertFalse(self.state()["folder"]["on"])
+        self.share.stop()
+        self.assertTrue(self.make_share().folder_on, "the next run uses the choice last saved")
 
     def test_only_the_admin_turns_it_off_or_on(self):
         with mock.patch("nikon_tether.web.is_loopback", return_value=False):

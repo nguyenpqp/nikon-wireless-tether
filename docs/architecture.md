@@ -161,7 +161,7 @@ Khi cờ tắt:
 - `ViewerServer.scope` trả `403` với `FOLDER_OFF_PAGE` cho mọi request không phải `ADMIN`, trước khi tới bảng route. Trang đang mở nhận `403` ở `resync` và tải lại thành trang báo đó, trang này tự tải lại sau 30 giây.
 - `Share._share_folder` tắt cờ rồi gửi `ShareChanged` lên thư viện máy ảnh. Luồng `/events` của `VIEWER` nhận nó, thấy cờ tắt và đóng. Luồng của `ADMIN` và của album trên cùng thư mục chỉ nhận như mọi lần.
 - Luồng nào đăng ký sau khi `ShareChanged` đã gửi thì tự kiểm tra cờ ngay sau `subscribe()`, như luồng album kiểm tra `Albums.serves`.
-- Tắt không ghi được file cấu hình thì vẫn có hiệu lực cho lần chạy đó, như tắt chia sẻ album. Bật không ghi được thì không có hiệu lực.
+- Bật hay tắt không ghi được file cấu hình thì vẫn có hiệu lực cho lần chạy đó, và trang báo `unsaved_for_run`. Tắt phải giữ để máy khác không còn xem được, còn bật phải giữ để không khóa thư mục tới lần chạy sau.
 
 `Share` không biết cổng trình xem, nên handler thêm `viewer_port` (cổng của chính server đó) vào mỗi câu trả lời `200` của thẻ chia sẻ.
 

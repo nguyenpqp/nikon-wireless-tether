@@ -101,7 +101,7 @@ Các route ghi của thẻ, cùng điều kiện như mọi route ghi, body là 
 - `POST /api/admin/share/albums/add` (body `{}`): mở hộp thoại chọn thư mục trên máy này (`409` khi một hộp thoại đang mở); bấm hủy thì không đổi gì.
 - `POST /api/admin/share/albums/rename` `{"id": "...", "name": "..."}`, `.../albums/link` `{"id": "..."}` (đổi mã), `.../albums/remove` `{"id": "..."}`.
 
-Lỗi trả `{"error": "<mã>"}`: `400` `invalid_name` (tên 1 đến 80 ký tự in được) hoặc `not_a_folder`, `404` `no_album`, `404` `no_action` (route không có trong danh sách trên), `409` `duplicate` (thư mục đã là một album), `500` `unsaved` (không ghi được file cấu hình: album không đổi, bật chia sẻ không có tác dụng, còn tắt chia sẻ vẫn tắt ngay nhưng lần chạy sau lại bật; cả hai điều này cũng đúng với `folder/on` và `folder/off`).
+Lỗi trả `{"error": "<mã>"}`: `400` `invalid_name` (tên 1 đến 80 ký tự in được) hoặc `not_a_folder`, `404` `no_album`, `404` `no_action` (route không có trong danh sách trên), `409` `duplicate` (thư mục đã là một album), `500` `unsaved` (không ghi được file cấu hình: album không đổi, bật chia sẻ không có tác dụng, còn tắt chia sẻ vẫn tắt ngay nhưng lần chạy sau lại bật), `500` `unsaved_for_run` (chỉ cho `folder/on` và `folder/off`: lựa chọn đã có hiệu lực cho lần chạy này nhưng không ghi được, nên lần chạy sau dùng lựa chọn cũ).
 
 `POST /api/admin/settings` với body là settings đầy đủ:
 

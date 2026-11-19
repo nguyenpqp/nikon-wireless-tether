@@ -41,12 +41,14 @@ _RULES = {
 }
 
 
-def save_or_warn(config: ConfigFile, **values) -> None:
-    """A read-only home folder must not stop a launch; the values still hold for this run."""
+def save_or_warn(config: ConfigFile, **values) -> bool:
+    """A read-only home folder must not stop a launch or a folder switch; the caller still uses the values for this run."""
     try:
         config.update(**values)
     except OSError as err:
         logging.warning("cannot save %s to %s, so the next launch will not remember it: %s", ", ".join(values), config.path, err)
+        return False
+    return True
 
 
 def resolve_password(explicit: str | None, config: ConfigFile) -> str:
@@ -251,7 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     share = Share(config, albums, share_port, local_ipv4_addresses, Tailscale())
 
     # An external FTP server keeps writing to the folder it was set up with, so switching would split the shoot.
-    remember = None if args.no_ftp else (lambda directory: config.update(last_dir=str(directory)))
+    remember = None if args.no_ftp else (lambda directory: save_or_warn(config, last_dir=str(directory)))
     station = Station(library, settings, config, local_ipv4_addresses, on_folder_changed=remember, on_applied=applied, share=share)
     try:
         station.start()

@@ -32,7 +32,7 @@ class FolderSwitchTests(AppCase):
         self.addCleanup(patcher.stop)
 
     def make_viewer(self) -> ViewerServer:
-        return ViewerServer(self.library, "127.0.0.1", 0, on_folder_changed=self.remembered.append)
+        return ViewerServer(self.library, "127.0.0.1", 0, on_folder_changed=lambda directory: self.remembered.append(directory) or True)
 
     def origin(self) -> str:
         return f"http://localhost:{self.web.port}"

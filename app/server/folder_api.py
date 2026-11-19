@@ -45,13 +45,7 @@ class FolderApi:
                 log.warning("cannot switch to %s: %s", chosen, err)
                 self._send(500, f"cannot use {chosen}: {err}".encode(), "text/plain; charset=utf-8")
                 return
-            try:
-                self.server.on_folder_changed(chosen)
-                saved = True
-            except OSError as err:
-                # The switch already happened, so the page must still hear about it, and learn the next launch reopens the old folder.
-                log.warning("cannot remember %s for the next launch: %s", chosen, err)
-                saved = False
+            saved = self.server.on_folder_changed(chosen)
             self._send_json(200, {"changed": True, "saved": saved, **self._folder_info()})
 
     @contextmanager

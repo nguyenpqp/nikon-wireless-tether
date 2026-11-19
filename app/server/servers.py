@@ -70,7 +70,7 @@ class ViewerServer(ThreadingHTTPServer):
         library: PhotoLibrary,
         host: str = "0.0.0.0",
         port: int = 8080,
-        on_folder_changed: Callable[[Path], None] | None = None,
+        on_folder_changed: Callable[[Path], bool] | None = None,
         station: "Station | None" = None,
         dialog_lock: threading.Lock | None = None,
         share: "Share | None" = None,

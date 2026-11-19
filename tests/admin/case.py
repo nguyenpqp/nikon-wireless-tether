@@ -42,7 +42,7 @@ class AdminCase(unittest.TestCase):
             ConfigFile(self.config_path),
             lambda: ["192.168.1.20"],
             host=self.host,
-            on_folder_changed=mock.Mock(),
+            on_folder_changed=mock.Mock(return_value=True),
             on_applied=self.applied,
             auth_failed_timeout=0.05,
         )

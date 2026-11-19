@@ -69,7 +69,7 @@ class Station:
         config: ConfigFile,
         addresses: Callable[[], list[str]],
         host: str = "0.0.0.0",
-        on_folder_changed: Callable[[Path], None] | None = None,
+        on_folder_changed: Callable[[Path], bool] | None = None,
         on_applied: Callable[[Settings], None] = lambda settings: None,
         auth_failed_timeout: float = 3,
         share: "Share | None" = None,

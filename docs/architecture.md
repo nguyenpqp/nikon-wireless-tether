@@ -9,18 +9,18 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | File | Nội dung |
 | --- | --- |
 | `tether.py` | Điểm vào. Đọc cờ dòng lệnh, ghép chúng với `~/.nikon-tether.json` (`resolve_settings`, `resolve_password`, `resolve_photo_dir`, `resolve_share_port`), nâng giới hạn file mở (`raise_open_file_limit`), dựng các service, in hướng dẫn rồi chờ Ctrl+C. |
-| `nikon_tether/config.py` | `ConfigFile`, nơi duy nhất ghi file cấu hình. |
-| `nikon_tether/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
-| `nikon_tether/library.py` | `PhotoLibrary` (danh sách ảnh của một thư mục, epoch, sự kiện, ảnh thu nhỏ và ảnh xem trước), `Rendition`, `Prerenderer`, `FolderWatcher`, đọc EXIF. |
-| `nikon_tether/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào thư mục cache và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
-| `nikon_tether/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
-| `nikon_tether/web.py` | `ViewerServer` (trình xem trong LAN và trang quản trị), `AlbumServer` (cổng album), `Role`, bảng route `_GET_ROUTES` và `_POST_ROUTES`, `RateLimit`. |
-| `nikon_tether/share.py` | `Albums` (album đã lưu và thư viện ảnh của từng album), `Share` (bật tắt cổng album và chia sẻ thư mục đang chụp trong LAN), `Tailscale` (gọi CLI `tailscale` để bật tắt Funnel). |
-| `nikon_tether/trash.py` | Chuyển file vào Thùng rác bằng thư viện chuẩn: `NSFileManager trashItemAtURL` trên macOS, `SHFileOperationW` với `FOF_ALLOWUNDO` trên Windows (cả hai qua ctypes), thùng rác freedesktop trên Linux. |
-| `nikon_tether/netaddr.py` | `local_ipv4_addresses()` đọc danh sách card mạng (qua ctypes, `getifaddrs` hoặc `GetAdaptersAddresses`), nên IP trong Wi-Fi của máy ảnh hiện ra dù mạng đó không có gateway. |
-| `nikon_tether/folder_dialog.py` | Hộp thoại chọn thư mục (`osascript` trên macOS, tkinter ở nơi khác) và mở thư mục trong Finder hoặc Explorer. |
-| `nikon_tether/static/index.html` | Toàn bộ giao diện trong một file: HTML, CSS và JavaScript, không framework. Cùng một file phục vụ trình xem, trang quản trị và trang album. |
-| `nikon_tether/static/qrcode.js` | qrcode-generator 1.4.4 (MIT), vẽ mã QR trên trang quản trị. |
+| `app/config.py` | `ConfigFile`, nơi duy nhất ghi file cấu hình. |
+| `app/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
+| `app/library.py` | `PhotoLibrary` (danh sách ảnh của một thư mục, epoch, sự kiện, ảnh thu nhỏ và ảnh xem trước), `Rendition`, `Prerenderer`, `FolderWatcher`, đọc EXIF. |
+| `app/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào thư mục cache và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
+| `app/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
+| `app/web.py` | `ViewerServer` (trình xem trong LAN và trang quản trị), `AlbumServer` (cổng album), `Role`, bảng route `_GET_ROUTES` và `_POST_ROUTES`, `RateLimit`. |
+| `app/share.py` | `Albums` (album đã lưu và thư viện ảnh của từng album), `Share` (bật tắt cổng album và chia sẻ thư mục đang chụp trong LAN), `Tailscale` (gọi CLI `tailscale` để bật tắt Funnel). |
+| `app/trash.py` | Chuyển file vào Thùng rác bằng thư viện chuẩn: `NSFileManager trashItemAtURL` trên macOS, `SHFileOperationW` với `FOF_ALLOWUNDO` trên Windows (cả hai qua ctypes), thùng rác freedesktop trên Linux. |
+| `app/netaddr.py` | `local_ipv4_addresses()` đọc danh sách card mạng (qua ctypes, `getifaddrs` hoặc `GetAdaptersAddresses`), nên IP trong Wi-Fi của máy ảnh hiện ra dù mạng đó không có gateway. |
+| `app/folder_dialog.py` | Hộp thoại chọn thư mục (`osascript` trên macOS, tkinter ở nơi khác) và mở thư mục trong Finder hoặc Explorer. |
+| `app/static/index.html` | Toàn bộ giao diện trong một file: HTML, CSS và JavaScript, không framework. Cùng một file phục vụ trình xem, trang quản trị và trang album. |
+| `app/static/qrcode.js` | qrcode-generator 1.4.4 (MIT), vẽ mã QR trên trang quản trị. |
 
 Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh xem trước đã lưu có hiệu lực. `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.
 

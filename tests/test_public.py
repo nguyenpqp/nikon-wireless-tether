@@ -19,15 +19,15 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from nikon_tether import web  # noqa: E402
-from nikon_tether.config import ConfigFile  # noqa: E402
-from nikon_tether.ftp import FtpService  # noqa: E402
-from nikon_tether.library import PREVIEW, PhotoLibrary  # noqa: E402
-from nikon_tether.netaddr import local_ipv4_addresses  # noqa: E402
-from nikon_tether.settings import parse_settings  # noqa: E402
-from nikon_tether.share import Albums, Share, Tailscale  # noqa: E402
-from nikon_tether.station import Station  # noqa: E402
-from nikon_tether.web import AlbumServer, CameraChanged, RateLimit, ShareChanged, ViewerServer  # noqa: E402
+from app import web  # noqa: E402
+from app.config import ConfigFile  # noqa: E402
+from app.ftp import FtpService  # noqa: E402
+from app.library import PREVIEW, PhotoLibrary  # noqa: E402
+from app.netaddr import local_ipv4_addresses  # noqa: E402
+from app.settings import parse_settings  # noqa: E402
+from app.share import Albums, Share, Tailscale  # noqa: E402
+from app.station import Station  # noqa: E402
+from app.web import AlbumServer, CameraChanged, RateLimit, ShareChanged, ViewerServer  # noqa: E402
 from test_e2e import SSEClient, free_port, make_jpeg, post_from_viewer, wait_until  # noqa: E402
 
 FAKE_TAILSCALE = Path(__file__).with_name("fake_tailscale.py")
@@ -43,7 +43,7 @@ READY = {
 
 
 def setUpModule():
-    for target in ("nikon_tether.folder_dialog.choose_folder", "nikon_tether.folder_dialog.open_folder", "nikon_tether.trash.move"):
+    for target in ("app.folder_dialog.choose_folder", "app.folder_dialog.open_folder", "app.trash.move"):
         patcher = mock.patch(target, side_effect=AssertionError(f"a test reached the real {target}"))
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
@@ -173,7 +173,7 @@ class NeverAdminTests(AlbumCase):
         )
 
     def test_role_ignores_the_peer_address(self):
-        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+        with mock.patch("app.web.is_loopback", return_value=False):
             self.assertEqual(self.get_json(self.link(self.a, "api/folder"))["local"], False)
             status, _, _ = self.get(self.link(self.a, "api/admin/settings"), headers=self.admin_like_headers(self.server.port))
             self.assertEqual(status, 404)
@@ -193,7 +193,7 @@ class NeverAdminTests(AlbumCase):
         self.assertEqual(response.getheader("Referrer-Policy"), "no-referrer")
 
     def test_the_secret_stays_out_of_the_log(self):
-        with self.assertLogs("nikon_tether.web", logging.DEBUG) as logs:
+        with self.assertLogs("app.web", logging.DEBUG) as logs:
             self.get(self.link(self.a, "api/photos"))
         self.assertTrue(logs.output)
         self.assertNotIn(self.a.secret, "\n".join(logs.output))
@@ -310,7 +310,7 @@ class AlbumBoundaryTests(AlbumCase):
                 raise PermissionError("Operation not permitted")
             return scan(library)
 
-        with mock.patch.object(PhotoLibrary, "scan", refused), self.assertLogs("nikon_tether.share", "WARNING") as logs:
+        with mock.patch.object(PhotoLibrary, "scan", refused), self.assertLogs("app.share", "WARNING") as logs:
             for _ in range(3):
                 self.assertEqual(self.get(self.link(self.b))[0], 503)
             self.assertEqual(self.get(self.link(self.a, "api/folder"))[0], 200)
@@ -371,7 +371,7 @@ class RateLimitTests(AlbumCase):
     def test_a_lan_visitor_cannot_dodge_the_limit_with_a_forwarded_header(self):
         self.server.rate = RateLimit(per_second=0.001, burst=2)
         path = self.link(self.a, "api/folder")
-        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+        with mock.patch("app.web.is_loopback", return_value=False):
             statuses = [self.get(path, headers={"X-Forwarded-For": f"203.0.113.{i}"})[0] for i in range(3)]
         self.assertEqual(statuses, [200, 200, 429])
 
@@ -419,7 +419,7 @@ class AlbumBoundsTests(AlbumCase):
 
     def test_streams_over_the_cap_end_the_oldest_on_its_own_album(self):
         """Each album's pages listen to that album's library, so the oldest stream is ended on the library it listens to."""
-        with mock.patch("nikon_tether.web.MAX_STREAMS", 2):
+        with mock.patch("app.web.MAX_STREAMS", 2):
             oldest = self.open_stream(self.a, "198.51.100.1")
             kept = self.open_stream(self.b, "198.51.100.2")
             newest = self.open_stream(self.b, "198.51.100.3")
@@ -430,7 +430,7 @@ class AlbumBoundsTests(AlbumCase):
             self.assert_hears_a_new_photo(stream)
 
     def test_a_visitor_turned_away_from_a_stream_ends_nobody_elses(self):
-        with mock.patch("nikon_tether.web.MAX_STREAMS", 2), mock.patch.object(AlbumServer, "streams_per_client", 1):
+        with mock.patch("app.web.MAX_STREAMS", 2), mock.patch.object(AlbumServer, "streams_per_client", 1):
             mine = self.open_stream(self.a, "198.51.100.1")
             theirs = self.open_stream(self.b, "198.51.100.2")
             self.assertEqual(self.open_stream(self.a, "198.51.100.1").status, 429)
@@ -441,13 +441,13 @@ class AlbumBoundsTests(AlbumCase):
 
     def test_album_visitors_cannot_take_the_lan_viewers_streams_or_connections(self):
         """A leaked link may fill the album listener; the family at home and the admin page must still get in."""
-        with mock.patch("nikon_tether.web.MAX_CONNECTIONS", 2):
+        with mock.patch("app.web.MAX_CONNECTIONS", 2):
             album_server = AlbumServer(self.albums, "127.0.0.1", 0)
             lan = ViewerServer(self.camera, "127.0.0.1", 0)
         for server in (album_server, lan):
             server.start()
             self.addCleanup(server.stop)
-        with mock.patch("nikon_tether.web.MAX_STREAMS", 1):
+        with mock.patch("app.web.MAX_STREAMS", 1):
             lan_stream = SSEClient(lan.port)
             self.addCleanup(lan_stream.close)
             self.stream(self.link(self.a, "events"))
@@ -475,7 +475,7 @@ class AlbumBoundsTests(AlbumCase):
     def test_albums_keep_following_the_camera_after_a_burst_of_events(self):
         """An album on the folder the camera moves to must hear of it, however many photos landed before."""
         moved = threading.Event()
-        with mock.patch("nikon_tether.library.EVENTS_KEPT", 0):
+        with mock.patch("app.library.EVENTS_KEPT", 0):
             albums = Albums(self.config, self.camera, on_change=moved.set, watch_seconds=0.1)
         albums.start()
         self.addCleanup(albums.stop)
@@ -506,7 +506,7 @@ class LiveAlbumTests(AlbumCase):
             ftp.quit()
 
     def switch_camera(self, folder: Path) -> None:
-        with mock.patch("nikon_tether.folder_dialog.choose_folder", return_value=folder):
+        with mock.patch("app.folder_dialog.choose_folder", return_value=folder):
             status, body = post_from_viewer(self.lan.port, "/api/folder/choose")
         self.assertEqual(status, 200, body)
 
@@ -522,7 +522,7 @@ class LiveAlbumTests(AlbumCase):
     def test_an_admin_delete_reaches_the_album(self):
         album = self.stream(self.link(self.on_camera, "events"))
         epoch = self.camera.page(None, 1)[0]
-        with mock.patch("nikon_tether.trash.available", return_value=False):
+        with mock.patch("app.trash.available", return_value=False):
             status, body = post_from_viewer(self.lan.port, "/api/photos/delete",
                                             body=json.dumps({"epoch": epoch, "indexes": [0], "permanent": True}).encode())
         self.assertEqual(status, 200, body)
@@ -713,7 +713,7 @@ class ShareCase(unittest.TestCase):
         return json.loads(body)
 
     def add_album(self, folder: Path) -> dict:
-        with mock.patch("nikon_tether.folder_dialog.choose_folder", return_value=folder) as chooser:
+        with mock.patch("app.folder_dialog.choose_folder", return_value=folder) as chooser:
             status, state = self.act("albums/add")
         self.assertEqual(status, 200, state)
         chooser.assert_called_once_with(self.camera_dir)
@@ -763,7 +763,7 @@ class AlbumPreviewCapTests(ShareCase):
 class ShareAdminTests(ShareCase):
     def test_only_the_admin_sees_or_changes_sharing(self):
         album = self.add_album(self.a_dir)
-        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+        with mock.patch("app.web.is_loopback", return_value=False):
             status, _, body = request(self.lan.port, "/api/admin/share")
             self.assertEqual(status, 403)
             self.assertNotIn(album["secret"].encode(), body)
@@ -783,14 +783,14 @@ class ShareAdminTests(ShareCase):
         saved = json.loads(self.config_path.read_text())["albums"]
         self.assertEqual(saved, [{"id": album["id"], "name": "Đám cưới", "folder": str(self.a_dir), "secret": album["secret"]}])
         self.assertEqual(self.act("albums/rename", {"id": album["id"], "name": " "}), (400, {"error": "invalid_name"}))
-        with mock.patch("nikon_tether.folder_dialog.choose_folder", return_value=self.a_dir):
+        with mock.patch("app.folder_dialog.choose_folder", return_value=self.a_dir):
             self.assertEqual(self.act("albums/add"), (409, {"error": "duplicate"}))
         self.assertEqual(self.act("albums/remove", {"id": "00000000"}), (404, {"error": "no_album"}))
 
     def test_admin_stream_hears_of_changes_and_viewers_do_not(self):
         admin = Stream(self.lan.port, "/events")
         self.addCleanup(admin.close)
-        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+        with mock.patch("app.web.is_loopback", return_value=False):
             viewer = Stream(self.lan.port, "/events")
         self.addCleanup(viewer.close)
         self.add_album(self.a_dir)
@@ -803,12 +803,12 @@ class FolderShareTests(ShareCase):
     VIEWER_PATHS = ("/", "/api/folder", "/api/photos", "/api/photos/CAM_0001.JPG", "/thumbs/CAM_0001.JPG", "/photos/CAM_0001.JPG", "/events")
 
     def from_lan(self, path: str) -> tuple[int, bytes]:
-        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+        with mock.patch("app.web.is_loopback", return_value=False):
             status, _, body = request(self.lan.port, path)
         return status, body
 
     def lan_stream(self) -> Stream:
-        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+        with mock.patch("app.web.is_loopback", return_value=False):
             stream = Stream(self.lan.port, "/events")
         self.addCleanup(stream.close)
         self.assertEqual(stream.status, 200)
@@ -880,7 +880,7 @@ class FolderShareTests(ShareCase):
         lan = ViewerServer(self.camera, "127.0.0.1", 0, share=again)
         lan.start()
         self.addCleanup(lan.stop)
-        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+        with mock.patch("app.web.is_loopback", return_value=False):
             self.assertEqual(request(lan.port, "/api/folder")[0], 403)
 
     def test_a_choice_that_cannot_be_saved_holds_for_the_run_both_ways(self):
@@ -897,7 +897,7 @@ class FolderShareTests(ShareCase):
         self.assertTrue(self.make_share().folder_on, "the next run uses the choice last saved")
 
     def test_only_the_admin_turns_it_off_or_on(self):
-        with mock.patch("nikon_tether.web.is_loopback", return_value=False):
+        with mock.patch("app.web.is_loopback", return_value=False):
             self.assertEqual(self.act("folder/off")[0], 403)
         self.assertEqual(post_from_viewer(self.lan.port, "/api/admin/share/folder/off", "http://evil.example")[0], 403)
         self.assertTrue(self.state()["folder"]["on"])

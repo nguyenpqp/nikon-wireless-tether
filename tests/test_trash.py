@@ -11,7 +11,7 @@ from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from nikon_tether import trash  # noqa: E402
+from app import trash  # noqa: E402
 
 
 class FreedesktopTrashTests(unittest.TestCase):

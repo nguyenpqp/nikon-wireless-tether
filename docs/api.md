@@ -112,7 +112,7 @@ Lỗi trả `{"error": "<mã>"}`: `400` `invalid_name` (tên 1 đến 80 ký t�
 
 Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200` với `"saved": false`; lỗi được ghi vào log ở Terminal. Lần lưu sau, kể cả lưu lại đúng các giá trị đó, ghi lại những giá trị chưa ghi được.
 
-`POST /api/folder/choose` (body `{}`) mở hộp thoại chọn thư mục trên máy này. Bấm hủy thì trả `200` với `{"changed": false}`. Chọn xong thì server chuyển sang thư mục đó, nhớ nó cho lần sau, và trả `200` với `{"changed": true}` cộng các trường của `GET /api/folder`; mọi luồng `/events` nhận `folder-changed`. `403` khi chạy `--no-ftp`, `409` khi một hộp thoại đang mở, `500` khi không dùng được thư mục đã chọn.
+`POST /api/folder/choose` (body `{}`) mở hộp thoại chọn thư mục trên máy này. Bấm hủy thì trả `200` với `{"changed": false}`. Chọn xong thì server chuyển sang thư mục đó, nhớ nó cho lần sau, và trả `200` với `{"changed": true, "saved": true}` cộng các trường của `GET /api/folder`. `saved` là `false` khi đã chuyển nhưng không ghi được vào file cấu hình, nên lần chạy sau không nhớ thư mục này; trang quản trị báo điều đó. Mọi luồng `/events` nhận `folder-changed`. `403` khi chạy `--no-ftp`, `409` khi một hộp thoại đang mở, `500` khi không dùng được thư mục đã chọn.
 
 `POST /api/folder/open` (body `{}`) mở thư mục đang dùng trong Finder hoặc Explorer và trả `204`; không mở được thì `500`.
 

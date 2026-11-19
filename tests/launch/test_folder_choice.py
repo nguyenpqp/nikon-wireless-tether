@@ -176,6 +176,21 @@ class FolderSwitchLaunchTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in saved.items() if k != "albums"}, {"password": "12345678", "last_dir": str(self.other)})
         self.assertEqual([a["folder"] for a in saved["albums"]], [str(self.root / "photos"), str(self.other)], "each shooting folder got an album")
 
+    @unittest.skipIf(os.name == "nt", "a read-only folder is a POSIX permission")
+    def test_switch_that_cannot_be_remembered_still_answers_and_says_so(self):
+        """The switch already happened, so the page must hear back, and learn the next launch will not reopen this folder."""
+        home = self.root / "home"
+        home.mkdir()
+        self.config = home / "config.json"
+        self.config.write_text(json.dumps({"password": "12345678"}))
+        make_read_only(self, home)
+        results = []
+        self.run_main("--ftp-port", str(self.free_port()), while_running=lambda: results.append(self.request("POST", "/api/folder/choose")))
+
+        status, body = results[0][0], json.loads(results[0][1])
+        self.assertEqual((status, body["changed"], body["saved"], body["path"]), (200, True, False, str(self.other)))
+        self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678"})
+
     def test_no_ftp_mode_cannot_switch_because_the_external_server_keeps_its_folder(self):
         """IIS keeps writing to the folder it was set up with, so a switch would split the shoot in two."""
         results = []

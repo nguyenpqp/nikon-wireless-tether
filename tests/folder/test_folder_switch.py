@@ -91,7 +91,7 @@ class FolderSwitchTests(AppCase):
         status, body = self.choose()
 
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"changed": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True, "album": False, "id": mock.ANY})
+        self.assertEqual(body, {"changed": True, "saved": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True, "album": False, "id": mock.ANY})
         self.assertNotEqual(body["id"], before, "likes made in the old folder do not show in the new one")
         self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2", "epoch": self.json_get("/api/photos")["epoch"]}))
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])

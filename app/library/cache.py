@@ -52,7 +52,7 @@ class RenditionCache:
         self._trimming = False
         self._trim_again = False
         self._camera: Callable[[], Path] | None = None
-        self._claims: dict[Path, _Claim] = {}
+        self._claims: dict[str, _Claim] = {}
         self._claims_lock = threading.Lock()
         self._sweeping = threading.Lock()
 
@@ -64,13 +64,15 @@ class RenditionCache:
         return self.root / kind.dir / _key(source.parent) / source.name
 
     def targets(self, source: Path) -> list[Path]:
-        return [self.target(kind, source) for kind in RENDITIONS]
+        key = _key(source.parent)
+        return [self.root / kind.dir / key / source.name for kind in RENDITIONS]
 
     @contextmanager
     def claim(self, target: Path) -> Iterator[_Claim]:
         """Trimming and clearing skip the file until the block ends; its lock lets one thread make it while others wait."""
+        key = _claim_key(target)
         with self._claims_lock:
-            claim = self._claims.setdefault(target, _Claim())
+            claim = self._claims.setdefault(key, _Claim())
             claim.users += 1
         try:
             yield claim
@@ -78,7 +80,7 @@ class RenditionCache:
             with self._claims_lock:
                 claim.users -= 1
                 if not claim.users:
-                    del self._claims[target]
+                    del self._claims[key]
 
     def added(self, kind: Rendition, size: int) -> None:
         with self._lock:
@@ -178,7 +180,7 @@ class RenditionCache:
 
     def _evict(self, path: Path, partial_of: Path | None = None) -> bool:
         with self._claims_lock:
-            if (partial_of or path) in self._claims:
+            if _claim_key(partial_of or path) in self._claims:
                 return False
             try:
                 path.unlink(missing_ok=True)
@@ -186,6 +188,11 @@ class RenditionCache:
                 log.warning("cannot remove %s: %s", path, err)
                 return False
         return True
+
+
+def _claim_key(target: Path) -> str:
+    # The cache's disk may ignore case where the photos' does not, and then IMG.JPG and img.jpg share one file, so they share one claim too.
+    return str(target).casefold()
 
 
 def _key_folders(kind_dir: Path) -> list[Path]:
@@ -202,12 +209,10 @@ def _key_folders(kind_dir: Path) -> list[Path]:
 
 def _eviction_order(found: list[_Cached], favoured: str | None, reserve: float) -> list[_Cached]:
     """Least recently served first, except the camera folder's newest, up to reserve bytes, which go last."""
-    kept, kept_bytes = [], 0
+    kept, kept_bytes = set(), 0
     for cached in sorted((f for f in found if f.path.parent.name == favoured), key=lambda f: f.served_ns, reverse=True):
         if kept_bytes + cached.size > reserve:
             break
-        kept.append(cached)
+        kept.add(cached.path)
         kept_bytes += cached.size
-    kept_paths = {f.path for f in kept}
-    rest = sorted((f for f in found if f.path not in kept_paths), key=lambda f: f.served_ns)
-    return rest + sorted(kept, key=lambda f: f.served_ns)
+    return sorted(found, key=lambda f: (f.path in kept, f.served_ns))

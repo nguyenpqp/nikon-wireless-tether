@@ -191,6 +191,17 @@ class RenditionCacheTests(AppCase):
         self.assertTrue(all(sum(d.values()) <= busiest for d in left), "only what a request held stayed")
         self.assertEqual(post_from_viewer(self.web.port, "/api/admin/cache/clear"), (200, {THUMB.dir: 0, PREVIEW.dir: 0}))
 
+    def test_names_that_differ_only_in_case_share_one_claim(self):
+        """The cache's disk may ignore case where the photos' does not, and two renders into one file must not swap halves."""
+        cache = self.library.cache
+        upper, lower = cache.target(THUMB, self.photos_dir / "IMG.JPG"), cache.target(THUMB, self.photos_dir / "img.jpg")
+        with cache.claim(upper) as held, cache.claim(lower) as other:
+            self.assertIs(held.lock, other.lock)
+            lower.parent.mkdir(parents=True, exist_ok=True)
+            lower.write_bytes(b"being sent")
+            cache.clear()
+            self.assertTrue(lower.exists(), "a clear skips the file while either name holds it")
+
     def test_renditions_are_found_again_after_a_restart(self):
         """A restart must not render a whole shoot again, which keeps a core busy for minutes."""
         names = self.seed(self.photos_dir, ["DSC_0001.JPG", "DSC_0002.JPG"])

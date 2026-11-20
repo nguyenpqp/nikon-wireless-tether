@@ -31,7 +31,7 @@ Các nút của từng album và của cả cửa sổ:
 
 - **Tắt album**: link của album trả trang báo "Album đang tạm tắt", và trang đang mở chuyển sang trang đó trong vài giây. Tên và mã vẫn giữ, nên **Bật album** cho link cũ dùng tiếp; trang báo tự thử lại mỗi 10 giây, nên người đang mở thấy lại album mà không phải làm gì.
 - **Đổi link**: album có mã mới. Link cũ, kể cả trang đang mở, chỉ còn trang báo "Link này không dùng được nữa" trong vòng vài giây. Dùng khi link lỡ gửi nhầm người.
-- **Xóa album**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên. Nếu album đã có người mở trong lần chạy này, `.thumbs` và `.previews` của nó được xóa bớt như thư mục vừa rời đi (xem [docs/api.md](api.md)). Album của thư mục đang chụp không xóa được, vì máy ảnh vẫn gửi vào đó.
+- **Xóa album**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên. Ảnh thu nhỏ và ảnh xem trước của nó ở lại trong thư mục `cache` của chương trình và bị xóa dần khi cache vượt mức, trước ảnh của thư mục đang chụp. Album của thư mục đang chụp không xóa được, vì máy ảnh vẫn gửi vào đó.
 - **Tắt chia sẻ** của cả cửa sổ: đóng cổng 8090 và tắt Funnel của chương trình. Mọi link ngừng hoạt động cho tới khi bật lại, rồi lại dùng được như cũ.
 
 ## Cài Tailscale cho link ở xa

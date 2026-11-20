@@ -74,9 +74,11 @@ Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 256, t
 - Trùng tên không bao giờ ghi đè, file sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`... Ngoại lệ duy nhất là file cùng tên rỗng (0 byte) còn lại từ trước lần chạy này, khi máy tắt hay mất điện giữa lúc nhận. File đó được thay bằng file máy ảnh gửi lại, để ảnh giữ đúng tên.
 - Chỉ JPEG hiện trong trình xem. File khác vẫn được giữ trong thư mục nhưng không hiện.
 - File tải dở (mất kết nối giữa chừng) bị xóa và không bao giờ vào danh sách.
-- Ảnh thu nhỏ nằm trong thư mục ẩn `.thumbs`, ảnh xem trước cạnh dài 1500px nằm trong thư mục ẩn `.previews`. Trên Windows hai thư mục này được đánh dấu ẩn, để Explorer và phần mềm nhập ảnh bỏ qua. Mỗi ảnh thu nhỏ không quá 15 KB và mỗi ảnh xem trước không quá 200 KB.
+- Ảnh thu nhỏ và ảnh xem trước cạnh dài 1500px nằm trong thư mục `cache` cạnh chương trình (cạnh `tether.py`), không nằm trong thư mục ảnh. Thư mục ảnh chỉ có ảnh gốc. Mỗi ảnh thu nhỏ không quá 15 KB và mỗi ảnh xem trước không quá 200 KB.
+- Bản cũ để ảnh thu nhỏ và ảnh xem trước trong thư mục ẩn `.thumbs` và `.previews` ngay trong thư mục ảnh. Bản này không đọc, không sửa và không xóa chúng. Muốn lấy lại chỗ trống thì xóa tay hai thư mục đó, ảnh gốc nằm ngoài chúng nên không mất gì.
 - Ảnh mới từ máy ảnh có ngay ảnh thu nhỏ và ảnh xem trước. Ảnh có sẵn trong thư mục chỉ được làm khi một trình xem cần tới.
-- `.previews` của thư mục đang dùng giữ tối đa `preview_cache_mb` MB (mặc định 256 MB, khoảng 2.300 ảnh), `.thumbs` tối đa `thumb_cache_mb` MB (mặc định 128 MB, khoảng 15.000 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa, xem lại thì được làm lại.
+- Ảnh xem trước của mọi thư mục cộng lại giữ tối đa `preview_cache_mb` MB (mặc định 256 MB, khoảng 2.300 ảnh), ảnh thu nhỏ tối đa `thumb_cache_mb` MB (mặc định 128 MB, khoảng 15.000 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa trước, xem lại thì được làm lại. Ảnh mới xem gần đây của thư mục máy ảnh đang gửi vào bị xóa sau cùng.
+- Xóa cả thư mục `cache` lúc chương trình đã tắt cũng an toàn, hoặc bấm **Xóa ảnh thu nhỏ và xem trước** trong **Cài đặt khác** khi đang chạy.
 - Ảnh gốc không bao giờ bị xóa hay tính vào các mức này.
 
 Trình xem hiện mọi ảnh JPEG có trong thư mục đã chọn, mới nhất ở đầu dải ảnh, và ảnh mới nhất được mở lớn. Ảnh mới từ máy ảnh được thêm vào ngay. Muốn bắt đầu một buổi chụp trống, chọn hoặc tạo một thư mục mới trong hộp thoại khi khởi động.

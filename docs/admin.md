@@ -32,6 +32,10 @@ Cửa sổ **Cài đặt khác** có ba ô:
 - **Dung lượng ảnh xem trước** (100 đến 1024 MB, mặc định 256).
 - **Dung lượng ảnh thu nhỏ** (32 đến 512 MB, mặc định 128).
 
+Hai mức dung lượng tính chung cho mọi thư mục ảnh và mọi album. Bên dưới các ô, cửa sổ ghi dung lượng đang dùng, ví dụ "Đang dùng 12,4 MB ảnh thu nhỏ, 180 MB ảnh xem trước.".
+
+Nút **Xóa ảnh thu nhỏ và xem trước** xóa hết ảnh thu nhỏ và ảnh xem trước trong thư mục `cache` cạnh chương trình. Ảnh gốc không bị đụng tới. Bấm được cả khi đang chụp hay đang có người xem album. Ảnh đang được gửi hay đang được làm đúng lúc đó được giữ lại, nên con số sau khi xóa có thể chưa về hẳn 0. Mỗi ảnh được làm lại khi có người xem, nên lưới ảnh có thể chậm hơn một lúc.
+
 Cổng album nằm trong cửa sổ **Chia sẻ album** (xem [Đổi cổng album](sharing.md#đổi-cổng-album)).
 
 ## Lưu cài đặt

@@ -2,7 +2,7 @@
 
 Tài liệu này dành cho người sửa mã. Nó mô tả mã ở commit hiện tại của nhánh, gồm các module, thread nào chạy gì và dùng chung gì, ảnh đi từ máy ảnh tới trình duyệt ra sao, và các giới hạn giữ cho chương trình chạy lâu không phình. Hướng dẫn dùng nằm trong [docs/README.md](README.md), các route HTTP nằm trong [api.md](api.md).
 
-Chương trình là một process Python duy nhất, không có database và không có bước build. Trạng thái bền nằm ở thư mục ảnh (cùng `.thumbs` và `.previews` trong đó) và ở file cấu hình `~/.nikon-tether.json`. Mọi thứ khác nằm trong bộ nhớ và được dựng lại khi khởi động.
+Chương trình là một process Python duy nhất, không có database và không có bước build. Trạng thái bền nằm ở thư mục ảnh, ở thư mục `cache` cạnh chương trình (ảnh thu nhỏ và ảnh xem trước) và ở file cấu hình `~/.nikon-tether.json`. Mọi thứ khác nằm trong bộ nhớ và được dựng lại khi khởi động.
 
 ## Các module
 
@@ -14,14 +14,15 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/system/netaddr.py` | `local_ipv4_addresses()` đọc danh sách card mạng (qua ctypes, `getifaddrs` hoặc `GetAdaptersAddresses`), nên IP trong Wi-Fi của máy ảnh hiện ra dù mạng đó không có gateway. |
 | `app/system/folder_dialog.py` | Hộp thoại chọn thư mục (`osascript` trên macOS, tkinter ở nơi khác) và mở thư mục trong Finder hoặc Explorer. |
 | `app/library/model.py` | Các kiểu dữ liệu: `Photo`, `Details`, `Exif`, `Rendition` cùng `THUMB` và `PREVIEW`, các sự kiện (`Added`, `Deleted`, `FolderChanged`, `FellBehind`), các lỗi (`IncompleteJpeg`, `Unreadable`, `Abandoned`, `Refused`) và `Deletion` (ảnh đã xóa và ảnh không xóa được của một lần xóa). |
-| `app/library/photo_library.py` | `PhotoLibrary`: danh sách ảnh của một thư mục, epoch, sự kiện, xóa ảnh, làm ảnh thu nhỏ và ảnh xem trước, và trim cache. |
+| `app/library/photo_library.py` | `PhotoLibrary`: danh sách ảnh của một thư mục, epoch, sự kiện, xóa ảnh, làm ảnh thu nhỏ và ảnh xem trước. |
+| `app/library/cache.py` | `RenditionCache`: thư mục `cache` mà mọi thư viện dùng chung, khóa của từng file trong đó, mức dung lượng, trim, dung lượng đang dùng và nút xóa. |
 | `app/library/render.py` | Mã hóa một rendition cho vừa mức byte (`_encoded`), file `.tmp` và các khóa có thể bỏ giữa chừng. |
 | `app/library/exif.py` | Đọc EXIF và kích thước ảnh (`read_exif`, `describe`). |
 | `app/library/files.py` | Liệt kê JPEG, kiểm tra JPEG đã tới đủ, so sánh thư mục (`same_dir`), tên file chưa dùng. |
 | `app/library/watcher.py` | `FolderWatcher`, thêm ảnh xuất hiện trong thư mục mà không qua FTP. |
 | `app/library/prerender.py` | `Prerenderer`, làm trước rendition cho ảnh mới tới. |
 | `app/camera/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. `port_clashes` là nơi duy nhất so các cổng với nhau, cả cổng album (`parse_share_port` khi đổi cổng album, `Station.apply` khi lưu cài đặt). Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
-| `app/camera/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào thư mục cache và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
+| `app/camera/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào `.thumbs` và `.previews` mà bản cũ để lại, và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
 | `app/camera/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
 | `app/server/servers.py` | `ViewerServer` (trang quản trị trên máy này, trang báo `LAN_PAGE` cho máy khác), `AlbumServer` (cổng album), `RateLimit`, các giới hạn kết nối và trang báo lỗi của album. |
 | `app/server/handler.py` | `_Handler`, phần chung của mọi request (gửi trả lời, phân quyền, `_sent_by_this_viewer`), và bảng route `_GET_ROUTES`, `_POST_ROUTES`. |
@@ -37,7 +38,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/static/` | Giao diện, không framework: `index.html` (HTML), `css/`, `viewer/` (trình xem, trang quản trị và trang album) và `admin/` (menu bánh răng, cài máy ảnh, chia sẻ, cài đặt khác, đổi thư mục), mỗi file một phần. |
 | `app/static/qrcode.js` | qrcode-generator 1.4.4 (MIT), vẽ mã QR trên trang quản trị. |
 
-Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh thu nhỏ và ảnh xem trước đã lưu có hiệu lực. `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.
+Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `RenditionCache` được tạo trước thư viện ảnh, ở `CACHE_DIR` (thư mục `cache` cạnh `tether.py`). Không tạo được thư mục đó thì chương trình dừng và in lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh thu nhỏ và ảnh xem trước đã lưu có hiệu lực và cache biết thư mục nào là thư mục máy ảnh (`RenditionCache.favour`). `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.
 
 ## Thread và thứ chúng dùng chung
 
@@ -50,15 +51,16 @@ Mọi thread mà chương trình tạo ra đều là daemon thread của `thread
 | `http` | `ViewerServer`, `AlbumServer` | `serve_forever` của `ThreadingHTTPServer`. Mỗi kết nối có một thread riêng, kể cả mỗi luồng `/events` đang mở. |
 | `prerender` | `Prerenderer` | Làm ảnh thu nhỏ rồi ảnh xem trước cho ảnh mới tới, ảnh mới nhất trước. |
 | `folder-watcher` | `FolderWatcher` | Quét thư mục mỗi giây. Chạy khi có `--no-ftp`, và một cái cho mỗi album nằm ngoài thư mục máy ảnh. |
-| `rendition-trim` | `PhotoLibrary._trim_soon_locked` | Xóa bớt `.thumbs` và `.previews` khi vượt mức. Mỗi thư viện có nhiều nhất một thread này cùng lúc. |
+| `rendition-trim` | `RenditionCache._trim_soon_locked` | Xóa bớt ảnh thu nhỏ và ảnh xem trước trong `cache` khi vượt mức. Cả chương trình có nhiều nhất một thread này cùng lúc, vì mọi thư viện dùng chung một `RenditionCache`. |
 | `albums` | `Albums` | Nghe `FolderChanged` của thư viện máy ảnh để đổi album nào dùng chung thư viện đó. |
 | `funnel` | `Share.start` | Chỉ chạy lúc khởi động, khi Funnel cần chỉnh lại cho khớp cổng album. |
 
 Những thứ được dùng chung giữa các thread:
 
-- **`PhotoLibrary._lock`** giữ danh sách ảnh (`_photos`, `_by_name`), `epoch`, thư mục hiện tại, bộ nhớ EXIF `_details`, các ảnh Pillow không đọc được `_unreadable`, danh sách người nghe sự kiện và tổng dung lượng cache đã biết. Mọi lần ghi các trường này đều đi qua lock. `directory` thì có chỗ đọc không qua lock (`FolderWatcher.poll`, `_LibraryAuthorizer.get_home_dir`, `_folder_info`, `Albums._built`), vì nó chỉ được thay bằng một `Path` mới. `add` đọc file (`has_jpeg_end_marker`, `describe`) trước khi lấy lock, để request khác không phải chờ việc đọc ảnh.
+- **`PhotoLibrary._lock`** giữ danh sách ảnh (`_photos`, `_by_name`), `epoch`, thư mục hiện tại, bộ nhớ EXIF `_details`, các ảnh Pillow không đọc được `_unreadable` và danh sách người nghe sự kiện. Mọi lần ghi các trường này đều đi qua lock. `directory` thì có chỗ đọc không qua lock (`FolderWatcher.poll`, `_LibraryAuthorizer.get_home_dir`, `_folder_info`, `Albums._built`), vì nó chỉ được thay bằng một `Path` mới. `add` đọc file (`has_jpeg_end_marker`, `describe`) trước khi lấy lock, để request khác không phải chờ việc đọc ảnh.
 - **`PhotoLibrary._deleting`** cho phép mỗi lúc chỉ một lần xóa ảnh.
-- **`PhotoLibrary._claims`** là lock theo từng file cache. Một request và `Prerenderer` cùng muốn một ảnh thu nhỏ thì chỉ một bên làm, bên kia chờ đúng file đó, không chờ ảnh khác. Xóa ảnh giữ claim của các file cache của nó, và việc xóa bớt cache bỏ qua mọi file đang có claim.
+- **`RenditionCache._claims`** là lock theo từng file cache, chung cho mọi thư viện. Một request và `Prerenderer` cùng muốn một ảnh thu nhỏ thì chỉ một bên làm, bên kia chờ đúng file đó, không chờ ảnh khác. Xóa ảnh giữ claim của các file cache của nó, và trim hay nút xóa cache bỏ qua mọi file đang có claim.
+- **`RenditionCache._lock`** giữ mức dung lượng, tổng đã biết của mỗi loại và cờ của thread trim. **`RenditionCache._sweeping`** cho mỗi lúc chỉ một lượt trim hay một lần xóa cache chạy, nên tổng đã biết luôn đến từ một lượt đếm trọn. Cache không bao giờ gọi ngược vào thư viện, nên không có thứ tự lock nào giữa hai bên.
 - **`PhotoLibrary._render_slots`** giới hạn số ảnh làm cùng lúc cho mỗi loại ở `RENDER_SLOTS_PER_KIND`, bằng nửa số CPU (ít nhất 1).
 - **`Station.camera`** là một `Camera` bất biến, luôn được thay cả object chứ không sửa tại chỗ. Thread `ftp` thay nó bằng `after(camera, event)`. Một lần lưu cài đặt (trên thread của request) đặt lại nó thành `Camera()` khi dừng FTP server. Các luồng `/events` chỉ đọc.
 - **`Station._applying`** cho phép mỗi lúc chỉ một lần lưu cài đặt. Lần lưu thứ hai nhận `Busy`, thành `409`.
@@ -83,15 +85,15 @@ Máy ảnh ─FTP STOR> _TetherHandler (thread ftp)
           ┌──────────┴──────────┐
           v                     v
      Prerenderer          luồng /events (thread http)
-     làm .thumbs          ghi "photo-added"
-     rồi .previews              │
+     làm ảnh thu nhỏ      ghi "photo-added"
+     rồi ảnh xem trước          │
                                 v
                    viewer/load/photos.js: grow(), rồi tải ảnh thu nhỏ khi ô hiện ra
 ```
 
 Từng bước:
 
-1. Máy ảnh gửi `STOR`. `_TetherHandler.ftp_STOR` đổi tên file nếu trùng (`unused_path`, thành `DSC_0001-1.JPG`). Riêng file trùng tên mà rỗng (0 byte) và có mtime trước lúc server FTP khởi động (`_removed_empty_leftover`) thì bị xóa để file mới lấy đúng tên, vì đó là phần còn lại của một lần tải bị cắt do tắt máy hay mất điện, và không phiên nào của lần chạy này còn giữ nó. File có dữ liệu thì không bao giờ bị xóa, kể cả khi đuôi của nó thiếu dấu kết thúc, vì đó có thể là một ảnh đủ có thêm dữ liệu ghi sau ảnh. Handler cũng từ chối `REST` (gửi tiếp file dở), tên có `:` (NTFS alternate data stream) và mọi đường dẫn vào `.thumbs` hay `.previews`. User FTP chỉ có quyền `elw`: đổi thư mục, liệt kê và ghi, không xóa, không đổi tên, không tải về.
+1. Máy ảnh gửi `STOR`. `_TetherHandler.ftp_STOR` đổi tên file nếu trùng (`unused_path`, thành `DSC_0001-1.JPG`). Riêng file trùng tên mà rỗng (0 byte) và có mtime trước lúc server FTP khởi động (`_removed_empty_leftover`) thì bị xóa để file mới lấy đúng tên, vì đó là phần còn lại của một lần tải bị cắt do tắt máy hay mất điện, và không phiên nào của lần chạy này còn giữ nó. File có dữ liệu thì không bao giờ bị xóa, kể cả khi đuôi của nó thiếu dấu kết thúc, vì đó có thể là một ảnh đủ có thêm dữ liệu ghi sau ảnh. Handler cũng từ chối `REST` (gửi tiếp file dở), tên có `:` (NTFS alternate data stream) và mọi đường dẫn vào `.thumbs` hay `.previews`, hai thư mục mà bản cũ để ảnh thu nhỏ và ảnh xem trước và người dùng xóa tay. User FTP chỉ có quyền `elw`: đổi thư mục, liệt kê và ghi, không xóa, không đổi tên, không tải về.
 2. pyftpdlib gọi `on_incomplete_file_received` khi kết nối đứt giữa chừng, và handler xóa file đó. Khi file nhận xong, `on_file_received` gọi `PhotoLibrary.add` nếu `is_photo_name` nhận tên đó (đuôi JPEG, không bắt đầu bằng dấu chấm), cùng luật với `list_jpegs` khi quét thư mục. Lúc này pyftpdlib đã trả `226` (`DTPHandler.handle_close` đặt câu trả lời trước khi gọi `on_file_received`), nên file thiếu dấu kết thúc bị xóa sau khi máy ảnh đã được báo thành công. Muốn trả lỗi thay vào đó thì phải ghi đè `DTPHandler` và sửa thuộc tính riêng `_resp` của nó, và chưa ai thử máy ảnh làm gì khi nhận `426`, nên phần này giữ nguyên.
 3. `PhotoLibrary.add` kiểm tra dấu kết thúc JPEG (`has_jpeg_end_marker`), vì một client đóng kết nối dữ liệu sớm trông như một lần tải xong. Thiếu dấu thì `IncompleteJpeg`, và handler xóa file. File đủ thì `describe()` đọc kích thước và EXIF, rồi ảnh nhận index kế tiếp và `Added` được phát đi. File đủ mà Pillow không đọc được vẫn vào danh sách với chi tiết rỗng, giống như khi `scan` gặp nó (xem [Ảnh không đọc được](#ảnh-không-đọc-được)).
 4. Nếu máy ảnh vẫn giữ phiên FTP từ trước khi đổi thư mục, file nằm trong thư mục cũ. `add` chuyển nó sang thư mục hiện tại.
@@ -121,10 +123,10 @@ Xóa ảnh (`PhotoLibrary.delete`) từ chối bằng `Refused("stale")` khi epo
 
 Mỗi loại là một `Rendition(dir, size, quality, cap, max_bytes)`:
 
-| Hằng | `dir` | Cạnh dài | Chất lượng đầu | `cap` (cả thư mục) | `max_bytes` (mỗi file) |
+| Hằng | `dir` | Cạnh dài | Chất lượng đầu | `cap` (mọi thư mục cộng lại) | `max_bytes` (mỗi file) |
 | --- | --- | --- | --- | --- | --- |
-| `THUMB` | `.thumbs` | 320 | 82 | 128 MiB, đổi bằng `thumb_cache_mb` (32 đến 512) | 15.000 |
-| `PREVIEW` | `.previews` | 1500 | 85 | 256 MiB, đổi bằng `preview_cache_mb` (100 đến 1024) | 200.000 |
+| `THUMB` | `thumbs` | 320 | 82 | 128 MiB, đổi bằng `thumb_cache_mb` (32 đến 512) | 15.000 |
+| `PREVIEW` | `previews` | 1500 | 85 | 256 MiB, đổi bằng `preview_cache_mb` (100 đến 1024) | 200.000 |
 
 Đo trên 28 ảnh máy ảnh thật (24 ảnh Z5II, 4 ảnh 10 MB khác), ảnh thu nhỏ trung bình khoảng 8,6 KB và ảnh xem trước khoảng 113 KB. Nên 128 MiB chứa khoảng 15.000 ảnh thu nhỏ và 256 MiB chứa khoảng 2.300 ảnh xem trước. Mức nhỏ nhất của ảnh thu nhỏ (32 MiB) vẫn giữ hơn 2.000 ảnh sau một lượt trim, kể cả khi mọi file to tới `max_bytes`, nên đủ cho 500 ảnh mới nhất mà `Prerenderer` làm sẵn. `max_bytes` là giới hạn mỗi file, không phải số file, nên không đổi theo mức.
 
@@ -134,20 +136,40 @@ Cách làm một file (`PhotoLibrary._render`, `_encoded`):
 - `_encoded` lưu ở chất lượng đầu, giảm 5 mỗi lần nhưng không xuống dưới `MIN_QUALITY` (60). Vẫn vượt `max_bytes` thì cạnh dài nhỏ đi còn 4/5 và thử lại. Nhờ vậy ảnh nhiều chi tiết được nén mạnh hơn, và nếu ở chất lượng 60 vẫn vượt thì được làm nhỏ lại.
 - File được ghi vào `<tên>.tmp` mới tạo (không bao giờ ghi qua một symlink có sẵn), nhận mtime của ảnh gốc lúc được đọc, rồi `os.replace` vào chỗ.
 - `_is_fresh` coi một file là còn dùng được khi mtime của nó bằng đúng mtime ảnh gốc và cỡ không vượt `max_bytes`. So bằng chứ không so mới hơn, vì Finder giữ mtime của file được chép, nên một ảnh chép đè có thể cũ hơn ảnh thu nhỏ của ảnh nó thay. File có sẵn từ bản trước thay đổi này mang mtime lúc làm, nên được làm lại một lần khi có người mở.
-- Trên Windows, `make_cache_dir` đánh dấu ẩn `.thumbs` và `.previews` khi chúng chưa ẩn (`GetFileAttributesW`, rồi `SetFileAttributesW` thêm bit ẩn vào các thuộc tính sẵn có), kiểm tra mỗi lần làm một file vào đó, để cả thư mục do bản cũ tạo cũng được ẩn, vì Explorer và phần mềm nhập ảnh không coi dấu chấm đầu tên là ẩn.
+
+### Thư mục cache
+
+Mọi rendition nằm ở `cache/<dir>/<khóa>/<tên ảnh>` (`RenditionCache.target`), ví dụ `cache/thumbs/3fa1c09e2b7d4e51/DSC_0001.JPG`. Thư mục ảnh chỉ có ảnh gốc, nên chép, nhập hay sao lưu nó không kéo theo gì của chương trình, và xóa `cache` là dọn hết.
+
+- `<khóa>` là 16 ký tự hex đầu của SHA-256 của `normcase(realpath(thư mục ảnh))`. Hai thư mục có ảnh cùng tên (mọi máy Nikon đặt `DSC_0001.JPG`) vì vậy có hai file riêng. Khóa chỉ đến từ thư mục của thư viện, không bao giờ từ URL, nên người xem chỉ chọn được tên ảnh.
+- Khóa đến từ đường dẫn, không từ inode, vì `st_dev` của ổ ngoài có thể đổi giữa các lần cắm, và cache phải còn dùng được sau khi khởi động lại. Giá là trên macOS `realpath` giữ chữ hoa, chữ thường như đã gõ, nên mở cùng một thư mục bằng `CAMERA` ở lần chạy này và `camera` ở lần sau thì các ảnh được làm lại một lần dưới khóa mới. Trong một lần chạy, mỗi thư mục chỉ có một thư viện (xem [Thư viện của từng album](#thư-viện-của-từng-album)) với một cách viết, nên không có file nào bị làm hai lần.
+- `_is_fresh` giữ nguyên, nên ảnh gốc bị thay hay sửa vẫn được làm lại. Đổi tên thư mục ảnh thì khóa đổi theo, các file cũ thành file của thư mục không ai mở và bị trim trước.
+- Thư mục `cache` cạnh chương trình không được đánh dấu ẩn trên Windows, vì nó không nằm giữa ảnh của người dùng.
+- Ổ chứa `cache` có thể phân biệt chữ hoa khác với ổ chứa ảnh. Một thư mục ảnh trên ổ phân biệt chữ hoa có cả `a.JPG` và `A.JPG`, mà `cache` nằm trên ổ không phân biệt, thì hai ảnh đó dùng chung một file cache và lần lượt làm lại nhau. Ảnh máy Nikon không đặt tên như vậy.
+- Thư mục `.thumbs` và `.previews` mà bản cũ để trong thư mục ảnh không được đọc, sửa hay xóa. `list_jpegs` chỉ liệt kê file nên chúng không vào danh sách. Người dùng xóa tay khi muốn.
 
 Ảnh mới tới được `Prerenderer` làm ngay. Hàng đợi của nó giữ nhiều nhất `PRERENDER_KEPT_PHOTOS` (500) ảnh mới nhất, ảnh mới nhất làm trước, ảnh thu nhỏ trước ảnh xem trước. Ảnh cũ hơn, và mọi ảnh có sẵn trong thư mục, chỉ được làm khi một trình xem hỏi.
 
 ### Xóa bớt cache theo lần xem gần nhất
 
-Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào atime và giữ nguyên mtime, vì mtime là thứ `_is_fresh` so với ảnh gốc. `PhotoLibrary.trim` cộng cỡ các file trong mỗi thư mục cache. Vượt `cap` thì nó xóa các file có atime cũ nhất cho tới khi tổng còn dưới `TRIM_TO_FRACTION` (90%) của `cap`.
+Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào atime và giữ nguyên mtime, vì mtime là thứ `_is_fresh` so với ảnh gốc. `RenditionCache.trim` cộng cỡ mọi file của một loại, ở mọi thư mục khóa. Vượt `cap` thì nó xóa theo thứ tự của `_eviction_order` cho tới khi tổng còn dưới `TRIM_TO_FRACTION` (90%) của `cap`.
 
-- Trim chạy trên thread `rendition-trim`, nên không request nào phải chờ. Mọi mức đổi cùng một lần gọi `set_caps` dùng chung một lượt trim. Nó chạy lúc khởi động (`Station.start` đặt mức qua `set_caps`), khi đổi thư mục, khi `set_caps` đổi mức, và khi một file mới đẩy tổng đã biết (`_known_bytes`) qua mức.
+- Các file mới xem gần nhất của thư mục máy ảnh (`favour`, do `Station.start` đặt bằng thư mục của thư viện máy ảnh), cộng lại tới `CAMERA_FOLDER_SHARE` (50%) của `cap`, bị xóa sau cùng. Mọi file khác, kể cả phần còn lại của thư mục máy ảnh, đi theo atime, cũ nhất trước.
+- Lý do. Một mức chung mà xóa thuần theo atime thì một album lớn đang được lướt đẩy hết ảnh của buổi chụp đang tới, thứ mọi điện thoại ở sự kiện đang xem. Còn xóa thư mục máy ảnh sau cùng hẳn thì một buổi chụp lớn chiếm cả mức, và mỗi ảnh album vừa làm bị xóa ngay ở lượt trim sau. Nửa mức cho thư mục máy ảnh tránh cả hai. Mức nhỏ nhất của ảnh thu nhỏ (32 MiB) cho nửa đó hơn 1.100 ảnh kể cả khi mọi file to tới `max_bytes`, đủ cho 500 ảnh `Prerenderer` làm sẵn. Ảnh xem trước ở mức nhỏ nhất (100 MiB) giữ khoảng 460 ảnh cỡ trung bình trong nửa đó, và ảnh mới làm có atime mới nhất nên phần còn lại cũng giữ chúng trước.
+- `LEFT_FOLDER_SHARE` của bản trước (thư mục vừa rời đi giữ 10% mức) không còn. Nó có vì mỗi thư mục từng giữ đủ cả hai mức. Với một mức chung, số thư mục đã mở không làm tổng lớn thêm, và file của thư mục không còn ai mở có atime cũ nên đi trước.
+
+- Trim chạy trên thread `rendition-trim`, nên không request nào phải chờ. Mọi mức đổi cùng một lần gọi `set_caps` dùng chung một lượt trim. Nó chạy lúc khởi động (`Station.start` đặt mức qua `RenditionCache.set_caps`), khi `set_caps` đổi mức, và khi một file mới đẩy tổng đã biết (`RenditionCache._known`) qua mức. `PhotoLibrary._render` báo mỗi file mới qua `RenditionCache.added`. Đổi thư mục không cần trim, vì mức không tính theo thư mục.
 - Trim xóa luôn các file `.tmp` bị bỏ lại sau một lần tắt đột ngột hay đầy đĩa.
 - Trim bỏ qua file đang có claim, tức file đang được làm, đang được gửi cho một trình xem hoặc đang bị xóa cùng ảnh gốc.
-- Trim không đi theo `.thumbs` hay `.previews` là symlink, và không đụng tới gì ngoài hai thư mục đó. Ảnh gốc không bao giờ bị xóa hay tính vào mức.
-- Thư viện riêng của từng album nhận cùng hai mức qua `Albums.set_caps`, kể cả album mở sau khi mức đổi.
-- Thư mục mà một thư viện rời đi (`switch` sang thư mục khác, hay album bị xóa qua `PhotoLibrary.leave`) được trim xuống `LEFT_FOLDER_SHARE` (10%) của mỗi mức, để mỗi thư mục từng mở không giữ đủ cả hai mức mãi. Thư mục chưa mở lần nào trong lần chạy này thì không được trim.
+- Trim chỉ liệt kê thư mục có tên đúng dạng khóa (16 ký tự hex), không đi theo symlink nào bên dưới `cache` (bản thân `cache` có thể là symlink sang ổ khác), và không đụng tới gì ngoài `cache`. Ảnh gốc không bao giờ bị xóa hay tính vào mức.
+- Thư viện riêng của từng album dùng chung `RenditionCache` của thư viện máy ảnh (`Albums._build`), nên mức có hiệu lực cho mọi album mà không phải báo cho từng cái.
+
+### Xem và xóa cache
+
+`RenditionCache.usage` đếm lại cỡ file trên đĩa mỗi lần hỏi, không đọc tổng đã biết, vì tổng đó có thể chưa có hoặc lệch sau một lần làm lại file. `RenditionCache.clear` là một lượt trim với mức 0 cho cả hai loại, dưới `_sweeping`, và trả số byte còn lại.
+
+- Clear xóa file qua cùng `_evict` với trim, nên bỏ qua file đang có claim. Request đang gửi một file, hay đang làm nó, giữ claim cho tới khi gửi xong, nên không câu trả lời nào bị cắt giữa chừng. File làm xong sau clear thì được `os.replace` vào chỗ như thường.
+- Clear không xóa thư mục nào. Nếu xóa, một lần làm ảnh đã `mkdir` xong sẽ gặp `FileNotFoundError` khi mở file `.tmp`, và lỗi đó đi vào nhánh dành cho ảnh gốc đã mất, thành `500`. Thư mục khóa rỗng chỉ tốn một mục cho mỗi thư mục từng mở.
 
 ## Bộ nhớ có giới hạn
 
@@ -205,7 +227,7 @@ Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kế
 3. Lấy thư viện của album (`Albums.library`). Thư mục không đọc được thì trả `UNAVAILABLE_PAGE` với `503`, trang này tự tải lại sau 30 giây.
 4. Thiếu dấu `/` cuối thì `308` sang `/a/<mã>/`. Còn lại là `Scope(Role.VISITOR, ...)`.
 
-Visitor chỉ thấy `404` cho route không phải của nó, để không biết chương trình còn phục vụ gì khác. Server không đọc body của POST từ visitor. `_within_album` từ chối mọi file mà đường dẫn thật (sau symlink) nằm ngoài thư mục album hay `.thumbs` và `.previews` của nó. Thư mục chứa file được so với thư mục album bằng `same_dir`, nên album lưu là `CAMERA` vẫn gửi được ảnh khi thư viện máy ảnh gọi nó là `camera`. Cổng album thêm `Referrer-Policy: no-referrer`, và log thay mã trong URL bằng `/a/…`.
+Visitor chỉ thấy `404` cho route không phải của nó, để không biết chương trình còn phục vụ gì khác. Server không đọc body của POST từ visitor. `_within_album` từ chối mọi ảnh mà đường dẫn thật (sau symlink) nằm ngoài thư mục album. Thư mục chứa file được so với thư mục album bằng `same_dir`, nên album lưu là `CAMERA` vẫn gửi được ảnh khi thư viện máy ảnh gọi nó là `camera`. Rendition nằm ngoài thư mục album, trong `cache`, nên kiểm tra đặt ở ảnh gốc. `_send_photo` kiểm tra đúng `Path` của ảnh gốc rồi đưa chính `Path` đó cho `PhotoLibrary.rendition`, nên file được làm luôn là file đã được kiểm tra, kể cả khi thư viện máy ảnh vừa đổi thư mục. Vị trí của rendition chỉ đến từ thư mục của thư viện và tên ảnh đã có trong danh sách, nên một URL có `..`, có khóa của thư mục khác, hay trỏ vào `cache` chỉ nhận `404`. Ảnh là symlink ra ngoài album bị từ chối trước khi làm, nên không gì bên ngoài được chép vào cache. Cổng album thêm `Referrer-Policy: no-referrer`, và log thay mã trong URL bằng `/a/…`.
 
 Mã album là `secrets.token_urlsafe(18)`, 144 bit. Album có `id` 8 ký tự hex riêng để trang quản trị gọi tới, nên đổi mã không đổi `id`.
 
@@ -213,7 +235,7 @@ Mã album là `secrets.token_urlsafe(18)`, 144 bit. Album có `id` 8 ký tự he
 
 Album nằm đúng thư mục máy ảnh đang dùng thì dùng chung `PhotoLibrary` của máy ảnh, nên ảnh mới và ảnh xóa tới người xem cùng lúc. Album khác có `PhotoLibrary` và `FolderWatcher` riêng (`WATCH_SECONDS`, 1 giây), chỉ được dựng lần đầu có người mở (`Albums._build`), để thẻ chia sẻ không chạy watcher cho album chưa ai xem.
 
-Khi thư mục máy ảnh đổi sang thư mục của một album, `Albums._camera_moved` dừng thư viện riêng của album đó và gửi `EndStream`. Trang đang mở kết nối lại và nhận thư viện của máy ảnh. Hai thư viện trên một thư mục sẽ làm và xóa cùng các file cache, nên mã tránh điều đó. Đổi mã hay bỏ album cũng gửi `EndStream` để luồng đang mở đóng lại. Thư viện mới lập lại danh sách với `epoch` mới, nên `syncNow` trong `sync.js` hỏi lại theo tên (`GET api/photos?name=`) ảnh đang mở và ảnh ở đầu lưới, danh sách ảnh, khi `id` của thư mục không đổi. Tìm thấy thì trang giữ ảnh đang mở và chỗ cuộn theo index mới; ảnh đang mở không còn thì trang bắt đầu lại từ đầu như trước.
+Khi thư mục máy ảnh đổi sang thư mục của một album, `Albums._camera_moved` dừng thư viện riêng của album đó và gửi `EndStream`. Trang đang mở kết nối lại và nhận thư viện của máy ảnh. Hai thư viện trên một thư mục sẽ cùng liệt kê, báo và xóa các ảnh đó, nên mã tránh điều đó. Đổi mã hay bỏ album cũng gửi `EndStream` để luồng đang mở đóng lại. Thư viện mới lập lại danh sách với `epoch` mới, nên `syncNow` trong `sync.js` hỏi lại theo tên (`GET api/photos?name=`) ảnh đang mở và ảnh ở đầu lưới, danh sách ảnh, khi `id` của thư mục không đổi. Tìm thấy thì trang giữ ảnh đang mở và chỗ cuộn theo index mới; ảnh đang mở không còn thì trang bắt đầu lại từ đầu như trước.
 
 ### Tailscale Funnel
 

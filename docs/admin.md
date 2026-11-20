@@ -2,14 +2,14 @@
 
 Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Máy khác mở cổng này chỉ nhận trang báo xin link album, và xem ảnh qua link album (xem [Bật chia sẻ](sharing.md#bật-chia-sẻ)). Người xem album không thấy nút, không thấy mật khẩu. Không cần đăng nhập.
 
-Trang quản trị trông giống trang album. Nó chỉ thêm chấm trạng thái máy ảnh, nút thùng rác khi xem ảnh to, và một nút bánh răng (**Quản trị**) ở cuối đầu trang. Bấm nút bánh răng thì hiện một menu nhỏ, gồm:
+Trang quản trị trông giống trang album. Nó thêm chấm trạng thái máy ảnh, tên thư mục bấm được để mở thư mục, nút thùng rác khi xem ảnh to, và một nút bánh răng (**Quản trị**) ở cuối đầu trang. Bấm nút bánh răng thì hiện một menu nhỏ, gồm:
 
 - Đường dẫn đầy đủ của thư mục ảnh, và **Đổi thư mục** (không có ở chế độ `--no-ftp`).
 - **Chọn ảnh để xóa**, chỉ có ở Lưới ảnh.
 - **Cài máy ảnh**.
 - **Chia sẻ album**.
 
-Phím mũi tên lên, xuống đi qua các mục. Esc, Tab hoặc bấm ra ngoài thì menu đóng. Lần bấm ra ngoài đó chỉ đóng menu, không mở ảnh hay bấm nút bên dưới.
+Phím mũi tên lên, xuống đi qua các mục, Home và End tới mục đầu và cuối. Esc, Tab hoặc bấm ra ngoài thì menu đóng. Lần bấm ra ngoài đó chỉ đóng menu, không mở ảnh hay bấm nút bên dưới.
 
 **Cài máy ảnh** và **Chia sẻ album** mở thành cửa sổ nổi đè lên trình xem, có nền tối phía sau (trên điện thoại thì phủ cả màn hình). Trình xem bên dưới vẫn nhận ảnh mới. Đóng bằng nút ×, Esc, hoặc bấm vào nền tối. Riêng khi đang sửa cài đặt mà chưa lưu, bấm vào nền tối không đóng, để không mất phần đang gõ. Đóng cửa sổ thì con trỏ bàn phím về lại nút bánh răng.
 

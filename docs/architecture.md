@@ -34,7 +34,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/share/sharing.py` | `Share`, bật tắt cổng album và Funnel, và thẻ chia sẻ của trang quản trị. |
 | `app/share/tailscale.py` | `Tailscale`, gọi CLI `tailscale` để bật tắt Funnel. |
 | `app/server/page.py` | Ghép trang một lần lúc chạy: khung `static/index.html`, CSS trong `static/css/` vào một `<style>`, JavaScript trong `static/viewer/` và `static/admin/` nối theo thứ tự `SCRIPTS` thành một `<script>`. Chỉ trang quản trị có `admin/`. Gửi gzip khi trình duyệt nhận, và 304 khi ETag khớp. Sửa trang thì chạy lại chương trình. |
-| `app/static/` | Giao diện, không framework: `index.html` (HTML), `css/`, `viewer/` (trình xem, trang quản trị và trang album) và `admin/` (cài máy ảnh, chia sẻ, đổi thư mục), mỗi file một phần. |
+| `app/static/` | Giao diện, không framework: `index.html` (HTML), `css/`, `viewer/` (trình xem, trang quản trị và trang album) và `admin/` (menu bánh răng, cài máy ảnh, chia sẻ, đổi thư mục), mỗi file một phần. |
 | `app/static/qrcode.js` | qrcode-generator 1.4.4 (MIT), vẽ mã QR trên trang quản trị. |
 
 Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh xem trước đã lưu có hiệu lực. `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.

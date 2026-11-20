@@ -8,7 +8,7 @@ Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows). Cần Python 3.10 tr
 - Lần đầu script tự tạo `.venv` và cài thư viện, cần internet và mất vài phút. Các lần sau chạy ngay.
 - Nếu Python trong `.venv` không còn chạy được, ví dụ sau khi nâng cấp Python bằng Homebrew, script tự tạo lại `.venv` và cài lại thư viện.
 - Mac: nếu macOS cảnh báo không mở được file, bấm chuột phải vào `run.command` > Open > Open (chỉ cần một lần).
-- Trình duyệt tự mở trình xem trên chính máy tính đó, kèm cửa sổ **Cài máy ảnh** nổi trên trình xem (xem [Trang trên máy tính chạy chương trình](admin.md)).
+- Trình duyệt tự mở trình xem trên chính máy tính đó. Khi thư mục còn trống, cửa sổ **Cài máy ảnh** tự mở nổi trên trình xem (xem [Trang trên máy tính chạy chương trình](admin.md)).
 - Khi tường lửa hỏi có cho Python nhận kết nối không, chọn **Allow** (xem [Tường lửa](troubleshooting.md#tường-lửa)).
 - Cửa sổ Terminal/CMD phải để mở suốt buổi chụp. Đóng cửa sổ hoặc nhấn Ctrl+C để dừng.
 - Mỗi lần khởi động hiện hộp thoại chọn thư mục lưu ảnh, mở sẵn ở thư mục lần trước. Bấm Cancel thì dùng lại đúng thư mục đó (lần đầu là `~/Pictures/NikonTether`).

@@ -42,7 +42,7 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
 
 ## API của trang quản trị
 
-Phần quản trị của trang (`app/static/admin/`, riêng nút xóa ảnh nằm trong `static/viewer/delete.js`) dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật thẻ **Cài máy ảnh** và nút xóa ảnh; `album: true` trên trang album, với `name` là tên album) và `GET /qrcode.js` (file `app/static/qrcode.js`, chỉ trang quản trị tải).
+Phần quản trị của trang (`app/static/admin/`, riêng nút xóa ảnh nằm trong `static/viewer/delete.js`, trạng thái quản trị trong `static/viewer/admin-state.js` và trạng thái máy ảnh trong `static/viewer/camera.js`) dùng các route dưới đây, cùng với hai route đã có: `GET /api/folder` (trường `local: true` là thứ bật nút bánh răng **Quản trị** và nút xóa ảnh; `album: true` trên trang album, với `name` là tên album) và `GET /qrcode.js` (file `app/static/qrcode.js`, chỉ trang quản trị tải).
 
 `GET /api/folder` trả `{"name": ..., "path": ..., "can_change": ..., "local": ..., "album": ..., "id": ...}`. `path` là đường dẫn đầy đủ trên trang quản trị và `null` ở mọi nơi khác. `can_change` là `true` chỉ trên trang quản trị khi không chạy `--no-ftp`. `id` là tên mà trang dùng để lưu ảnh đã thích (và lựa chọn chỉ xem ảnh đã thích) trong localStorage. Trên trang album đó là mã của album, không đổi khi đổi tên hay đổi link; trên trang quản trị đó là 16 ký tự hex băm từ đường dẫn thư mục.
 

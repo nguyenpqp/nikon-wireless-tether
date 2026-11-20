@@ -54,7 +54,7 @@ Chỉ ảnh xoay: thanh nút, mũi tên, chữ và bảng (i) vẫn đứng th�
 
 Trên điện thoại hoặc máy khác (không phải máy chạy chương trình), thanh trên có nút **Tải ảnh về** để lưu ảnh gốc.
 
-- Trên máy tính và điện thoại Android (Android chưa được thử trên máy thật), ảnh đã tải có dấu ✓ trên nút và ở góc ảnh trong lưới; muốn tải lại thì bấm nút thêm một lần khi nó hiện **Tải lại?**.
+- Trên máy tính và điện thoại Android (Android chưa được thử trên máy thật), ảnh đã tải có dấu ✓ trên nút và ở góc ảnh thu nhỏ, trong lưới lẫn dải ảnh; muốn tải lại thì bấm nút thêm một lần khi nó hiện **Tải lại?**.
 - Trang web không xem được file trong máy, nên dấu ✓ chỉ nhớ đến khi tải lại trang.
 - Trên Android (chưa thử trên máy thật), ảnh tải về nằm trong thư mục Download. Nếu ảnh gốc chưa hiện trên màn hình, nút hiện một khung chữ **Đợi ảnh nét…** trên ảnh, tải ảnh gốc vào màn hình rồi mới tải file về. Sang ảnh khác hay đóng ảnh trong lúc chờ thì thôi, không tự tải nữa.
 - Trên iPhone và iPad, Safari không lưu được file vào app Ảnh, nên nút này không tải file mà hiện khung chữ trên ảnh: **Đợi ảnh nét…** trong lúc ảnh gốc đang về, rồi **Nhấn giữ ảnh để lưu** (chọn **Thêm vào Ảnh**). Menu nhấn giữ chỉ hiện khi ảnh gốc đã tải xong, để không bao giờ lưu nhầm ảnh xem trước 1500px; bấm nút này thì ảnh gốc được tải ngay. Cách này không đánh dấu ✓.
@@ -84,4 +84,4 @@ Chấm thứ hai kèm chữ là máy ảnh, chỉ trên trang quản trị:
 - **FTP tắt**: chạy với `--no-ftp`, hoặc server FTP đang dừng.
 - **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. IP của máy ảnh chỉ hiện trong cửa sổ **Cài máy ảnh**.
 
-Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Đầu trang không có chữ NIKON TETHER, để trạng thái và thư mục có thêm chỗ. Khi xem từng ảnh trên màn hình ngang, hai chấm nằm ở đầu thanh phía trên ảnh. Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).
+Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Khi xem từng ảnh trên màn hình ngang, hai chấm nằm ở đầu thanh phía trên ảnh. Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).

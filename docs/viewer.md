@@ -4,21 +4,21 @@
 
 Trình xem có hai kiểu, đổi bằng hai nút ở đầu trang hoặc phím `g`:
 
-- **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Màn hình ngang thì danh sách thành cột bên phải, hai ảnh mỗi hàng.
+- **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Đầu trang giống hệt Lưới ảnh, nên đổi kiểu xem thì trạng thái và thư mục không xê dịch. Màn hình ngang thì danh sách thành cột bên phải, hai ảnh mỗi hàng. Ảnh nhỏ trong danh sách có cỡ cố định, không to nhỏ theo cửa sổ. Ảnh lớn lấy phần còn lại.
 - **Lưới ảnh**: bấm một ảnh thì ảnh phóng to ra từ ô của nó trên nền tối, hoặc dùng phím mũi tên để đi qua các ô rồi nhấn Enter. Bấm nút ← hoặc ✕ (**Về lưới ảnh**), Esc, nút Back, hoặc trên máy cảm ứng vuốt ảnh lên hay xuống, thì ảnh thu nhỏ về ô của nó trong lưới. Chỉ ảnh lớn chuyển động: lúc ảnh thu về, ô để trống cho tới khi ảnh vào đúng chỗ; lúc ảnh phóng ra, ảnh không đổi giữa chừng, và nếu bản nét hơn đã tải xong thì nó hiện dần lên sau khi ảnh tới chỗ.
 
 Máy tính chạy chương trình mặc định xem từng ảnh, máy khác mặc định xem lưới, và lựa chọn được nhớ theo trình duyệt. Điện thoại, cửa sổ có cạnh ngắn dưới 600 px hoặc cửa sổ hẹp từ 720 px trở xuống luôn dùng lưới.
 
 ## Thanh nút và bảng thông số
 
-Khi xem ảnh to, mọi nút nằm trên một thanh ngang phía trên ảnh (nút ←, tên file, ngày giờ dạng `2026-11-19 · 14:03:22`, nút (i), nút ♥ **Thích**, nút **Tải ảnh về**, nút thùng rác **Xóa ảnh này**, nút xoay, nút mới nhất, nút ✕), nên không có gì che ảnh. Mỗi nút chỉ có hình, rê chuột vào để xem tên. Nút **Tải ảnh về** chỉ có trên máy khác, nút **Xóa ảnh này** chỉ có trên trang quản trị, nút xoay chỉ có trên điện thoại và iPad. Nút ←, nút ✕ và nút mới nhất trên thanh chỉ có khi mở ảnh từ Lưới ảnh; ở kiểu Xem từng ảnh, nút mới nhất nằm ở đầu trang. Nút ← ở đầu thanh và nút ✕ ở cuối thanh làm cùng một việc là đóng ảnh (cả hai tên là **Về lưới ảnh**), để tay nào cũng bấm được. Nút (i) mở bảng thông số (tốc độ, khẩu, ISO, tiêu cự, máy, ống kính, kích thước) đè lên góc ảnh. Bấm lại (i), Esc hoặc bấm chỗ khác để đóng.
+Khi xem ảnh to, mọi nút nằm trên một thanh ngang phía trên ảnh, nên không có gì che ảnh. Nút ← ở đầu thanh. Tên file nằm giữa thanh, tên dài thì bị cắt bớt. Bên phải là ngày giờ dạng `2026-11-19 · 14:03:22` sát nút (i), rồi nút ♥ **Thích**, nút **Tải ảnh về**, nút thùng rác **Xóa ảnh này**, nút xoay, nút mới nhất và nút ✕. Thanh hẹp không đủ chỗ thì tên file nằm giữa các nút hai bên, không còn đúng chính giữa. Mỗi nút chỉ có hình, rê chuột vào để xem tên. Nút **Tải ảnh về** chỉ có trên máy khác, nút **Xóa ảnh này** chỉ có trên trang quản trị, nút xoay chỉ có trên điện thoại và iPad. Nút ←, nút ✕ và nút mới nhất trên thanh chỉ có khi mở ảnh từ Lưới ảnh; ở kiểu Xem từng ảnh, nút mới nhất nằm ở đầu trang. Nút ← ở đầu thanh và nút ✕ ở cuối thanh làm cùng một việc là đóng ảnh (cả hai tên là **Về lưới ảnh**), để tay nào cũng bấm được. Nút (i) mở bảng thông số (tốc độ, khẩu, ISO, tiêu cự, máy, ống kính, kích thước) đè lên góc ảnh. Bấm lại (i), Esc hoặc bấm chỗ khác để đóng.
 
 Nút mới nhất (hai mũi tên lên) mờ và không bấm được khi bạn đang ở ảnh mới nhất (**Đang ở ảnh mới nhất**). Đang xem ảnh cũ thì bấm nó để về ảnh mới nhất (**Về ảnh mới nhất**). Khi có ảnh mới trong lúc bạn đang xem ảnh cũ, nút sáng màu (**Có ảnh mới, bấm để xem**). Ở kiểu Lưới ảnh, nút này sáng lên khi có ảnh mới trong lúc bạn đã cuộn xuống, và bấm thì cuộn lên đầu lưới.
 
 ## Ảnh đã thích
 
 - Khi xem ảnh to, nút ♥ trên thanh đánh dấu ảnh là đã thích, bấm lại thì bỏ thích. Ô của ảnh đã thích có trái tim nhỏ ở góc trên bên trái, trong lưới và trong danh sách ảnh.
-- Trên máy tính có chuột, rê chuột vào một ô trong lưới, hoặc một ảnh nhỏ trong dải ảnh ở kiểu Xem từng ảnh, thì góc trên bên trái hiện viền trái tim. Bấm vào trái tim thì ảnh được thích mà không mở ra. Bấm lại trái tim hồng thì bỏ thích. Bấm chỗ khác trên ô vẫn mở hoặc chọn ảnh như cũ. Lúc đang chọn ảnh để xóa thì trái tim này ẩn đi. Trên điện thoại và máy tính bảng thì vẫn thích ảnh bằng nút ♥ khi xem ảnh to.
+- Trên máy tính có chuột, rê chuột vào một ô trong lưới, hoặc một ảnh nhỏ trong dải ảnh ở kiểu Xem từng ảnh, thì góc trên bên trái hiện viền trái tim. Bấm đúng vào hình trái tim thì ảnh được thích mà không mở ra. Bấm lại trái tim đỏ thì bỏ thích. Bấm chỗ khác trên ô, kể cả ngay sát trái tim, vẫn mở hoặc chọn ảnh như cũ. Lúc đang chọn ảnh để xóa thì trái tim này ẩn đi. Trên điện thoại và máy tính bảng thì vẫn thích ảnh bằng nút ♥ khi xem ảnh to.
 - Nút **Chỉ xem ảnh đã thích** (♥ ở đầu trang) hiện khi đã có ảnh được thích. Bấm nó thì lưới, danh sách và việc chuyển ảnh chỉ đi qua các ảnh đã thích, bấm lại thì xem mọi ảnh. Trong lúc lọc, ảnh mới từ máy ảnh chưa được thích nên chỉ hiện khi tắt lọc. Mở lại trang thì vẫn đang lọc, như kiểu xem và bảng (i), riêng cho từng album, miễn là còn ảnh đã thích.
 - Danh sách ảnh đã thích chỉ nằm trong trình duyệt của người xem (localStorage) và chỉ gồm tên file, riêng cho từng album, hoặc từng thư mục trên máy chạy chương trình. Danh sách không gửi lên máy tính, nên mỗi người xem có danh sách của mình. Đổi tên album hay đổi link album không làm mất danh sách; ảnh bị xóa thì tự rời danh sách. Với trình duyệt, link LAN và link Funnel là hai trang khác nhau, nên ảnh thích ở link này không hiện ở link kia.
 
@@ -82,4 +82,4 @@ Chấm thứ hai kèm chữ là máy ảnh, chỉ trên trang quản trị:
 - **FTP tắt**: chạy với `--no-ftp`, hoặc server FTP đang dừng.
 - **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. IP của máy ảnh chỉ hiện trong cửa sổ **Cài máy ảnh**.
 
-Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Khi xem từng ảnh trên màn hình ngang, cột bên phải bỏ chữ NIKON TETHER để hai chấm nằm ngay hàng đầu. Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).
+Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).

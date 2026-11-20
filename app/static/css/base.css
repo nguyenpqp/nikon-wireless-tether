@@ -14,10 +14,8 @@
   --grad: linear-gradient(135deg, var(--accent) 0%, #4fa3ff 55%, #8b7bff 100%);
   --on-accent: #061420;
   --danger: #d83a56;
-  --like: #fb7185;
+  --like: #e5193a;
   --bar: 44px;
-  /* Wide enough that a 3:2 photo filling the height below the photo bar still fits beside it. */
-  --col: clamp(180px, calc(100vw - 1.5 * (100vh - var(--bar))), min(300px, 30vw));
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }

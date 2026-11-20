@@ -1,6 +1,10 @@
-# Thiết lập máy ảnh Z5II
+# Thiết lập máy ảnh
 
-Menu thực tế có thể khác nhẹ tùy phiên bản firmware, hãy đối chiếu với sách hướng dẫn của Nikon.
+Chương trình dùng với máy Nikon Z có sẵn FTP qua Wi-Fi, như Z9, Z8, Z6III, Z5II, Zf, Z50II và ZR. Các bước dưới đây theo menu **Connect to FTP server** của các máy này. Tên menu có thể khác nhẹ theo dòng máy và firmware, hãy đối chiếu với sách hướng dẫn của Nikon.
+
+Z6, Z7, Z6II và Z7II không có FTP sẵn trong máy và có thể cần bộ phát WT-7. Cách này chưa được thử.
+
+Máy ảnh còn có Server type SFTP và FTPS. Chương trình chỉ nhận FTP thường, nên luôn chọn **FTP**.
 
 ## Cách A: chế độ station (máy ảnh và máy tính cùng router Wi-Fi)
 
@@ -43,7 +47,7 @@ Máy ảnh tự phát Wi-Fi, máy tính nối vào đó và vẫn là nơi chạ
 7. Options > Auto upload: ON, Options > Upload RAW + JPEG as: JPEG only.
 8. Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR **Trong nhà** của album trong cửa sổ **Chia sẻ album** dùng địa chỉ mới.
 
-Tên menu theo sách hướng dẫn Nikon Z5II, có thể khác nhẹ theo firmware.
+Tên menu theo sách hướng dẫn của Nikon, có thể khác nhẹ theo dòng máy và firmware.
 
 ## Máy tính phát Wi-Fi
 

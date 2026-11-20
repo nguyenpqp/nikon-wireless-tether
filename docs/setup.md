@@ -73,7 +73,7 @@ Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 1024) 
 - File tải dở (mất kết nối giữa chừng) bị xóa và không bao giờ vào danh sách.
 - Ảnh thu nhỏ nằm trong thư mục ẩn `.thumbs`, ảnh xem trước cạnh dài 1500px nằm trong thư mục ẩn `.previews`. Trên Windows hai thư mục này được đánh dấu ẩn, để Explorer và phần mềm nhập ảnh bỏ qua. Mỗi ảnh thu nhỏ không quá 15 KB và mỗi ảnh xem trước không quá 200 KB.
 - Ảnh mới từ máy ảnh có ngay ảnh thu nhỏ và ảnh xem trước. Ảnh có sẵn trong thư mục chỉ được làm khi một trình xem cần tới.
-- `.previews` của thư mục đang dùng giữ tối đa `preview_cache_mb` MB (mặc định 1024 MB, khoảng 10.000 ảnh Z5II), `.thumbs` tối đa 256 MB (khoảng 20.000 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa, xem lại thì được làm lại.
+- `.previews` của thư mục đang dùng giữ tối đa `preview_cache_mb` MB (mặc định 1024 MB, khoảng 10.000 ảnh), `.thumbs` tối đa 256 MB (khoảng 20.000 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa, xem lại thì được làm lại.
 - Ảnh gốc không bao giờ bị xóa hay tính vào các mức này.
 
 Trình xem hiện mọi ảnh JPEG có trong thư mục đã chọn, mới nhất ở đầu dải ảnh, và ảnh mới nhất được mở lớn. Ảnh mới từ máy ảnh được thêm vào ngay. Muốn bắt đầu một buổi chụp trống, chọn hoặc tạo một thư mục mới trong hộp thoại khi khởi động.

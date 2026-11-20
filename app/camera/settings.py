@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-# The Z5II's limits on these are unknown, so the rules stay inside what any camera keyboard can type.
+# The cameras' own limits on these are unknown, so the rules stay inside what any camera keyboard can type.
 _USER = re.compile(r"[A-Za-z0-9._-]{1,32}")
 _PASSWORD = re.compile(r"[!-~]{4,32}")
 PASSIVE_MIN = 1024

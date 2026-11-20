@@ -79,7 +79,7 @@ Chấm nhỏ đầu tiên là kết nối của trang tới chương trình trê
 Chấm thứ hai kèm chữ là máy ảnh, chỉ trên trang quản trị:
 
 - **Máy ảnh đang gửi**: máy ảnh đang có phiên FTP mở.
-- **Gửi lần cuối HH:MM**: máy ảnh đã đóng phiên; giờ là lúc ảnh cuối cùng tới. Z5II mở phiên khi có ảnh cần gửi và đóng ngay sau loạt ảnh đó, nên đây là trạng thái bình thường giữa các loạt chụp. Máy ảnh đã đăng nhập mà chưa gửi ảnh nào thì là **Chưa gửi ảnh**.
+- **Gửi lần cuối HH:MM**: máy ảnh đã đóng phiên; giờ là lúc ảnh cuối cùng tới. Máy ảnh mở phiên khi có ảnh cần gửi và đóng ngay sau loạt ảnh đó (Z5II làm vậy), nên đây là trạng thái bình thường giữa các loạt chụp. Máy ảnh đã đăng nhập mà chưa gửi ảnh nào thì là **Chưa gửi ảnh**.
 - **Chưa kết nối**: máy ảnh chưa đăng nhập lần nào từ khi server FTP khởi động, hoặc khởi động lại vì cài đặt FTP vừa đổi.
 - **FTP tắt**: chạy với `--no-ftp`, hoặc server FTP đang dừng.
 - **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. IP của máy ảnh chỉ hiện trong cửa sổ **Cài máy ảnh**.

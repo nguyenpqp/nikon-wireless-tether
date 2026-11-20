@@ -190,7 +190,7 @@ def print_instructions(photo_dir: Path, settings: Settings, addresses: list[str]
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Nhận ảnh JPEG từ Nikon Z5II qua FTP và xem ngay trên trình duyệt.")
+    p = argparse.ArgumentParser(description="Nhận ảnh JPEG từ máy ảnh Nikon Z có FTP qua Wi-Fi (như Z6III, Z5II) và xem ngay trên trình duyệt.")
     p.add_argument("--dir", type=Path, help="thư mục lưu ảnh, bỏ qua hộp thoại chọn thư mục")
     p.add_argument("--no-dialog", action="store_true", help="không hiện hộp thoại chọn thư mục, dùng thư mục lần trước (cho ssh/không có màn hình)")
     saved = "chỉ cho lần chạy này; mặc định: giá trị đã lưu từ trang quản trị, hoặc"

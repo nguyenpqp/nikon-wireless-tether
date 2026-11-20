@@ -70,7 +70,7 @@ Các thread không gọi nhau mà nói chuyện qua sự kiện. `PhotoLibrary._
 ## Ảnh đi từ máy ảnh tới trình duyệt
 
 ```text
-Z5II ──FTP STOR──> _TetherHandler (thread ftp)
+Máy ảnh ─FTP STOR> _TetherHandler (thread ftp)
                      │ unused_path: không ghi đè
                      │ on_file_received
                      ├──────────────────────────────┐

@@ -56,16 +56,7 @@ function clearPhoto() {
 // indexes is ascending and in state.epoch; the photos left keep their order, renumbered from 0.
 function removePhotos({ indexes, next_epoch, total }) {
   const gone = new Set(indexes);
-  const below = (i) => {
-    let lo = 0;
-    let hi = indexes.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (indexes[mid] < i) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
-  };
+  const below = (i) => lowerBound(indexes, i);
   const moved = (i) => (gone.has(i) ? null : i - below(i));
   // A deleted photo's place goes to the next older photo left, or to the oldest when none is older.
   const near = (i) => {

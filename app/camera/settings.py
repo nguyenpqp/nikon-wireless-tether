@@ -73,13 +73,38 @@ def parse_settings(raw: object, ftp_enabled: bool) -> Settings:
         passive = _passive(ftp_raw.get("passive_ports"), errors)
         if not errors:
             ftp = FtpSettings(user, password, port, passive)
-            if port == http_port:
-                errors["ftp.port"] = errors["http_port"] = CONFLICT
-            elif port in ftp.passive_range or http_port in ftp.passive_range:
-                errors["ftp.passive_ports"] = CONFLICT
+            errors |= port_clashes(http_port, ftp)
     if errors:
         raise InvalidSettings(errors)
     return Settings(http_port, ftp, preview_cache_mb)
+
+
+def parse_share_port(value: object, settings: Settings) -> int:
+    """The album port lives apart from Settings, so a clash found at launch shows on the sharing card instead of stopping it."""
+    errors: dict[str, str] = {}
+    port = _port(value, "share_port", errors)
+    if not errors and "share_port" in port_clashes(settings.http_port, settings.ftp, port):
+        errors["share_port"] = CONFLICT
+    if errors:
+        raise InvalidSettings(errors)
+    return port
+
+
+def port_clashes(http_port: int, ftp: FtpSettings | None, share_port: int | None = None) -> dict[str, str]:
+    """Each dialog shows only its own fields, so a clash names every field it involves."""
+    errors: dict[str, str] = {}
+    if ftp is not None:
+        if ftp.port == http_port:
+            errors["ftp.port"] = errors["http_port"] = CONFLICT
+        elif ftp.port in ftp.passive_range:
+            errors["ftp.passive_ports"] = CONFLICT
+        elif http_port in ftp.passive_range:
+            errors["ftp.passive_ports"] = errors["http_port"] = CONFLICT
+    if share_port is not None:
+        taken = {http_port} | (set() if ftp is None else {ftp.port} | set(ftp.passive_range))
+        if share_port in taken:
+            errors["share_port"] = CONFLICT
+    return errors
 
 
 def settings_to_json(settings: Settings) -> dict:

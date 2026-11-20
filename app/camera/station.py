@@ -27,6 +27,7 @@ from .settings import (
     Settings,
     config_values,
     parse_settings,
+    parse_share_port,
     settings_to_json,
 )
 
@@ -177,6 +178,16 @@ class Station:
                 except Exception:
                     log.exception("the new settings run but could not be announced")
             return retired
+        finally:
+            self._applying.release()
+
+    def move_album(self, value: object) -> None:
+        """Raises InvalidSettings or Busy with the old album port still serving, and OSError when the new one cannot be saved."""
+        # Under the settings lock, so a web or FTP port saved meanwhile cannot take the same port.
+        if not self._applying.acquire(blocking=False):
+            raise Busy
+        try:
+            self.share.move(parse_share_port(value, self.settings))
         finally:
             self._applying.release()
 

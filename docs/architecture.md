@@ -20,7 +20,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/library/files.py` | Liệt kê JPEG, kiểm tra JPEG đã tới đủ, so sánh thư mục (`same_dir`), tên file chưa dùng. |
 | `app/library/watcher.py` | `FolderWatcher`, thêm ảnh xuất hiện trong thư mục mà không qua FTP. |
 | `app/library/prerender.py` | `Prerenderer`, làm trước rendition cho ảnh mới tới. |
-| `app/camera/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
+| `app/camera/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. `port_clashes` là nơi duy nhất so các cổng với nhau, cả cổng album (`parse_share_port`). Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
 | `app/camera/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào thư mục cache và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
 | `app/camera/station.py` | `Station` giữ FTP server và server trình xem với cài đặt đang chạy, và đổi chúng khi trang quản trị lưu cài đặt mới. `Camera` và `after()` gom các sự kiện máy ảnh thành trạng thái. |
 | `app/server/servers.py` | `ViewerServer` (trang quản trị trên máy này, trang báo `LAN_PAGE` cho máy khác), `AlbumServer` (cổng album), `RateLimit`, các giới hạn kết nối và trang báo lỗi của album. |
@@ -295,14 +295,14 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 | `last_dir` | `tether.resolve_photo_dir`, đổi thư mục trên trang | Thư mục ảnh lần trước. |
 | `password` | `resolve_password` lần chạy đầu, trang quản trị | Mật khẩu FTP. |
 | `user`, `ftp_port`, `passive_ports`, `http_port`, `preview_cache_mb` | `Station._save` | Cài đặt lưu từ trang quản trị. Chỉ khóa vừa đổi được ghi. |
-| `share_port` | `--share-port`, bật chia sẻ | Cổng album. |
+| `share_port` | `--share-port`, bật chia sẻ, `Share.move` | Cổng album. |
 | `share_on` | `Share._turn_on`, `Share._turn_off` | Chia sẻ đang bật không. |
 | `share_funnel` | `Share._remember` | Cổng mà chương trình đã trỏ Funnel vào, hoặc `null`. |
 | `albums` | `Albums._save_locked` | Mảng `{"id", "name", "folder", "secret", "on"}`, theo thứ tự thêm vào. Thiếu `on` nghĩa là bật. Khóa `share_folder` của bản trước bị xóa lúc khởi động. |
 
 `ConfigFile` là nơi duy nhất ghi file này. Mỗi lần `update` nó đọc lại file (để giữ chỗ người dùng sửa tay trong lúc chương trình chạy), gộp khóa mới, ghi vào `.nikon-tether.json.tmp` với quyền `0600`, đẩy file đó xuống đĩa, `os.replace`, rồi đẩy thư mục xuống đĩa (trừ Windows). Trên macOS việc đẩy dùng `F_FULLFSYNC`, vì `fsync` ở đó chỉ tới bộ nhớ đệm của ổ. Ổ không đẩy được (một số ổ mạng báo `EINVAL` hay `ENOTSUP`) vẫn được ghi như trước, chỉ không có bước đẩy. Một lần tắt hay mất điện giữa chừng vì vậy không để lại file hỏng. Ghi thất bại thì file `.tmp` bị xóa, file cũ giữ nguyên, và `update` báo `OSError` cho nơi gọi. Giá trị mới vẫn nằm trong bộ nhớ, nên lần ghi sau thành công cũng ghi cả nó (ví dụ mật khẩu tự tạo lúc thư mục nhà tạm chỉ cho đọc). Nơi gọi tự quyết cách xử lý. Lúc khởi động (`tether.save_or_warn`), khi album tự thêm, và khi lưu cài đặt FTP thì chương trình chạy tiếp với giá trị trong bộ nhớ và ghi cảnh báo. Đổi thư mục từ trang quản trị trả `"saved": false`. Thao tác chia sẻ trả `500 unsaved`. File rỗng hoặc chỉ có byte 0 lúc khởi động (dấu vết của một lần mất điện) được coi như chưa có, kèm một cảnh báo. File có nội dung nhưng không phải JSON hợp lệ thì chương trình dừng và in lỗi, để chỗ sửa tay bị gõ sai không bị ghi đè và mật khẩu máy ảnh đang dùng không bị đổi. Album có dòng không đọc được thì bị bỏ qua với một cảnh báo trong log, nhưng dòng đó được giữ nguyên trong file ở mỗi lần ghi, để sửa tay được. `on` khác `true` và `false` được đọc là tắt.
 
-`DEFAULTS` trong `tether.py` giữ giá trị mặc định với cùng tên khóa. Với `user`, `password`, `ftp_port`, `passive_ports`, `http_port` và `preview_cache_mb`, cờ dòng lệnh thắng cho lần chạy đó mà không được lưu, rồi tới giá trị đã lưu, rồi mặc định, và kết quả đi qua `parse_settings`. `--dir` và `--share-port` thì được lưu (`last_dir`, `share_port`). `resolve_share_port` tự kiểm tra cổng album, còn `albums` được `_parse_album` kiểm tra từng dòng.
+`DEFAULTS` trong `tether.py` giữ giá trị mặc định với cùng tên khóa. Với `user`, `password`, `ftp_port`, `passive_ports`, `http_port` và `preview_cache_mb`, cờ dòng lệnh thắng cho lần chạy đó mà không được lưu, rồi tới giá trị đã lưu, rồi mặc định, và kết quả đi qua `parse_settings`. `--dir` và `--share-port` thì được lưu (`last_dir`, `share_port`), nên với cổng album giá trị đổi sau cùng thắng, dù bằng cờ hay bằng ô **Cổng album**. Cổng album nằm ngoài `Settings`, để cổng album trùng cổng khác lúc khởi động chỉ hiện trên thẻ chia sẻ. `resolve_share_port` tự kiểm tra cổng album, còn `albums` được `_parse_album` kiểm tra từng dòng.
 
 ## Đổi cài đặt khi đang chạy
 
@@ -310,6 +310,7 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 
 - Cổng trình xem mới được mở trước. Server cũ được trả về cho handler, và handler dừng nó sau khi đã gửi câu trả lời, để trang kịp chuyển sang cổng mới.
 - FTP đổi trên cổng khác thì server mới mở trước, rồi server cũ mới dừng. Trên cùng cổng thì server cũ phải dừng trước, và được mở lại nếu server mới lỗi. Mở lại cũng lỗi thì `_ftp_down` bật và trạng thái máy ảnh là `ftp_down` cho tới một lần lưu thành công.
+- `Station.move_album` đổi cổng album dưới cùng khóa `_applying`. `parse_share_port` so cổng mới với cài đặt đang chạy, rồi `Share.move` mở cổng mới, lưu `share_port`, cho Funnel chuyển theo (`_follow`), và chỉ sau đó mới đóng cổng cũ.
 - Đổi chỗ cổng FTP và cổng trình xem trong một lần lưu bị từ chối với `HELD` (`_refuse_ports_held_by_the_other_server`), vì cổng mới luôn mở trước khi cổng cũ đóng.
 - `_listening_on_loopback` từ chối một cổng đã có chương trình khác nghe trên `127.0.0.1` hoặc `::1`. Nếu không, chương trình đó sẽ trả lời `http://localhost:<cổng>` thay cho trang quản trị. `Share` cũng dùng hàm này cho cổng album, vì Funnel gửi người xem tới `127.0.0.1`.
 

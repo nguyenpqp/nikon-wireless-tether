@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import logging
 import sys
 import threading
@@ -7,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
-from ..camera.station import _listening_on_loopback
+from ..camera.station import _bind, _listening_on_loopback
 from ..server.servers import AlbumServer
 from ..system.config import ConfigFile
 from .albums import Albums, Refusal
@@ -135,6 +136,29 @@ class Share:
         if unsaved is not None:
             raise unsaved
 
+    def move(self, port: int) -> None:
+        """Raises InvalidSettings when the new port cannot be opened and OSError when it cannot be saved, with the old port still serving."""
+        with self._lock:
+            if port == self.port and (self.server is not None or not self.on):
+                return
+            fresh = _bind("share_port", lambda: self._new_server(port)) if self.on else None
+            try:
+                self.config.update(share_port=port)
+            except OSError:
+                if fresh is not None:
+                    fresh.stop()
+                raise
+            old, self.port, self.error = self.server, port, None
+            if fresh is not None:
+                self.server = fresh
+                fresh.start()
+        if fresh is not None:
+            # Funnel moves over before the old port closes, so a remote visitor never meets a closed port.
+            self._follow()
+        if old is not None:
+            old.stop()
+        self.albums.on_change()
+
     def _follow(self) -> Remote:
         """Funnel publishes the album port only while this program answers there, or it would publish whatever else does."""
         with self._funnel_lock:
@@ -160,13 +184,16 @@ class Share:
         if self.server is not None:
             return
         try:
-            # Funnel sends visitors to 127.0.0.1, where another program could otherwise answer beside this one.
-            if _listening_on_loopback(self.port):
-                raise OSError(f"another program listens on localhost:{self.port}")
-            self.server = AlbumServer(self.albums, self.host, self.port)
+            self.server = self._new_server(self.port)
         except OSError as err:
             log.warning("cannot listen for albums on port %s: %s", self.port, err)
             self.error = "port_in_use"
             return
         self.error = None
         self.server.start()
+
+    def _new_server(self, port: int) -> AlbumServer:
+        # Funnel sends visitors to 127.0.0.1, where another program could otherwise answer beside this one.
+        if _listening_on_loopback(port):
+            raise OSError(errno.EADDRINUSE, f"another program listens on localhost:{port}")
+        return AlbumServer(self.albums, self.host, port)

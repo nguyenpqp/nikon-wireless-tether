@@ -199,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--user", help=f"{saved} nikon")
     p.add_argument("--password", help="mật khẩu FTP, chỉ cho lần chạy này (mặc định: đọc hoặc tạo ngẫu nhiên trong ~/.nikon-tether.json)")
     p.add_argument("--passive-ports", type=parse_port_range, help=f"{saved} 60000-60100")
-    p.add_argument("--share-port", type=int, help="cổng cho link album (mặc định: giá trị đã lưu, hoặc 8090)")
+    p.add_argument("--share-port", type=int, help="cổng cho link album, được lưu cho các lần sau như khi đổi ở Chia sẻ album (mặc định: giá trị đã lưu, hoặc 8090)")
     p.add_argument("--no-ftp", action="store_true", help="chỉ chạy trình xem và theo dõi thư mục")
     p.add_argument("--open", action="store_true", help="tự mở trình xem trong trình duyệt khi đã sẵn sàng")
     return p
@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def applied(new: Settings) -> None:
         print("\nĐã áp dụng cài đặt mới từ trang quản trị.")
-        print_instructions(library.directory, new, local_ipv4_addresses(), share_port)
+        print_instructions(library.directory, new, local_ipv4_addresses(), share.port)
 
     albums = Albums(config, library, on_change=lambda: library.notify(ShareChanged()))
     share = Share(config, albums, share_port, local_ipv4_addresses, Tailscale())

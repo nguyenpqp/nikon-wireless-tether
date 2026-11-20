@@ -148,7 +148,8 @@ class AdminFtpSettingsTests(AdminCase):
         cases = [
             ({}, {"port": http_port}, {"ftp.port": "conflict", "http_port": "conflict"}),
             ({}, {"passive_ports": [low, low + 10], "port": low + 5}, {"ftp.passive_ports": "conflict"}),
-            ({"http_port": low}, {}, {"ftp.passive_ports": "conflict"}),
+            # Cài đặt khác holds the web port and Cài máy ảnh the data ports, so each dialog must see its own field marked.
+            ({"http_port": low}, {}, {"ftp.passive_ports": "conflict", "http_port": "conflict"}),
         ]
         for change, ftp_change, errors in cases:
             with self.subTest(change=change, ftp_change=ftp_change):

@@ -47,6 +47,21 @@ class AdminApi:
                 # The page goes to the new port, and nothing else holds this server any more, so it must stop even if the reply failed.
                 retired.stop()
 
+    def _move_album(self, port: object):
+        try:
+            self.server.station.move_album(port)
+        except InvalidSettings as err:
+            self._send_json(400, {"errors": err.errors})
+            return
+        except Busy:
+            self._send(409, b"other settings are still being applied", "text/plain")
+            return
+        except OSError:
+            log.exception("cannot save the album port")
+            self._send(500, b"cannot save the album port, see the terminal", "text/plain")
+            return
+        self._send_json(200, self.server.share.state())
+
     def _act_on_share(self, action: str, body: bytes):
         try:
             raw = json.loads(body)
@@ -54,6 +69,9 @@ class AdminApi:
             raw = None
         if not isinstance(raw, dict):
             self._send(400, b"body must be a JSON object", "text/plain")
+            return
+        if action == "port" and self.server.station is not None:
+            self._move_album(raw.get("port"))
             return
         if action == "albums/add":
             with self._folder_dialog() as open_:

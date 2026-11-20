@@ -125,9 +125,10 @@ class AdminLaunchTests(unittest.TestCase):
     def test_a_launch_stopped_by_another_setting_leaves_the_old_preview_cap_saved(self):
         """A launch that refuses to start must not have rewritten the config the user is about to fix."""
         self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": 1048576, "thumb_cache_mb": 9999}))
-        with mock.patch("tether.CONFIG_PATH", self.config), self.assertRaises(SystemExit):
+        with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.choose_folder") as chooser, self.assertRaises(SystemExit):
             tether.main(["--http-port", str(free_port())])
         self.assertEqual(json.loads(self.config.read_text())["preview_cache_mb"], 1048576)
+        chooser.assert_not_called()
 
 
 if __name__ == "__main__":

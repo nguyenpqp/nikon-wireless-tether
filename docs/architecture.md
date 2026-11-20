@@ -37,7 +37,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/static/` | Giao diện, không framework: `index.html` (HTML), `css/`, `viewer/` (trình xem, trang quản trị và trang album) và `admin/` (menu bánh răng, cài máy ảnh, chia sẻ, cài đặt khác, đổi thư mục), mỗi file một phần. |
 | `app/static/qrcode.js` | qrcode-generator 1.4.4 (MIT), vẽ mã QR trên trang quản trị. |
 
-Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh xem trước đã lưu có hiệu lực. `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.
+Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh thu nhỏ và ảnh xem trước đã lưu có hiệu lực. `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.
 
 ## Thread và thứ chúng dùng chung
 
@@ -126,7 +126,7 @@ Mỗi loại là một `Rendition(dir, size, quality, cap, max_bytes)`:
 | `THUMB` | `.thumbs` | 320 | 82 | 128 MiB, đổi bằng `thumb_cache_mb` (32 đến 512) | 15.000 |
 | `PREVIEW` | `.previews` | 1500 | 85 | 256 MiB, đổi bằng `preview_cache_mb` (100 đến 1024) | 200.000 |
 
-Với ảnh Z5II thật, ảnh thu nhỏ trung bình khoảng 8,6 KB và ảnh xem trước khoảng 113 KB. Nên 128 MiB chứa khoảng 15.000 ảnh thu nhỏ và 256 MiB chứa khoảng 2.300 ảnh xem trước. Mức nhỏ nhất của ảnh thu nhỏ (32 MiB) vẫn giữ hơn 2.000 ảnh sau một lượt trim, kể cả khi mọi file to tới `max_bytes`, nên đủ cho 500 ảnh mới nhất mà `Prerenderer` làm sẵn. `max_bytes` là giới hạn mỗi file, không phải số file, nên không đổi theo mức.
+Đo trên 28 ảnh máy ảnh thật (24 ảnh Z5II, 4 ảnh 10 MB khác), ảnh thu nhỏ trung bình khoảng 8,6 KB và ảnh xem trước khoảng 113 KB. Nên 128 MiB chứa khoảng 15.000 ảnh thu nhỏ và 256 MiB chứa khoảng 2.300 ảnh xem trước. Mức nhỏ nhất của ảnh thu nhỏ (32 MiB) vẫn giữ hơn 2.000 ảnh sau một lượt trim, kể cả khi mọi file to tới `max_bytes`, nên đủ cho 500 ảnh mới nhất mà `Prerenderer` làm sẵn. `max_bytes` là giới hạn mỗi file, không phải số file, nên không đổi theo mức.
 
 Cách làm một file (`PhotoLibrary._render`, `_encoded`):
 

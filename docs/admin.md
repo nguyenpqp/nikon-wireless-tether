@@ -39,7 +39,7 @@ Cổng album nằm trong cửa sổ **Chia sẻ album** (xem [Đổi cổng albu
 Mỗi cửa sổ có nút **Lưu và áp dụng** riêng và chỉ đổi các ô của nó. Lưu ở **Cài máy ảnh** thì FTP server khởi động lại với giá trị mới mà không cần tắt chương trình.
 
 - Máy ảnh đang kết nối bị ngắt và phải đăng nhập lại bằng giá trị mới, nên hãy sửa profile trong máy ảnh.
-- Chỉ đổi dung lượng ảnh xem trước thì FTP không khởi động lại; ảnh xem trước vượt mức mới được xóa dần ở chế độ nền.
+- Chỉ đổi dung lượng ảnh xem trước hay ảnh thu nhỏ thì FTP không khởi động lại; ảnh vượt mức mới được xóa dần ở chế độ nền.
 - Giá trị sai, hoặc cổng đang có chương trình khác dùng, thì báo lỗi ngay dưới ô đó và server cũ vẫn chạy như trước.
 - Cổng trùng **Cổng album** cũng bị từ chối, kể cả khi chia sẻ đang tắt, vì **Bật chia sẻ** sẽ mở đúng cổng đó.
 - Chỉ những giá trị vừa đổi được lưu vào `~/.nikon-tether.json`, và Terminal in lại toàn bộ hướng dẫn với giá trị mới.

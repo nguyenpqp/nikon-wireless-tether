@@ -287,7 +287,7 @@ def _refuse_ports_held_by_the_other_server(old: Settings, new: Settings) -> None
 def _listening_on_loopback(port: int) -> bool:
     """SO_REUSEADDR lets the viewer bind 0.0.0.0 beside a program on 127.0.0.1, and IPv4 never clashes with [::1].
 
-    Either one would then answer http://localhost:<port> in place of this viewer, for the admin page and for --open.
+    Either one would then answer http://localhost:<port> in place of this program.
     """
     for host in ("127.0.0.1", "::1"):
         try:

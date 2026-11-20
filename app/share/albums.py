@@ -109,7 +109,7 @@ class Albums:
         self._thread = threading.Thread(target=self._follow_camera, name="albums", daemon=True)
 
     def start(self) -> None:
-        # Before 2026-11 the shooting folder had its own LAN switch instead of an album; off there means its new album starts off.
+        # Older versions gave the shooting folder its own LAN switch instead of an album; off there means its new album starts off.
         legacy = self.config.get("share_folder")
         with self._lock:
             self._keep_shooting_locked(on=legacy is not False, save=self._merged or legacy is not None, drop=("share_folder",))

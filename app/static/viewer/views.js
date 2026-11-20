@@ -5,10 +5,27 @@ function goLive() {
 
 for (const b of [$("live"), $("live-lb")]) b.onclick = () => (viewName() === "grid" ? grid.scrollTo({ top: 0, behavior: "smooth" }) : goLive());
 
+const wide = matchMedia("(min-aspect-ratio: 4/3)");
+
+// Wide single view puts the status and folder in the photo bar and the header's buttons over the strip, so the photo sits under one row.
+function placeChrome(name) {
+  const side = $("bar").querySelector(".bar-side");
+  const inBar = name === "single" && wide.matches;
+  if (inBar === side.contains($("folder"))) return;
+  if (inBar) {
+    side.append($("status"), $("folder"));
+    $("setup-open").before($("change-folder"));
+  } else {
+    document.querySelector("header h1").after($("status"), $("folder"));
+    $("folder").append($("change-folder"));
+  }
+}
+
 function renderView() {
   const name = viewName();
   const changed = name !== document.body.dataset.view;
   document.body.dataset.view = name;
+  placeChrome(name);
   if (changed) dwell();
   // Browsers keep a displayed full-size JPEG's decoded pixels until the img is cleared.
   if (changed && name === "grid") clearPhoto();

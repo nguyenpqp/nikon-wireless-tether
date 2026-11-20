@@ -36,7 +36,7 @@ body:not([data-view="single"]) #strip { display: none; }
 .thumb {
   position: relative;
   flex: none;
-  width: 108px;
+  width: var(--tile);
   display: flex;
   flex-direction: column;
   min-width: 0;

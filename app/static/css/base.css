@@ -16,6 +16,7 @@
   --danger: #d83a56;
   --like: #e5193a;
   --bar: 44px;
+  --tile: 108px;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }

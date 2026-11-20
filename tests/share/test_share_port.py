@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.camera.settings import parse_settings  # noqa: E402
 from app.camera.station import Station  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
-from tests.share.case import HOST, ShareCase, request, setUpModule  # noqa: E402
+from tests.share.case import ShareCase, request, setUpModule  # noqa: E402
 from tests.support import PASSWORD, USER, free_ports, post_from_viewer, refused, wait_until  # noqa: E402
 
 
@@ -37,9 +37,6 @@ class AlbumPortTests(ShareCase):
 
     def album_path(self) -> str:
         return f"/a/{self.album['secret']}/api/folder"
-
-    def proxy(self) -> str | None:
-        return self.serve().get("Web", {}).get(f"{HOST}:443", {}).get("Handlers", {}).get("/", {}).get("Proxy")
 
     def test_a_new_port_serves_the_albums_and_the_old_one_closes(self):
         """Trong nhà links are http://<ip>:<port>/a/<secret>/, so the state the dialog builds them from must name the new port."""

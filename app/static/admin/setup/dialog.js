@@ -14,11 +14,10 @@ const UNSAVED_TEXT = "Đã áp dụng nhưng chưa ghi được vào file cài �
 function startAdmin() {
   admin.on = true;
   $("admin").hidden = $("delete").hidden = false;
-  // A port change moves the page to the new port with the hash of the dialog it was made in.
-  const reopen = { "#setup": () => openSetup(false), "#other": openOther }[location.hash];
-  if (reopen) {
+  // An admin port change moves the page to the new port with this hash.
+  if (location.hash === "#other") {
     history.replaceState(history.state, "", location.pathname);
-    reopen();
+    openOther();
   } else if (state.total === 0) openSetup(true);
 }
 

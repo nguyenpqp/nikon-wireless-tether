@@ -102,7 +102,7 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 #settings-save, #other-save, #select-delete, #confirm-ok, #share-toggle:not(.on) { font-weight: 700; }
 #settings-save, #other-save, #confirm-ok { box-shadow: 0 8px 24px -8px rgba(79, 163, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
 #settings-save:disabled, #other-save:disabled, #confirm-ok:disabled, #confirm-cancel:disabled { opacity: 0.5; cursor: wait; }
-#settings-note, .note { color: var(--dim); font-size: 13px; }
+.note { color: var(--dim); font-size: 13px; }
 .pill { min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .pill:hover { background: rgba(255, 255, 255, 0.08); }
 .pill:disabled { opacity: 0.5; cursor: wait; }
@@ -124,8 +124,8 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 .album-link a { min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 600 13px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; text-decoration: none; }
 .album-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .album-row .pill.danger { color: var(--danger); }
-#settings-note.error, .note.error { color: var(--warn); }
-#settings-note.done, .note.done { color: var(--ok); }
+.note.error { color: var(--warn); }
+.note.done { color: var(--ok); }
 @media (max-width: 860px) {
   .setup-cols { grid-template-columns: minmax(0, 1fr); }
 }

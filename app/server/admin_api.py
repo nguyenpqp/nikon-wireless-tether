@@ -49,7 +49,7 @@ class AdminApi:
 
     def _move_album(self, port: object):
         try:
-            self.server.station.move_album(port)
+            remote = self.server.station.move_album(port)
         except InvalidSettings as err:
             self._send_json(400, {"errors": err.errors})
             return
@@ -60,7 +60,7 @@ class AdminApi:
             log.exception("cannot save the album port")
             self._send_json(500, {"error": "unsaved"})
             return
-        self._send_json(200, self.server.share.state())
+        self._send_json(200, self.server.share.state(remote))
 
     def _act_on_share(self, action: str, body: bytes):
         try:

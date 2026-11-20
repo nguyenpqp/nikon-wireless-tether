@@ -35,6 +35,7 @@ from .settings import (
 
 if TYPE_CHECKING:
     from ..share.sharing import Share
+    from ..share.tailscale import Remote
 
 log = logging.getLogger(__name__)
 _ADDRESS_IN_USE = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}
@@ -185,13 +186,13 @@ class Station:
         finally:
             self._applying.release()
 
-    def move_album(self, value: object) -> None:
+    def move_album(self, value: object) -> "Remote | None":
         """Raises InvalidSettings or Busy with the old album port still serving, and OSError when the new one cannot be saved."""
         # Under the settings lock, so a web or FTP port saved meanwhile cannot take the same port.
         if not self._applying.acquire(blocking=False):
             raise Busy
         try:
-            self.share.move(parse_share_port(value, self.settings))
+            return self.share.move(parse_share_port(value, self.settings))
         finally:
             self._applying.release()
 

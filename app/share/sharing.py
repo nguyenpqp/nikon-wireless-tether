@@ -136,11 +136,11 @@ class Share:
         if unsaved is not None:
             raise unsaved
 
-    def move(self, port: int) -> None:
+    def move(self, port: int) -> Remote | None:
         """Raises InvalidSettings when the new port cannot be opened and OSError when it cannot be saved, with the old port still serving."""
         with self._lock:
             if port == self.port and (self.server is not None or not self.on):
-                return
+                return None
             fresh = _bind("share_port", lambda: self._new_server(port)) if self.on else None
             try:
                 self.config.update(share_port=port)
@@ -152,12 +152,12 @@ class Share:
             if fresh is not None:
                 self.server = fresh
                 fresh.start()
-        if fresh is not None:
-            # Funnel moves over before the old port closes, so a remote visitor never meets a closed port.
-            self._follow()
+        # Funnel moves over before the old port closes, so a remote visitor never meets a closed port.
+        remote = self._follow() if fresh is not None else None
         if old is not None:
             old.stop()
         self.albums.on_change()
+        return remote
 
     def _follow(self) -> Remote:
         """Funnel publishes the album port only while this program answers there, or it would publish whatever else does."""

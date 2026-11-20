@@ -86,8 +86,7 @@ class FunnelTests(ShareCase):
         self.share.stop()
         self.port = free_port()
         again = self.make_share()
-        proxy = lambda: self.serve().get("Web", {}).get(f"{HOST}:443", {}).get("Handlers", {}).get("/", {}).get("Proxy")
-        self.assertTrue(wait_until(lambda: proxy() == f"http://127.0.0.1:{self.port}"), "the launch re-points Funnel")
+        self.assertTrue(wait_until(lambda: self.proxy() == f"http://127.0.0.1:{self.port}"), "the launch re-points Funnel")
         self.assertEqual(again.state()["remote"]["state"], "on")
         self.assertEqual(self.album_get(f"/a/{album['secret']}/api/folder"), 200)
 

@@ -146,6 +146,9 @@ class ShareCase(unittest.TestCase):
     def serve(self) -> dict:
         return json.loads(self.tailscale_state.read_text())["serve"]
 
+    def proxy(self) -> str | None:
+        return self.serve().get("Web", {}).get(f"{HOST}:443", {}).get("Handlers", {}).get("/", {}).get("Proxy")
+
     def act(self, action: str, body: dict | None = None) -> tuple[int, dict]:
         return post_from_viewer(self.lan.port, f"/api/admin/share/{action}", body=json.dumps(body or {}).encode())
 

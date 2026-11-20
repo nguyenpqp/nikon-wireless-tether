@@ -82,7 +82,8 @@ const endPress = (e) => {
   if (press.axis) {
     if (!up) return;
     const [x0, y0, t0] = press.trail[0];
-    const dt = Math.max(1, e.timeStamp - t0);
+    // Over 40 ms without a move before release counts as stopped, as in Android's VelocityTracker, so a held drag settles.
+    const dt = e.timeStamp - press.trail.at(-1)[2] > 40 ? Infinity : Math.max(1, e.timeStamp - t0);
     if (press.axis === "x") releaseX(last[0] - x, (last[0] - x0) / dt);
     else releaseY(last[1] - y, (last[1] - y0) / dt);
     return;

@@ -69,10 +69,10 @@ class AdminFtpSettingsTests(AdminCase):
         session = self.login(self.raw["ftp"]["port"])
         for kind, key, low, high in ((PREVIEW, "preview_cache_mb", 100, 1024), (THUMB, "thumb_cache_mb", 32, 512)):
             with self.subTest(key):
-                with mock.patch.object(self.library, "set_cap", wraps=self.library.set_cap) as applied:
+                with mock.patch.object(self.library, "set_caps", wraps=self.library.set_caps) as applied:
                     status, body = self.save({key: low})
                 self.assertEqual((status, body["settings"][key]), (200, low))
-                applied.assert_called_once_with(kind, low << 20)
+                applied.assert_called_once_with({kind: low << 20})
                 self.assertEqual(self.saved()[key], low)
                 self.assertEqual(self.save({key: high})[0], 200)
                 for value in (low - 1, high + 1, 0, -1, True, str(high), float(high), None):

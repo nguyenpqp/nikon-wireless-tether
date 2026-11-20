@@ -97,8 +97,7 @@ class Station:
 
     def start(self) -> None:
         """Raises OSError when a port is taken, with nothing left running."""
-        self._set_cap(THUMB, self.settings.thumb_cache_mb)
-        self._set_cap(PREVIEW, self.settings.preview_cache_mb)
+        self._set_caps(_cache_mb(self.settings))
         if self.settings.ftp is not None:
             self.ftp = self._new_ftp(self.settings.ftp)
         try:
@@ -174,10 +173,9 @@ class Station:
             retired = None
             if viewer is not None:
                 retired, self.viewer = self.viewer, viewer
-            if new.thumb_cache_mb != old.thumb_cache_mb:
-                self._set_cap(THUMB, new.thumb_cache_mb)
-            if new.preview_cache_mb != old.preview_cache_mb:
-                self._set_cap(PREVIEW, new.preview_cache_mb)
+            before = _cache_mb(old)
+            if caps := {kind: mb for kind, mb in _cache_mb(new).items() if mb != before[kind]}:
+                self._set_caps(caps)
             self.settings = new
             self._save(old, new)
             if changed:
@@ -207,11 +205,11 @@ class Station:
         except Exception:
             log.exception("the new settings run but could not be announced")
 
-    def _set_cap(self, kind: Rendition, mb: int) -> None:
-        cap = mb << 20
-        self.library.set_cap(kind, cap)
+    def _set_caps(self, mb: dict[Rendition, int]) -> None:
+        caps = {kind: value << 20 for kind, value in mb.items()}
+        self.library.set_caps(caps)
         if self.share is not None:
-            self.share.albums.set_cap(kind, cap)
+            self.share.albums.set_caps(caps)
 
     def _save(self, old: Settings, new: Settings) -> None:
         before, values = config_values(old), config_values(new)
@@ -331,6 +329,10 @@ def _listening_on_loopback(port: int) -> bool:
         except OSError:
             pass
     return False
+
+
+def _cache_mb(settings: Settings) -> dict[Rendition, int]:
+    return {THUMB: settings.thumb_cache_mb, PREVIEW: settings.preview_cache_mb}
 
 
 def _bind(field: str, make):

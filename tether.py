@@ -89,19 +89,16 @@ def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
         saved = config.get(key)
         return DEFAULTS[key] if saved is None else saved
 
-    def cache_mb(key: str, allowed: range):
-        # Older versions allowed larger caches, and a cap brought down is no reason to stop the launch.
-        value = pick(None, key)
-        if isinstance(value, int) and not isinstance(value, bool) and value > allowed[-1]:
-            logging.warning("%s %d is above the new maximum, so it is lowered to %d", key, value, allowed[-1])
-            save_or_warn(config, **{key: allowed[-1]})
-            return allowed[-1]
-        return value
-
+    preview_cache_mb, top = pick(None, "preview_cache_mb"), PREVIEW_CACHE_MB[-1]
+    # Older versions allowed up to 1048576, and a cap brought down is no reason to stop the launch.
+    if isinstance(preview_cache_mb, int) and preview_cache_mb > top:
+        logging.warning("preview_cache_mb %d is above the new maximum, so it is lowered to %d", preview_cache_mb, top)
+        save_or_warn(config, preview_cache_mb=top)
+        preview_cache_mb = top
     raw = {
         "http_port": pick(args.http_port, "http_port"),
-        "preview_cache_mb": cache_mb("preview_cache_mb", PREVIEW_CACHE_MB),
-        "thumb_cache_mb": cache_mb("thumb_cache_mb", THUMB_CACHE_MB),
+        "preview_cache_mb": preview_cache_mb,
+        "thumb_cache_mb": pick(None, "thumb_cache_mb"),
         "ftp": None,
     }
     if not args.no_ftp:

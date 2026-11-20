@@ -115,7 +115,7 @@ class AlbumBoundaryTests(AlbumCase):
         self.assertEqual(self.get(self.link(self.b, "previews/B_0001.JPG"))[0], 200)
         previews = self.b_dir / PREVIEW.dir
         one = (previews / "B_0001.JPG").stat().st_size
-        self.camera.set_cap(PREVIEW, 2 * one)
+        self.camera.set_caps({PREVIEW: 2 * one})
         self.albums.remove(self.b.id)
         self.assertTrue(wait_until(lambda: not any(previews.iterdir())), "10% of a cap of two previews keeps none")
 

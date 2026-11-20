@@ -282,7 +282,7 @@ class CacheFolderTests(AppCase):
             self.assertEqual(self.http_get(f"/previews/DSC_{i:04d}.JPG")[0], 200)
         previews = self.photos_dir / PREVIEW.dir
         one = (previews / "DSC_0000.JPG").stat().st_size
-        self.library.set_cap(PREVIEW, 10 * one)
+        self.library.set_caps({PREVIEW: 10 * one})
         self.assertTrue(wait_until(lambda: len(list(previews.iterdir())) == 6))
 
         self.library.switch(self.root / "elsewhere")

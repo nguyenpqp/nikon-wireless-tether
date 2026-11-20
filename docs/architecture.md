@@ -142,11 +142,11 @@ Cách làm một file (`PhotoLibrary._render`, `_encoded`):
 
 Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào atime và giữ nguyên mtime, vì mtime là thứ `_is_fresh` so với ảnh gốc. `PhotoLibrary.trim` cộng cỡ các file trong mỗi thư mục cache. Vượt `cap` thì nó xóa các file có atime cũ nhất cho tới khi tổng còn dưới `TRIM_TO_FRACTION` (90%) của `cap`.
 
-- Trim chạy trên thread `rendition-trim`, nên không request nào phải chờ. Nó chạy lúc khởi động (`Station.start` đặt mức qua `set_cap`), khi đổi thư mục, khi `set_cap` đổi mức, và khi một file mới đẩy tổng đã biết (`_known_bytes`) qua mức.
+- Trim chạy trên thread `rendition-trim`, nên không request nào phải chờ. Mọi mức đổi cùng một lần gọi `set_caps` dùng chung một lượt trim. Nó chạy lúc khởi động (`Station.start` đặt mức qua `set_caps`), khi đổi thư mục, khi `set_caps` đổi mức, và khi một file mới đẩy tổng đã biết (`_known_bytes`) qua mức.
 - Trim xóa luôn các file `.tmp` bị bỏ lại sau một lần tắt đột ngột hay đầy đĩa.
 - Trim bỏ qua file đang có claim, tức file đang được làm, đang được gửi cho một trình xem hoặc đang bị xóa cùng ảnh gốc.
 - Trim không đi theo `.thumbs` hay `.previews` là symlink, và không đụng tới gì ngoài hai thư mục đó. Ảnh gốc không bao giờ bị xóa hay tính vào mức.
-- Thư viện riêng của từng album nhận cùng hai mức qua `Albums.set_cap`, kể cả album mở sau khi mức đổi.
+- Thư viện riêng của từng album nhận cùng hai mức qua `Albums.set_caps`, kể cả album mở sau khi mức đổi.
 - Thư mục mà một thư viện rời đi (`switch` sang thư mục khác, hay album bị xóa qua `PhotoLibrary.leave`) được trim xuống `LEFT_FOLDER_SHARE` (10%) của mỗi mức, để mỗi thư mục từng mở không giữ đủ cả hai mức mãi. Thư mục chưa mở lần nào trong lần chạy này thì không được trim.
 
 ## Bộ nhớ có giới hạn
@@ -296,7 +296,7 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 | --- | --- | --- |
 | `last_dir` | `tether.resolve_photo_dir`, đổi thư mục trên trang | Thư mục ảnh lần trước. |
 | `password` | `resolve_password` lần chạy đầu, trang quản trị | Mật khẩu FTP. |
-| `user`, `ftp_port`, `passive_ports`, `http_port`, `preview_cache_mb`, `thumb_cache_mb` | `Station._save`, `tether.resolve_settings` | Cài đặt lưu từ trang quản trị. Chỉ khóa vừa đổi được ghi. Lúc khởi động, mức cache lớn hơn mức tối đa mới (bản cũ cho `preview_cache_mb` tới 1048576) được hạ xuống mức tối đa, ghi lại vào file và báo trong log. |
+| `user`, `ftp_port`, `passive_ports`, `http_port`, `preview_cache_mb`, `thumb_cache_mb` | `Station._save`, `tether.resolve_settings` | Cài đặt lưu từ trang quản trị. Chỉ khóa vừa đổi được ghi. Lúc khởi động, `preview_cache_mb` lớn hơn 1024 (bản cũ cho tới 1048576) được hạ xuống 1024, ghi lại vào file và báo trong log. |
 | `share_port` | `--share-port`, bật chia sẻ, `Share.move` | Cổng album. |
 | `share_on` | `Share._turn_on`, `Share._turn_off` | Chia sẻ đang bật không. |
 | `share_funnel` | `Share._remember` | Cổng mà chương trình đã trỏ Funnel vào, hoặc `null`. |

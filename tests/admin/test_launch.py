@@ -87,12 +87,15 @@ class AdminLaunchTests(unittest.TestCase):
         chooser.assert_not_called()
 
     def test_unusable_saved_thumb_cap_names_its_key(self):
-        self.config.write_text(json.dumps({"password": "12345678", "thumb_cache_mb": 31}))
-        with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.choose_folder") as chooser:
-            with self.assertRaises(SystemExit) as ctx:
-                tether.main(["--http-port", str(free_port())])
-        self.assertIn("thumb_cache_mb", str(ctx.exception.code))
-        chooser.assert_not_called()
+        """No version saved a thumb cap above 512, so one there was typed by hand and is refused like any other."""
+        for value in (31, 513):
+            with self.subTest(value):
+                self.config.write_text(json.dumps({"password": "12345678", "thumb_cache_mb": value}))
+                with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.choose_folder") as chooser:
+                    with self.assertRaises(SystemExit) as ctx:
+                        tether.main(["--http-port", str(free_port())])
+                self.assertIn("thumb_cache_mb", str(ctx.exception.code))
+                chooser.assert_not_called()
 
     def test_a_fresh_config_gets_the_default_caps(self):
         http_port = free_port()
@@ -102,7 +105,7 @@ class AdminLaunchTests(unittest.TestCase):
 
     def test_a_cap_saved_above_the_new_maximum_is_lowered_and_the_launch_goes_on(self):
         """Older versions allowed previews up to 1048576 MB, and their users must not find the program refusing to start."""
-        self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": 1048576, "thumb_cache_mb": 9999}))
+        self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": 1048576}))
         http_port = free_port()
         results = []
 
@@ -113,7 +116,7 @@ class AdminLaunchTests(unittest.TestCase):
 
         with self.assertLogs(level="WARNING") as logs:
             self.run_main("--http-port", str(http_port), "--no-ftp", while_running=admin_page)
-        self.assertEqual((results[0]["preview_cache_mb"], results[0]["thumb_cache_mb"]), (1024, 512), "the dialog shows the caps in force")
+        self.assertEqual(results[0]["preview_cache_mb"], 1024, "the dialog shows the cap in force")
         self.assertEqual(results[1], 200, "the dialog still saves")
         saved = json.loads(self.config.read_text())
         self.assertEqual((saved["preview_cache_mb"], saved["thumb_cache_mb"]), (1024, 256), "the lowered cap is written back, so the next launch says nothing")

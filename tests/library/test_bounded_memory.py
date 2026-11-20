@@ -75,7 +75,7 @@ class BoundedMemoryTests(AppCase):
                 originals = {name: (self.photos_dir / name).read_bytes() for name in names}
                 cap = sum(sizes[name] for name in served[-3:])
 
-                self.library.set_cap(kind, cap)
+                self.library.set_caps({kind: cap})
 
                 self.assertTrue(wait_until(lambda: sum(self.on_disk(kind).values()) <= cap))
                 kept = self.on_disk(kind)
@@ -84,7 +84,7 @@ class BoundedMemoryTests(AppCase):
                 self.assertEqual({name: (self.photos_dir / name).read_bytes() for name in names}, originals)
                 self.assertEqual(sorted(self.on_disk(other)), names, "each kind has its own cap")
                 self.assertEqual(self.http_get(f"/{route}/{served[0]}")[0], 200, "a trimmed rendition is made again when asked")
-                self.library.set_cap(kind, kind.cap)
+                self.library.set_caps({kind: kind.cap})
 
     @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "needs a folder the server cannot list")
     def test_a_cache_folder_that_cannot_be_listed_leaves_the_other_one_capped(self):
@@ -98,7 +98,7 @@ class BoundedMemoryTests(AppCase):
         self.addCleanup(thumbs.chmod, 0o755)
         cap = min(self.on_disk(PREVIEW).values())
         with self.assertLogs("app.library", "WARNING"):
-            self.library.set_cap(PREVIEW, cap)
+            self.library.set_caps({PREVIEW: cap})
             self.assertTrue(wait_until(lambda: sum(self.on_disk(PREVIEW).values()) <= cap), self.on_disk(PREVIEW))
 
     def test_every_rendition_fits_its_byte_cap_even_for_the_busiest_photo(self):
@@ -154,7 +154,7 @@ class BoundedMemoryTests(AppCase):
         elsewhere.mkdir()
         (elsewhere / "letter.pdf").write_bytes(b"x" * 1000)
         (self.photos_dir / PREVIEW.dir).symlink_to(elsewhere, target_is_directory=True)
-        self.library.set_cap(PREVIEW, 1)
+        self.library.set_caps({PREVIEW: 1})
         self.library.trim()
         self.assertTrue((elsewhere / "letter.pdf").exists())
 
@@ -162,13 +162,13 @@ class BoundedMemoryTests(AppCase):
         """The trim runs while phones fetch previews, so it must never remove one between finding it and sending it."""
         names = self.seed(2)
         with self.library.rendition(names[0], PREVIEW) as path:
-            self.library.set_cap(PREVIEW, 1)
+            self.library.set_caps({PREVIEW: 1})
             self.library.trim()
             self.assertTrue(path.exists())
         self.library.trim()
         self.assertEqual(self.on_disk(), {})
 
-        self.library.set_cap(PREVIEW, 1)
+        self.library.set_caps({PREVIEW: 1})
         replies, stop = [], threading.Event()
 
         def trim():
@@ -190,7 +190,7 @@ class BoundedMemoryTests(AppCase):
         names = self.seed(8)
         self.assertEqual(self.http_get(f"/previews/{names[0]}")[0], 200)
         cap = 3 * self.on_disk()[names[0]]
-        self.library.set_cap(PREVIEW, cap)
+        self.library.set_caps({PREVIEW: cap})
         for name in names[1:]:
             self.assertEqual(self.http_get(f"/previews/{name}")[0], 200)
         self.assertTrue(wait_until(lambda: sum(self.on_disk().values()) <= cap), self.on_disk())

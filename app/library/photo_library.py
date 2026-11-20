@@ -408,9 +408,10 @@ class PhotoLibrary:
                 _remove_renditions(_rendition_paths(path))
         raise KeyError(name)
 
-    def set_cap(self, kind: Rendition, cap_bytes: int) -> None:
+    def set_caps(self, caps: dict[Rendition, int]) -> None:
+        """Caps changed together share one trim pass, which scans every cache folder."""
         with self._lock:
-            self._caps[kind] = cap_bytes
+            self._caps |= caps
             self._trim_soon_locked()
 
     def _trim_soon_locked(self) -> None:

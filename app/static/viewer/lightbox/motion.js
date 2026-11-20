@@ -73,11 +73,12 @@ function dissolve(from) {
 }
 
 // Firefox and Edge decode a large photo again, at its drawn size, inside the paint that first shows it, so a fade waits out that frame.
-const resumeAfterPaint = (fade) => requestAnimationFrame(() => requestAnimationFrame(() => resume(fade)));
+const resumeAfterPaint = (fade) => requestAnimationFrame(() => requestAnimationFrame(() => release(fade)));
 
-// Reduced motion cuts from the held photo instead of fading it.
-function resume(fade) {
+function release(fade) {
+  if (moving?.anims[0] !== fade) return;
   fade.playbackRate = 1;
+  // Reduced motion asks for no fade, so the held photo goes at once.
   if (calm()) fade.finish();
 }
 
@@ -104,7 +105,7 @@ function letGo({ swapped = false } = {}) {
   img.style.visibility = "";
   const [fade] = moving.anims;
   if (swapped) resumeAfterPaint(fade);
-  else resume(fade);
+  else release(fade);
 }
 
 function flashHint(side) {

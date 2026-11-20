@@ -55,7 +55,7 @@ function openShare() {
 
 $("share-open").onclick = openShare;
 $("share-close").onclick = () => $("share").close();
-closeOnBackdrop($("share"));
+closeOnBackdrop($("share"), () => SHARE_PORT_FORM.edited);
 onClosed($("share"));
 
 async function refreshShare() {

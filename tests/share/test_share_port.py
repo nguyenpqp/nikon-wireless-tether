@@ -28,7 +28,9 @@ class AlbumPortTests(ShareCase):
         self.album = self.add_album(self.a_dir)
 
     def start_station(self) -> None:
-        self.station = Station(self.camera, parse_settings(self.raw, True), self.share.config, lambda: [], host="127.0.0.1", share=self.share)
+        self.applied = mock.Mock()
+        self.station = Station(self.camera, parse_settings(self.raw, True), self.share.config, lambda: [], host="127.0.0.1",
+                               on_applied=self.applied, share=self.share)
         self.station.start()
         self.addCleanup(self.station.stop)
 
@@ -49,6 +51,18 @@ class AlbumPortTests(ShareCase):
         self.assertEqual(request(new, self.album_path())[0], 200)
         self.assertTrue(refused(old), "the old Trong nhà links stop working")
         self.assertEqual(self.saved()["share_port"], new, "the next launch uses it")
+
+    def test_a_moved_port_reprints_the_terminal_instructions(self):
+        """On Windows the printed firewall rule names the album port, and phones cannot reach a port without one."""
+        self.act("on")
+        with socket.create_server(("127.0.0.1", 0)) as other:
+            self.move(other.getsockname()[1])
+        self.move(self.port)
+        self.applied.assert_not_called()
+
+        self.assertEqual(self.move(free_ports(1)[0])[0], 200)
+
+        self.applied.assert_called_once_with(self.station.settings)
 
     def test_funnel_follows_the_album_to_its_new_port(self):
         """The Ở xa link has no port, so it keeps working only if Funnel proxies to the port that now answers."""

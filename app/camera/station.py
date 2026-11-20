@@ -178,10 +178,7 @@ class Station:
             self.settings = new
             self._save(old, new)
             if changed:
-                try:
-                    self.on_applied(new)
-                except Exception:
-                    log.exception("the new settings run but could not be announced")
+                self._announce()
             return retired
         finally:
             self._applying.release()
@@ -192,9 +189,20 @@ class Station:
         if not self._applying.acquire(blocking=False):
             raise Busy
         try:
-            return self.share.move(parse_share_port(value, self.settings))
+            before = self.share.port
+            remote = self.share.move(parse_share_port(value, self.settings))
+            # The Terminal's firewall rules name the album port, and Windows blocks a port without one.
+            if self.share.port != before:
+                self._announce()
+            return remote
         finally:
             self._applying.release()
+
+    def _announce(self) -> None:
+        try:
+            self.on_applied(self.settings)
+        except Exception:
+            log.exception("the new settings run but could not be announced")
 
     def _set_preview_cap(self, mb: int) -> None:
         cap = mb << 20

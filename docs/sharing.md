@@ -58,6 +58,7 @@ Cửa sổ **Chia sẻ album** có ô **Cổng album** (1 đến 65535) và nút
 - Cổng trùng cổng FTP, dải PASV hoặc cổng trang quản trị thì bị từ chối. Cổng đang có chương trình khác dùng cũng vậy. Lỗi hiện ngay dưới ô, và cổng cũ vẫn chạy.
 - Chia sẻ đang tắt thì cổng mới chỉ được lưu, và được mở khi bấm **Bật chia sẻ**. Cổng này vẫn được giữ, nên **Cài máy ảnh** và **Cài đặt khác** không lưu được cổng trùng nó.
 - Cổng mới được lưu vào `share_port` trong `~/.nikon-tether.json`. Không lưu được thì cổng không đổi.
+- Terminal in lại toàn bộ hướng dẫn với cổng mới. Trên Windows, chạy lại lệnh tường lửa cho cổng album mới, không thì điện thoại không mở được link Trong nhà.
 
 Cờ `--share-port` cũng đổi cổng này và cũng được lưu cho các lần sau, nên giá trị đổi sau cùng, dù bằng cờ hay bằng ô, là giá trị được dùng. Khi khởi động, nếu cổng album trùng cổng khác hoặc đang bị chương trình khác dùng, chương trình vẫn chạy bình thường, chỉ cửa sổ chia sẻ báo cổng bận. Funnel do chương trình bật sẽ tự chuyển sang cổng mới khi khởi động lại. Nếu bấm **Tắt chia sẻ** lúc Tailscale đang tắt, Funnel được gỡ ở lần chạy sau.
 

@@ -8,36 +8,43 @@ Trang quản trị trông giống trang album. Nó thêm chấm trạng thái m�
 - **Chọn ảnh để xóa**, chỉ có ở Lưới ảnh.
 - **Cài máy ảnh**.
 - **Chia sẻ album**.
+- **Cài đặt khác**.
 
 Phím mũi tên lên, xuống đi qua các mục, Home và End tới mục đầu và cuối. Esc, Tab hoặc bấm ra ngoài thì menu đóng. Lần bấm ra ngoài đó chỉ đóng menu, không mở ảnh hay bấm nút bên dưới.
 
-**Cài máy ảnh** và **Chia sẻ album** mở thành cửa sổ nổi đè lên trình xem, có nền tối phía sau (trên điện thoại thì phủ cả màn hình). Trình xem bên dưới vẫn nhận ảnh mới. Đóng bằng nút ×, Esc, hoặc bấm vào nền tối. Riêng khi đang sửa cài đặt mà chưa lưu, bấm vào nền tối không đóng, để không mất phần đang gõ. Đóng cửa sổ thì con trỏ bàn phím về lại nút bánh răng.
+**Cài máy ảnh**, **Chia sẻ album** và **Cài đặt khác** mở thành cửa sổ nổi đè lên trình xem, có nền tối phía sau (trên điện thoại thì phủ cả màn hình). Trình xem bên dưới vẫn nhận ảnh mới. Đóng bằng nút ×, Esc, hoặc bấm vào nền tối. Riêng khi đang sửa cài đặt mà chưa lưu, bấm vào nền tối không đóng, để không mất phần đang gõ. Đóng cửa sổ thì con trỏ bàn phím về lại nút bánh răng.
 
 Cửa sổ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở hoặc đã gõ vào phần sửa cài đặt). Khi đã có ảnh, mục **Cài máy ảnh** trong menu bánh răng mở lại cửa sổ. Cửa sổ có:
 
 - Các bước trong menu của máy ảnh, với ba tab: **Cùng router Wi-Fi** (mặc định), **Máy ảnh phát Wi-Fi (Access point)** và **Máy này phát Wi-Fi** (máy tính bật Mobile hotspot trên Windows hoặc Internet Sharing trên macOS, máy ảnh nối vào đó). Trình duyệt nhớ tab đã chọn.
 - Các giá trị cần nhập vào profile FTP, chung cho mọi tab: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi cửa sổ đang mở, danh sách IPv4 tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
 - Trạng thái máy ảnh, cập nhật ngay khi đổi: chưa kết nối, đang kết nối hay đã ngắt (kèm IP và giờ đăng nhập), hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.
-- **Sửa cài đặt**, với các ô sau:
+- **Sửa cài đặt**, chỉ gồm những gì nhập vào máy ảnh:
   - User (1 đến 32 ký tự: chữ không dấu, số, `.` `_` `-`; không dùng `anonymous`, vì pyftpdlib cho tên đó vào với mật khẩu bất kỳ).
   - Password (4 đến 32 ký tự ASCII, không dấu cách).
-  - Cổng FTP, dải cổng PASV (1024 đến 65535), cổng trình xem.
-  - Dung lượng ảnh xem trước (100 đến 1048576 MB).
+  - Cổng FTP, dải cổng PASV (1024 đến 65535).
 
   Giới hạn ký tự của bàn phím máy ảnh chưa được kiểm tra, nên các quy tắc này cố ý chặt.
 
+Cửa sổ **Cài đặt khác** có hai ô:
+
+- **Cổng trang quản trị** (1 đến 65535). Chỉ máy tính này dùng cổng này, ở `http://localhost:<cổng>`. Điện thoại và máy khác mở cổng này chỉ thấy trang báo xin link album.
+- **Dung lượng ảnh xem trước** (100 đến 1048576 MB).
+
+Cổng album nằm trong cửa sổ **Chia sẻ album** (xem [Đổi cổng album](sharing.md#đổi-cổng-album)).
+
 ## Lưu cài đặt
 
-Bấm **Lưu và áp dụng** thì FTP server khởi động lại với giá trị mới mà không cần tắt chương trình.
+Mỗi cửa sổ có nút **Lưu và áp dụng** riêng và chỉ đổi các ô của nó. Lưu ở **Cài máy ảnh** thì FTP server khởi động lại với giá trị mới mà không cần tắt chương trình.
 
 - Máy ảnh đang kết nối bị ngắt và phải đăng nhập lại bằng giá trị mới, nên hãy sửa profile trong máy ảnh.
 - Chỉ đổi dung lượng ảnh xem trước thì FTP không khởi động lại; ảnh xem trước vượt mức mới được xóa dần ở chế độ nền.
 - Giá trị sai, hoặc cổng đang có chương trình khác dùng, thì báo lỗi ngay dưới ô đó và server cũ vẫn chạy như trước.
 - Chỉ những giá trị vừa đổi được lưu vào `~/.nikon-tether.json`, và Terminal in lại toàn bộ hướng dẫn với giá trị mới.
 
-Khi đổi cổng trình xem, cổng mới được mở trước, rồi trang quản trị tự chuyển sang `http://localhost:<cổng mới>`. Cổng cũ được đóng. Link album nằm ở cổng album riêng, nên không đổi.
+Khi đổi cổng trang quản trị, cổng mới được mở trước, rồi trang tự chuyển sang `http://localhost:<cổng mới>` và mở lại cửa sổ **Cài đặt khác**. Cổng cũ được đóng. Link album nằm ở cổng album riêng, nên không đổi.
 
-Ở chế độ `--no-ftp`, cửa sổ chỉ nói rằng FTP đang tắt và cho đổi cổng trình xem và dung lượng ảnh xem trước. Link và mã QR cho điện thoại là link album, trong cửa sổ **Chia sẻ album**.
+Ở chế độ `--no-ftp`, cửa sổ **Cài máy ảnh** chỉ nói rằng FTP đang tắt. Link và mã QR cho điện thoại là link album, trong cửa sổ **Chia sẻ album**.
 
 Giới hạn đã biết:
 

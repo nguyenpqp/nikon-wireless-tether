@@ -14,9 +14,11 @@ const UNSAVED_TEXT = "Đã áp dụng nhưng chưa ghi được vào file cài �
 function startAdmin() {
   admin.on = true;
   $("admin").hidden = $("delete").hidden = false;
-  if (location.hash === "#setup") {
+  // A port change moves the page to the new port with the hash of the dialog it was made in.
+  const reopen = { "#setup": () => openSetup(false), "#other": openOther }[location.hash];
+  if (reopen) {
     history.replaceState(history.state, "", location.pathname);
-    openSetup(false);
+    reopen();
   } else if (state.total === 0) openSetup(true);
 }
 
@@ -52,7 +54,7 @@ setHotspotOs(/Macintosh|Mac OS X/.test(navigator.userAgent) ? "mac" : "windows")
 function openSetup(auto) {
   admin.autoOpened = auto;
   $("setup").showModal();
-  refreshSettings(true);
+  refreshSettings(fillSetup);
 }
 
 const closeSetup = () => $("setup").close();

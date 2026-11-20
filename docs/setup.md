@@ -64,9 +64,9 @@ Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-t
 
 Nếu không ghi được `~/.nikon-tether.json` (thư mục nhà chỉ cho đọc), chương trình vẫn chạy với các giá trị của lần này và in cảnh báo trong log. Lần chạy sau không nhớ chúng, nên mật khẩu tự tạo sẽ khác và phải sửa lại profile trong máy ảnh. Bấm **Đổi thư mục** lúc đó thì trang báo rằng lần chạy sau sẽ không nhớ thư mục mới.
 
-`--user`, `--password`, `--ftp-port`, `--passive-ports` và `--http-port` chỉ có tác dụng cho lần chạy đó và không được lưu. Không có cờ thì chương trình dùng giá trị đã lưu từ trang quản trị (khóa `user`, `password`, `ftp_port`, `passive_ports`, `http_port` trong `~/.nikon-tether.json`), chưa lưu thì dùng mặc định `nikon`, 2121, 60000-60100, 8080.
+`--user`, `--password`, `--ftp-port`, `--passive-ports` và `--http-port` chỉ có tác dụng cho lần chạy đó và không được lưu. Riêng `--share-port` được lưu (khóa `share_port`), như khi đổi **Cổng album** trong cửa sổ **Chia sẻ album**. Không có cờ thì chương trình dùng giá trị đã lưu từ trang quản trị (khóa `user`, `password`, `ftp_port`, `passive_ports`, `http_port` trong `~/.nikon-tether.json`), chưa lưu thì dùng mặc định `nikon`, 2121, 60000-60100, 8080.
 
-Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 1024) không có cờ, chỉ đổi được từ trang quản trị hoặc file cấu hình. Giá trị không hợp lệ (ví dụ sửa tay file cấu hình) làm chương trình dừng và in ra ô nào sai.
+Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 1024) không có cờ, chỉ đổi được ở **Cài đặt khác** trên trang quản trị hoặc trong file cấu hình. Giá trị không hợp lệ (ví dụ sửa tay file cấu hình) làm chương trình dừng và in ra ô nào sai.
 
 ### Ảnh được lưu thế nào
 

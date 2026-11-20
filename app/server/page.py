@@ -40,6 +40,7 @@ SCRIPTS = (
     "admin/setup/dialog.js",
     "admin/setup/addresses.js",
     "admin/setup/form.js",
+    "admin/other.js",
     "viewer/camera.js",
     "admin/share/dialog.js",
     "admin/share/albums.js",

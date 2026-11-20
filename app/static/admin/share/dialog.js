@@ -41,10 +41,15 @@ function richText(parts) {
   return p;
 }
 
+const SHARE_PORT_FORM = { fields: { share_port: ["f-share-port"] }, note: $("share-port-note"), save: $("share-port-save"), edited: false };
+
 function openShare() {
   closeSetup();
+  SHARE_PORT_FORM.edited = false;
+  setNote(SHARE_PORT_FORM, "");
+  showErrors(SHARE_PORT_FORM, {});
   $("share").showModal();
-  refreshSettings(false);
+  refreshSettings();
   refreshShare();
 }
 
@@ -81,6 +86,22 @@ $("album-add").onclick = (e) => shareAction("albums/add", {}, e.currentTarget);
 $("share-toggle").onclick = (e) => shareAction(shareView.data?.on ? "off" : "on", {}, e.currentTarget);
 $("share-check").onclick = (e) => shareAction("on", {}, e.currentTarget);
 
+$("share-port-form").oninput = () => (SHARE_PORT_FORM.edited = true);
+$("share-port-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const before = shareView.data?.port;
+  shareView.acting++;
+  try {
+    const data = await postSettings(SHARE_PORT_FORM, "/api/admin/share/port", { port: portValue("f-share-port") });
+    if (!data) return;
+    SHARE_PORT_FORM.edited = false;
+    renderShare(data);
+    setNote(SHARE_PORT_FORM, data.port === before ? "Đã lưu." : "Đã đổi cổng. Gửi lại link Trong nhà mới cho người nhà.", "done");
+  } finally {
+    shareView.acting--;
+  }
+};
+
 function renderShare(data) {
   shareView.data = data;
   const { on, remote } = data;
@@ -89,7 +110,7 @@ function renderShare(data) {
   toggle.classList.toggle("on", on);
   $("share-text").textContent =
     data.error === "port_in_use"
-      ? `Cổng ${data.port} đang có chương trình khác dùng, nên chưa bật được. Chạy lại tether với --share-port và một cổng khác.`
+      ? `Cổng ${data.port} đang có chương trình khác dùng, nên link album chưa mở được. Đổi Cổng album bên dưới sang cổng khác.`
       : on
         ? "Đang chia sẻ. Gửi link của từng album cho người nhà: link trong nhà khi họ cùng Wi-Fi với máy này, link ở xa khi họ ở nơi khác."
         : "Đang tắt: chưa ai mở được link album.";
@@ -97,6 +118,7 @@ function renderShare(data) {
   box.dataset.state = remote?.state ?? "";
   box.replaceChildren(...(on && remote ? [richText(REMOTE_TEXT[remote.state](remote, data.platform))] : []));
   $("share-check").hidden = !on || remote?.state === "on";
+  if (!SHARE_PORT_FORM.edited) $("f-share-port").value = data.port;
   // Typing a new name must not be undone by a refresh that another change set off.
   if (!document.activeElement.matches("#album-list input")) renderAlbums(data);
 }

@@ -9,17 +9,13 @@ function loadQr() {
   return admin.qr;
 }
 
-async function refreshSettings(withForm) {
+async function refreshSettings(fill) {
   const data = await fetchSettings();
   if (!data) return;
   admin.settings = data.settings;
   admin.addresses = data.addresses;
   renderSetup();
-  if (withForm && !admin.edited) fillSettingsForm();
-  if (data.saved === false) {
-    $("edit").open = true;
-    setNote(UNSAVED_TEXT, "error");
-  }
+  fill?.(data.saved);
   clearInterval(admin.poll);
   admin.poll = setInterval(pollAddresses, 4000);
 }

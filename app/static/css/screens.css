@@ -22,10 +22,10 @@ body.touch:not([data-view="grid"]) #rotate { display: grid; }
   .barbtn { min-width: 44px; height: 44px; }
   /* 40px still fits the 44px header without making it taller. */
   header .barbtn, #folder.local #folder-label { min-width: 40px; height: 40px; }
-  .seg button, .os-pick button, #settings-save, #edit summary, #admin-menu [role="menuitem"] { min-height: 40px; }
+  .seg button, .os-pick button, #settings-save, #other-save, #edit summary, #admin-menu [role="menuitem"] { min-height: 40px; }
 }
 @media (max-height: 500px) {
-  #setup, #share { width: 100%; height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; }
+  #setup, #share, #other { width: 100%; height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; }
   /* A landscape phone's notch and rounded corners sit at the sides. */
   .setup-inner { padding: 16px max(16px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 }

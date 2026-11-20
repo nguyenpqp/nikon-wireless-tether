@@ -33,6 +33,7 @@
       <button id="select-open" type="button" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="12.5" height="12.5" rx="2.5"/><path d="M4.75 8.25l2.25 2.25 4.25-4.5"/></svg><span>Chọn ảnh để xóa</span></button>
       <button id="setup-open" type="button" role="menuitem"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.75 5.25a1 1 0 0 1 1-1h2l1.25-1.75h4l1.25 1.75h2a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/><circle cx="8" cy="8.75" r="2.6"/></svg><span>Cài máy ảnh</span></button>
       <button id="share-open" type="button" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="3.5" r="1.75"/><circle cx="4" cy="8" r="1.75"/><circle cx="12" cy="12.5" r="1.75"/><path d="M5.55 7.15l4.9-2.8M5.55 8.85l4.9 2.8"/></svg><span>Chia sẻ album</span></button>
+      <button id="other-open" type="button" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7"/><circle cx="10.75" cy="4.5" r="1.75"/><circle cx="5.25" cy="11.5" r="1.75"/></svg><span>Cài đặt khác</span></button>
     </div>
   </div>
 </header>
@@ -99,45 +100,33 @@
           </div>
         </div>
         <div class="setup-col">
-          <div class="setup-card">
+          <div class="setup-card ftp-only">
             <details id="edit">
               <summary>Sửa cài đặt</summary>
               <form id="settings-form" novalidate>
-                <div class="ftp-only field">
+                <div class="field">
                   <label for="f-user">User</label>
                   <input id="f-user" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
                   <span class="rule">1 đến 32 ký tự: chữ không dấu, số, dấu . _ -; không dùng anonymous.</span>
                   <span class="err" data-for="ftp.user"></span>
                 </div>
-                <div class="ftp-only field">
+                <div class="field">
                   <label for="f-password">Password</label>
                   <input id="f-password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
                   <span class="rule">4 đến 32 ký tự ASCII: chữ không dấu, số, dấu câu; không dấu cách. Số dễ gõ nhất trên máy ảnh.</span>
                   <span class="err" data-for="ftp.password"></span>
                 </div>
-                <div class="ftp-only field">
+                <div class="field">
                   <label for="f-ftp-port">Cổng FTP (Port)</label>
                   <input id="f-ftp-port" inputmode="numeric" autocomplete="off">
                   <span class="rule">1 đến 65535.</span>
                   <span class="err" data-for="ftp.port"></span>
                 </div>
-                <div class="ftp-only field">
+                <div class="field">
                   <label for="f-passive-low">Dải cổng dữ liệu PASV</label>
                   <span class="pair"><input id="f-passive-low" inputmode="numeric" autocomplete="off" aria-label="Cổng PASV thấp nhất"><span aria-hidden="true">–</span><input id="f-passive-high" inputmode="numeric" autocomplete="off" aria-label="Cổng PASV cao nhất"></span>
                   <span class="rule">1024 đến 65535. Nikon dùng được cổng trong khoảng 32768 đến 61000. Mở đúng dải này trong tường lửa.</span>
                   <span class="err" data-for="ftp.passive_ports"></span>
-                </div>
-                <div class="field">
-                  <label for="f-http-port">Cổng trình xem</label>
-                  <input id="f-http-port" inputmode="numeric" autocomplete="off">
-                  <span class="rule">1 đến 65535. Link album không đổi theo cổng này.</span>
-                  <span class="err" data-for="http_port"></span>
-                </div>
-                <div class="field">
-                  <label for="f-preview-cache">Dung lượng ảnh xem trước (MB)</label>
-                  <input id="f-preview-cache" inputmode="numeric" autocomplete="off">
-                  <span class="rule">100 đến 1048576. Khi thư mục ẩn .previews vượt mức này, ảnh xem trước lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 1024 MB chứa khoảng 10.000 ảnh.</span>
-                  <span class="err" data-for="preview_cache_mb"></span>
                 </div>
                 <div class="form-end">
                   <button id="settings-save" type="submit">Lưu và áp dụng</button>
@@ -171,9 +160,49 @@
             <p id="share-text"></p>
             <div id="share-remote" aria-live="polite"></div>
             <div class="form-end"><button id="share-toggle" class="pill" type="button"></button><button id="share-check" class="pill" type="button" hidden>Kiểm tra lại</button></div>
+            <form id="share-port-form" class="settings" novalidate>
+              <div class="field">
+                <label for="f-share-port">Cổng album</label>
+                <input id="f-share-port" inputmode="numeric" autocomplete="off">
+                <span class="rule">1 đến 65535. Link Trong nhà có cổng này, nên đổi cổng thì link Trong nhà đã gửi không mở được nữa và cần gửi lại link mới. Link Ở xa không có cổng nên không đổi.</span>
+                <span class="err" data-for="share_port"></span>
+              </div>
+              <div class="form-end">
+                <button id="share-port-save" class="pill" type="submit">Đổi cổng</button>
+                <span id="share-port-note" class="note" aria-live="polite"></span>
+              </div>
+            </form>
             <p class="setup-note">Link không đổi khi tắt mở chương trình hay khởi động lại máy. Người nhà chỉ xem được khi máy này bật và đang chạy Nikon Tether. Xem ở xa thì ảnh đi qua mạng nhà, nên tải nhanh hay chậm tùy tốc độ upload của mạng.</p>
           </div>
         </div>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="other" aria-labelledby="other-title">
+    <div class="setup-inner">
+      <div class="setup-head">
+        <h2 id="other-title">Cài đặt khác</h2>
+        <button id="other-close" class="barbtn" type="button" autofocus title="Đóng" aria-label="Đóng phần cài đặt khác"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+      </div>
+      <div class="setup-card">
+        <form id="other-form" class="settings" novalidate>
+          <div class="field">
+            <label for="f-http-port">Cổng trang quản trị</label>
+            <input id="f-http-port" inputmode="numeric" autocomplete="off">
+            <span class="rule">1 đến 65535. Chỉ máy tính này dùng cổng này, ở <span id="v-admin-url"></span>. Đổi cổng thì trang này tự chuyển sang cổng mới. Máy ảnh và link album không dùng cổng này.</span>
+            <span class="err" data-for="http_port"></span>
+          </div>
+          <div class="field">
+            <label for="f-preview-cache">Dung lượng ảnh xem trước (MB)</label>
+            <input id="f-preview-cache" inputmode="numeric" autocomplete="off">
+            <span class="rule">100 đến 1048576. Khi thư mục ẩn .previews vượt mức này, ảnh xem trước lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 1024 MB chứa khoảng 10.000 ảnh.</span>
+            <span class="err" data-for="preview_cache_mb"></span>
+          </div>
+          <div class="form-end">
+            <button id="other-save" class="save" type="submit">Lưu và áp dụng</button>
+            <span id="other-note" class="note" aria-live="polite"></span>
+          </div>
+        </form>
       </div>
     </div>
   </dialog>

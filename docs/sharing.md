@@ -50,7 +50,16 @@ Thiếu bước nào thì cửa sổ chia sẻ nói đúng bước đó, có nú
 
 ## Đổi cổng album
 
-Cổng cho link album đổi bằng `--share-port` (giá trị đó được lưu lại cho các lần sau). Nếu cổng đó trùng cổng khác hoặc đang bị chương trình khác dùng, chương trình vẫn chạy bình thường, chỉ cửa sổ chia sẻ báo cổng bận. Funnel do chương trình bật sẽ tự chuyển sang cổng mới khi khởi động lại. Nếu bấm **Tắt chia sẻ** lúc Tailscale đang tắt, Funnel được gỡ ở lần chạy sau.
+Cửa sổ **Chia sẻ album** có ô **Cổng album** (1 đến 65535) và nút **Đổi cổng**.
+
+- Cổng mới được mở trước, rồi cổng cũ mới đóng. Không cần tắt chương trình.
+- Link **Trong nhà** và mã QR của nó theo cổng mới ngay. Link Trong nhà đã gửi trước đó không mở được nữa, nên cần gửi lại.
+- Link **Ở xa** không có cổng, nên không đổi. Nếu Funnel của chương trình đang bật, nó được chuyển sang cổng mới trước khi cổng cũ đóng.
+- Cổng trùng cổng FTP, dải PASV hoặc cổng trang quản trị thì bị từ chối. Cổng đang có chương trình khác dùng cũng vậy. Lỗi hiện ngay dưới ô, và cổng cũ vẫn chạy.
+- Chia sẻ đang tắt thì cổng mới chỉ được lưu, và được mở khi bấm **Bật chia sẻ**.
+- Cổng mới được lưu vào `share_port` trong `~/.nikon-tether.json`. Không lưu được thì cổng không đổi.
+
+Cờ `--share-port` cũng đổi cổng này và cũng được lưu cho các lần sau, nên giá trị đổi sau cùng, dù bằng cờ hay bằng ô, là giá trị được dùng. Khi khởi động, nếu cổng album trùng cổng khác hoặc đang bị chương trình khác dùng, chương trình vẫn chạy bình thường, chỉ cửa sổ chia sẻ báo cổng bận. Funnel do chương trình bật sẽ tự chuyển sang cổng mới khi khởi động lại. Nếu bấm **Tắt chia sẻ** lúc Tailscale đang tắt, Funnel được gỡ ở lần chạy sau.
 
 ## An toàn
 

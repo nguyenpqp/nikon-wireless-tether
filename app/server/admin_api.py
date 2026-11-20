@@ -16,7 +16,7 @@ class AdminApi:
         self._send_json(200, self.server.station.admin_settings())
 
     def _send_camera(self, tail: str):
-        self._send_json(200, {"camera": self.server.station.camera_status(detail=True)})
+        self._send_json(200, {"camera": self.server.station.camera_status()})
 
     def _send_share(self, tail: str):
         self._send_json(200, self.server.share.state())

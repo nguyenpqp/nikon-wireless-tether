@@ -55,7 +55,7 @@ class EventStream:
             camera = None
             # An album visitor is not on the camera's network, and the album may not be the camera's folder.
             if station is not None and admin:
-                camera = station.camera_status(detail=True)
+                camera = station.camera_status()
                 self._write_event("camera", camera)
             while True:
                 try:
@@ -80,7 +80,7 @@ class EventStream:
                     continue
                 if isinstance(item, CameraChanged):
                     # Most changes leave a stream's status as it was.
-                    if camera is None or (status := station.camera_status(detail=True)) == camera:
+                    if camera is None or (status := station.camera_status()) == camera:
                         continue
                     event, data = "camera", status
                     camera = status

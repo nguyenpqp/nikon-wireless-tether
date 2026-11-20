@@ -114,8 +114,7 @@ class Station:
     def admin_settings(self) -> dict:
         return {"settings": settings_to_json(self.settings), "addresses": self.addresses(), "saved": not self._unsaved}
 
-    def camera_status(self, detail: bool) -> dict:
-        """detail adds the camera's IP and a failed login, which only the admin sees."""
+    def camera_status(self) -> dict:
         camera = self.camera
         if self.settings.ftp is None:
             state = "ftp_off"
@@ -123,14 +122,14 @@ class Station:
             state = "ftp_down"
         elif camera.sessions:
             state = "connected"
-        elif detail and camera.failed is not None:
+        elif camera.failed is not None:
             state = "login_failed"
         elif camera.login is not None:
             state = "idle"
         else:
             state = "none"
         status = {"state": state, "last_sent": camera.last_sent}
-        if detail and state in ("connected", "idle"):
+        if state in ("connected", "idle"):
             status |= {"ip": camera.login.ip, "at": camera.login.at}
         elif state == "login_failed":
             status |= {"ip": camera.failed.ip, "at": camera.failed.at, "wrong": camera.failed.wrong}

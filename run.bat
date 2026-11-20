@@ -2,11 +2,14 @@
 setlocal
 cd /d "%~dp0"
 
+set "CHECK=import sys; v = sys.version_info; sys.exit(1) if v[:2] < (3, 10) or v[0] != 3 else print(v.major, v.minor, sep=chr(46))"
+
+rem The py launcher picks the newest Python 3 installed; python on PATH is the fallback.
 set "PY="
-py -3 -c "import sys; sys.exit(sys.version_info < (3,10))" >nul 2>&1
+py -3 -c "%CHECK%" >nul 2>&1
 if not errorlevel 1 set "PY=py -3"
 if not defined PY (
-  python -c "import sys; sys.exit(sys.version_info < (3,10))" >nul 2>&1
+  python -c "%CHECK%" >nul 2>&1
   if not errorlevel 1 set "PY=python"
 )
 if not defined PY (
@@ -15,11 +18,14 @@ if not defined PY (
   goto :fail
 )
 
-if not exist ".venv\Scripts\python.exe" (
+rem A .venv whose Python was removed or is too old no longer runs, so it is built again.
+".venv\Scripts\python.exe" -c "%CHECK%" >nul 2>&1
+if errorlevel 1 (
   echo Dang tao moi truong .venv ...
-  %PY% -m venv .venv
+  %PY% -m venv --clear .venv
   if errorlevel 1 goto :fail
 )
+for /f %%v in ('".venv\Scripts\python.exe" -c "%CHECK%"') do echo Dung Python %%v trong .venv.
 
 fc /b requirements.txt ".venv\requirements.installed" >nul 2>&1
 if errorlevel 1 (

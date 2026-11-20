@@ -4,7 +4,9 @@
 
 Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows). Cần Python 3.10 trở lên.
 
+- Script tự chọn bản Python 3.10 trở lên mới nhất trên máy (Windows: bản mà `py -3` chọn) và in ra bản đang dùng.
 - Lần đầu script tự tạo `.venv` và cài thư viện, cần internet và mất vài phút. Các lần sau chạy ngay.
+- Nếu Python trong `.venv` không còn chạy được, ví dụ sau khi nâng cấp Python bằng Homebrew, script tự tạo lại `.venv` và cài lại thư viện.
 - Mac: nếu macOS cảnh báo không mở được file, bấm chuột phải vào `run.command` > Open > Open (chỉ cần một lần).
 - Trình duyệt tự mở trình xem trên chính máy tính đó, kèm cửa sổ **Cài máy ảnh** nổi trên trình xem (xem [Trang trên máy tính chạy chương trình](admin.md)).
 - Cửa sổ Terminal/CMD phải để mở suốt buổi chụp. Đóng cửa sổ hoặc nhấn Ctrl+C để dừng.

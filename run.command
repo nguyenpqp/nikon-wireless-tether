@@ -1,6 +1,8 @@
 #!/bin/bash
 cd "$(dirname "$0")" || exit 1
 
+MIN_MINOR=10
+
 fail() {
   echo
   echo "$1"
@@ -8,22 +10,32 @@ fail() {
   exit 1
 }
 
+# Prints the minor version of a Python 3 that is at least 3.MIN_MINOR, and fails for anything else.
+minor_of() {
+  "$1" -c "import sys; v = sys.version_info; sys.exit(1) if v[:2] < (3, $MIN_MINOR) or v[0] != 3 else print(v[1])" 2>/dev/null
+}
+
 PY=""
-for candidate in python3.13 python3.12 python3.11 python3.10 python3; do
-  if command -v "$candidate" >/dev/null 2>&1 \
-    && "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+BEST=-1
+for candidate in python3 python3.{30..10} /opt/homebrew/bin/python3 /usr/local/bin/python3 \
+  /Library/Frameworks/Python.framework/Versions/Current/bin/python3; do
+  command -v "$candidate" >/dev/null 2>&1 || continue
+  minor=$(minor_of "$candidate") || continue
+  if [ "$minor" -gt "$BEST" ]; then
     PY=$candidate
-    break
+    BEST=$minor
   fi
 done
-[ -n "$PY" ] || fail "Không tìm thấy Python 3.10 trở lên.
-Cài từ https://www.python.org/downloads/ hoặc chạy: brew install python@3.12
+[ -n "$PY" ] || fail "Không tìm thấy Python 3.$MIN_MINOR trở lên.
+Cài từ https://www.python.org/downloads/ hoặc chạy: brew install python
 Rồi bấm đúp run.command lại."
 
-if [ ! -x .venv/bin/python ]; then
-  echo "Đang tạo môi trường .venv ..."
-  "$PY" -m venv .venv || fail "Không tạo được .venv."
+# A .venv whose Python was upgraded away or is too old no longer runs, so it is built again.
+if ! minor_of .venv/bin/python >/dev/null; then
+  echo "Đang tạo môi trường .venv bằng Python 3.$BEST ..."
+  "$PY" -m venv --clear .venv || fail "Không tạo được .venv."
 fi
+echo "Dùng Python 3.$(minor_of .venv/bin/python) trong .venv."
 
 if ! cmp -s requirements.txt .venv/requirements.installed; then
   echo "Đang cài thư viện (cần internet) ..."

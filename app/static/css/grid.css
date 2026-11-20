@@ -18,7 +18,7 @@
 [data-view="grid"] #frame { display: none; }
 body:not([data-view="single"]) #strip { display: none; }
 /* The browser paints its tap highlight above everything, so it would sit on the photo flying out of the tile. */
-#grid .thumb { width: auto; -webkit-tap-highlight-color: transparent; }
+#grid .thumb { -webkit-tap-highlight-color: transparent; }
 #grid .thumb.fresh { animation: fresh 2s ease-out; }
 @keyframes fresh { from { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(125, 211, 252, 0.5); } }
 #strip {

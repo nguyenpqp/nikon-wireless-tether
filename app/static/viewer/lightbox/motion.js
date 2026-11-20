@@ -63,6 +63,10 @@ function dissolve(from) {
   // Slower and even, since a blurred copy that mostly vanishes in its first frames reads as a jump to the sharp one.
   fadePeek({ duration: 2 * MOTION_MS, easing: "ease-in-out" });
   moving.dissolve = true;
+  // Firefox decodes a large photo again, at its drawn size, inside the paint that first shows it, so the fade waits out that frame.
+  const [fade] = moving.anims;
+  fade.playbackRate = 0;
+  requestAnimationFrame(() => requestAnimationFrame(() => (fade.playbackRate = 1)));
 }
 
 function fadePeek(timing = { duration: MOTION_MS, easing: EASE }) {

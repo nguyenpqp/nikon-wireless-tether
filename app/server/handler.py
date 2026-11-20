@@ -9,7 +9,6 @@ import socket
 from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler
-from pathlib import Path
 from typing import TYPE_CHECKING, BinaryIO
 
 from ..library.model import PREVIEW, THUMB
@@ -25,8 +24,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-STATIC = Path(__file__).parent.parent / "static"
-QR_SCRIPT = STATIC / "qrcode.js"
+QR_SCRIPT = page.STATIC / "qrcode.js"
 IDLE_SECONDS = 60
 BODY_MAX = 65536
 # Deleting every photo of a large folder at once lists each index.

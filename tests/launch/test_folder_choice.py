@@ -3,7 +3,6 @@ from __future__ import annotations
 import http.client
 import io
 import json
-import os
 import socket
 import sys
 import tempfile

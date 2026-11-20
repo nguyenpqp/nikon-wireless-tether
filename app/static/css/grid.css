@@ -80,15 +80,31 @@ body.client .thumb.got::after {
   font-weight: 700;
 }
 /* Top left, where the selection circle sits, so the heart steps aside while picking photos. */
-body:not(.selecting) .thumb.liked::before {
-  content: "";
+.thumb-heart {
+  display: none;
   position: absolute;
-  top: 4px;
-  left: 4px;
+  top: 0;
+  left: 0;
   width: 18px;
   height: 18px;
+  padding: 4px;
+  box-sizing: content-box;
+  transform-origin: 13px 13px;
   filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.5));
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20.3l-1.3-1.2C6 14.9 3 12.2 3 8.8 3 6.1 5.1 4 7.8 4c1.5 0 3 .7 4.2 1.8C13.2 4.7 14.7 4 16.2 4 18.9 4 21 6.1 21 8.8c0 3.4-3 6.1-7.7 10.3L12 20.3z' fill='%23fb7185'/%3E%3C/svg%3E") center / contain no-repeat;
+  background: center / contain no-repeat content-box;
+  pointer-events: none;
+}
+body:not(.selecting) .thumb.liked .thumb-heart {
+  display: block;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20.3l-1.3-1.2C6 14.9 3 12.2 3 8.8 3 6.1 5.1 4 7.8 4c1.5 0 3 .7 4.2 1.8C13.2 4.7 14.7 4 16.2 4 18.9 4 21 6.1 21 8.8c0 3.4-3 6.1-7.7 10.3L12 20.3z' fill='%23fb7185'/%3E%3C/svg%3E");
+}
+/* A touch screen has no hover to show the outline first, so there the heart is only a badge. The wider padding is for the mouse to find it. */
+@media (hover: hover) and (pointer: fine) {
+  body:not(.selecting) #grid .thumb:hover .thumb-heart { display: block; padding: 4px 10px 10px 4px; pointer-events: auto; }
+  #grid .thumb:hover:not(.liked) .thumb-heart {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20.3l-1.3-1.2C6 14.9 3 12.2 3 8.8 3 6.1 5.1 4 7.8 4c1.5 0 3 .7 4.2 1.8C13.2 4.7 14.7 4 16.2 4 18.9 4 21 6.1 21 8.8c0 3.4-3 6.1-7.7 10.3L12 20.3z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
+  #grid .thumb-heart:hover { transform: scale(1.15); }
 }
 .thumb.sel .name { color: var(--text); }
 #grid:has(.thumb:focus-visible) .thumb.sel:not(:focus-visible) .name { color: var(--dim); }

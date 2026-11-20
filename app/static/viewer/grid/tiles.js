@@ -46,13 +46,17 @@ function tileList(el, pick) {
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = p ? p.name.replace(/\.[^.]*$/, "") : " ";
+    b.append(t, name);
     if (p) {
       b.title = p.name;
       t.dataset.src = thumbUrl(p);
       if (downloaded.has(downloadKey(p))) b.classList.add("got");
+      const heart = document.createElement("span");
+      heart.className = "thumb-heart";
+      heart.setAttribute("aria-hidden", "true");
+      b.append(heart);
     } else b.dataset.placeholder = "";
     paint(b, i);
-    b.append(t, name);
     b.onclick = (e) => pick(i, e);
     return b;
   }
@@ -254,6 +258,9 @@ function spacer() {
   return s;
 }
 
-const gridList = tileList(grid, (i, e) => (sel.on ? pickTile(i, e.shiftKey) : openFromGrid(i)));
+// The tile is itself a button, so its heart is a span in it; the keyboard likes from the opened photo's bar instead.
+const gridList = tileList(grid, (i, e) => (e.target.closest(".thumb-heart") ? toggleLike(state.photos[i]) : sel.on ? pickTile(i, e.shiftKey) : openFromGrid(i)));
+// A mouse down would focus the tile, and the arrow keys start from the focused tile.
+grid.addEventListener("mousedown", (e) => e.target.closest(".thumb-heart") && e.preventDefault());
 const stripList = tileList($("strip"), (i) => select(i));
 const lists = [gridList, stripList];

@@ -206,6 +206,6 @@ function intoTile(showGrid) {
   run(fly(from, to ?? from, from.src, from.size, !to), () => {
     to?.img.classList.remove("backdrop-only");
     hideGhost();
-    img.removeAttribute("src");
+    if (img.hidden) img.removeAttribute("src");
   });
 }

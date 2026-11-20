@@ -65,7 +65,7 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 | `ftp.password` | 4 đến 32 ký tự ASCII in được từ `!` (0x21) tới `~` (0x7E), tức không có dấu cách |
 | `ftp.passive_ports` | mảng `[thấp, cao]`, 1024 ≤ thấp ≤ cao ≤ 65535 |
 | `preview_cache_mb` | số nguyên MB từ 100 đến 1048576, có cả khi `ftp` là `null`; đổi nó không khởi động lại FTP |
-| giữa các trường | `ftp.port` khác `http_port`; cả hai nằm ngoài dải PASV. `http_port` trong dải PASV thì cả `http_port` và `ftp.passive_ports` báo `conflict`, vì hai ô nằm ở hai cửa sổ khác nhau |
+| giữa các trường | `ftp.port` khác `http_port`; cả hai nằm ngoài dải PASV. `http_port` trong dải PASV thì cả `http_port` và `ftp.passive_ports` báo `conflict`, vì hai ô nằm ở hai cửa sổ khác nhau. Không ô nào được trùng cổng album (`share_port`), kể cả khi chia sẻ đang tắt; ô trùng báo `conflict`. Cổng album đã trùng từ lúc khởi động thì không chặn lần lưu, miễn lần lưu không tạo chỗ trùng mới |
 
 `GET /api/admin/settings` trả `200`:
 

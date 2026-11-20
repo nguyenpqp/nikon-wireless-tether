@@ -101,9 +101,12 @@ def port_clashes(http_port: int, ftp: FtpSettings | None, share_port: int | None
         elif http_port in ftp.passive_range:
             errors["ftp.passive_ports"] = errors["http_port"] = CONFLICT
     if share_port is not None:
-        taken = {http_port} | (set() if ftp is None else {ftp.port} | set(ftp.passive_range))
-        if share_port in taken:
-            errors["share_port"] = CONFLICT
+        if share_port == http_port:
+            errors["share_port"] = errors["http_port"] = CONFLICT
+        elif ftp is not None and share_port == ftp.port:
+            errors["share_port"] = errors["ftp.port"] = CONFLICT
+        elif ftp is not None and share_port in ftp.passive_range:
+            errors["share_port"] = errors["ftp.passive_ports"] = CONFLICT
     return errors
 
 

@@ -119,6 +119,42 @@ class AlbumPortTests(ShareCase):
         self.assertEqual(request(new, self.album_path())[0], 200)
         self.assertTrue(wait_until(lambda: self.proxy() == f"http://127.0.0.1:{new}"))
 
+    def save_settings(self, change: dict, ftp_change: dict | None = None) -> tuple[int, dict | bytes]:
+        raw = {**self.raw, **change, "ftp": {**self.raw["ftp"], **(ftp_change or {})}}
+        return post_from_viewer(self.station.viewer.port, "/api/admin/settings", body=json.dumps(raw).encode())
+
+    def assert_settings_refuse_the_album_port(self):
+        """Each field sits in another dialog than Cổng album, so the error must land on the field just typed."""
+        cases = (
+            ({"http_port": self.port}, None, "http_port"),
+            ({}, {"port": self.port}, "ftp.port"),
+            ({}, {"passive_ports": [self.port - 1, self.port + 1]}, "ftp.passive_ports"),
+        )
+        for change, ftp_change, field in cases:
+            with self.subTest(field):
+                self.assertEqual(self.save_settings(change, ftp_change), (400, {"errors": {field: "conflict"}}))
+        self.assertEqual(self.station.settings, parse_settings(self.raw, True))
+        self.assertNotIn("http_port", self.saved())
+
+    def test_settings_cannot_take_the_album_port(self):
+        self.act("on")
+        self.assert_settings_refuse_the_album_port()
+        self.assertEqual(request(self.port, self.album_path())[0], 200)
+
+    def test_settings_cannot_take_the_album_port_while_sharing_is_off(self):
+        """Bật chia sẻ opens the saved album port, which would then fail on a port the settings took meanwhile."""
+        self.assert_settings_refuse_the_album_port()
+
+    def test_a_clash_from_launch_does_not_block_other_settings(self):
+        """At launch the album port may already clash, shown on the sharing card; fixing an unrelated value must still save."""
+        self.station.stop()
+        self.raw["http_port"] = self.port
+        self.start_station()
+
+        status, body = self.save_settings({"preview_cache_mb": 100})
+
+        self.assertEqual((status, body["settings"]["preview_cache_mb"]), (200, 100))
+
     def test_a_port_that_cannot_be_saved_is_not_used(self):
         """The next launch would go back to the old port, breaking the Trong nhà links sent in between."""
         self.act("on")

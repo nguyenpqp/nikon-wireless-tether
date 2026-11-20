@@ -16,6 +16,7 @@ from ..server.servers import ViewerServer
 from ..system.config import ConfigFile
 from .ftp import CameraEvent, Disconnected, FtpService, LoggedIn, LoginFailed, Uploaded
 from .settings import (
+    CONFLICT,
     FOLDER_MISSING,
     FTP_DOWN,
     HELD,
@@ -28,6 +29,7 @@ from .settings import (
     config_values,
     parse_settings,
     parse_share_port,
+    port_clashes,
     settings_to_json,
 )
 
@@ -151,6 +153,8 @@ class Station:
             if not changed and not self._unsaved:
                 return None
             _refuse_ports_held_by_the_other_server(old, new)
+            if self.share is not None:
+                _refuse_the_album_port(old, new, self.share.port)
             if restart_ftp and not self.library.directory.is_dir():
                 raise InvalidSettings({"": FOLDER_MISSING})
             viewer = None
@@ -293,6 +297,14 @@ def _refuse_ports_held_by_the_other_server(old: Settings, new: Settings) -> None
         held["ftp.port"] = HELD
     if held:
         raise InvalidSettings(held)
+
+
+def _refuse_the_album_port(old: Settings, new: Settings, share_port: int) -> None:
+    """Sharing off still keeps its port for Bật chia sẻ, and a clash already there at launch shows on the sharing card instead."""
+    before = port_clashes(old.http_port, old.ftp, share_port)
+    taken = port_clashes(new.http_port, new.ftp, share_port).keys() - before.keys() - {"share_port"}
+    if taken:
+        raise InvalidSettings(dict.fromkeys(taken, CONFLICT))
 
 
 def _listening_on_loopback(port: int) -> bool:

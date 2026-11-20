@@ -1,5 +1,5 @@
 const ERROR_TEXT = {
-  conflict: "Trùng với một cổng khác trong cài đặt.",
+  conflict: "Trùng với một cổng khác của chương trình. Cổng FTP, dải PASV, cổng trang quản trị và Cổng album phải khác nhau.",
   held: "Chương trình đang dùng cổng này cho phần còn lại. Đổi cổng kia trước, lưu, rồi đổi cổng này.",
   in_use: "Cổng này đang có chương trình khác dùng. Chọn cổng khác.",
   unavailable: "Không mở được cổng này (bị chặn hoặc cần quyền quản trị).",

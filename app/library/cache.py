@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -20,6 +21,8 @@ TRIM_TO_FRACTION = 0.9
 # so a large album browsed by visitors cannot push out the shoot that is coming in, nor the shoot every album.
 CAMERA_FOLDER_SHARE = 0.5
 _KEY = re.compile(r"[0-9a-f]{16}")
+# A render writes its .tmp in well under this; another copy of the program sharing the folder holds no claim here to protect it.
+PARTIAL_STALE_SECONDS = 60
 
 
 @dataclass
@@ -106,7 +109,8 @@ class RenditionCache:
         with self._sweeping:
             left = {kind: self._trim_kind(kind, 0, None) for kind in RENDITIONS}
             with self._lock:
-                self._known |= left
+                # Renders that finished during the sweep are in neither count, so the next one recounts.
+                self._known = dict.fromkeys(RENDITIONS)
         log.info("cleared the cached renditions")
         return left
 
@@ -164,12 +168,13 @@ class RenditionCache:
                         if not entry.is_file(follow_symlinks=False):
                             continue
                         path = folder / entry.name
-                        if entry.name.endswith(_PARTIAL):
-                            partials.append(path)
-                            continue
                         try:
                             stat = entry.stat(follow_symlinks=False)
                         except OSError:
+                            continue
+                        if entry.name.endswith(_PARTIAL):
+                            if stat.st_mtime < time.time() - PARTIAL_STALE_SECONDS:
+                                partials.append(path)
                             continue
                         found.append(_Cached(stat.st_atime_ns, path, stat.st_size))
             except FileNotFoundError:
@@ -197,6 +202,8 @@ def _claim_key(target: Path) -> str:
 
 def _key_folders(kind_dir: Path) -> list[Path]:
     # Only folders this cache made, and never through a link: everything listed may be deleted.
+    if kind_dir.is_symlink():
+        return []
     try:
         with os.scandir(kind_dir) as entries:
             return [kind_dir / e.name for e in entries if _KEY.fullmatch(e.name) and e.is_dir(follow_symlinks=False)]

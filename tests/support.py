@@ -49,14 +49,14 @@ def make_read_only(test: unittest.TestCase, folder: Path) -> None:
 
 
 def setUpModule():
-    """No test may move a file into the Trash of the machine running it, nor write the program's cache; DeleteTests swaps in a scratch Trash."""
+    """No test may move a file into the Trash of the machine running it; DeleteTests swaps in a scratch folder."""
 
     def real_trash(path):
         raise AssertionError(f"a test reached the real Trash with {path}")
 
     patch_trash(real_trash, lambda directory: True, unittest.addModuleCleanup)
 
-    # tether.main renders into the program's own cache/ folder, which no test may fill.
+    # tether.main would otherwise render into the repo's own cache/ folder.
     import tether
 
     cache = tempfile.TemporaryDirectory()
@@ -67,7 +67,7 @@ def setUpModule():
 
 
 def temp_cache(test: unittest.TestCase) -> RenditionCache:
-    """A cache folder of the test's own, so no test writes into the program's cache/."""
+    """A cache folder of the test's own, removed with it."""
     tmp = tempfile.TemporaryDirectory()
     test.addCleanup(tmp.cleanup)
     return RenditionCache(Path(tmp.name))

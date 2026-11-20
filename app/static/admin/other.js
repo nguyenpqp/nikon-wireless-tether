@@ -24,19 +24,24 @@ function showCacheUsage(usage) {
     : "Chưa đọc được dung lượng đang dùng.";
 }
 
+let usageAsked = 0;
+
 async function refreshCacheUsage() {
+  const asked = ++usageAsked;
+  let usage = null;
   try {
     const r = await fetch("/api/admin/cache", { cache: "no-store" });
-    showCacheUsage(r.ok ? await r.json() : null);
-  } catch {
-    showCacheUsage(null);
-  }
+    if (r.ok) usage = await r.json();
+  } catch {}
+  // A clear pressed meanwhile already showed newer numbers.
+  if (asked === usageAsked) showCacheUsage(usage);
 }
 
 $("cache-clear").onclick = async () => {
   const button = $("cache-clear");
   button.disabled = true;
   setNote(CACHE_BOX, "Đang xóa…");
+  usageAsked++;
   try {
     const r = await fetch("/api/admin/cache/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (!r.ok) throw new Error(String(r.status));

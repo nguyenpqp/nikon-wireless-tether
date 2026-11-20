@@ -202,6 +202,16 @@ class RenditionCacheTests(AppCase):
             cache.clear()
             self.assertTrue(lower.exists(), "a clear skips the file while either name holds it")
 
+    @unittest.skipIf(sys.platform == "win32", "making a symlink needs extra rights on Windows")
+    def test_clear_never_deletes_through_a_linked_kind_folder(self):
+        """Clearing deletes what it lists, so a thumbs folder linked elsewhere by hand must not lose that folder's files."""
+        elsewhere = self.root / "elsewhere" / ("a" * 16)
+        elsewhere.mkdir(parents=True)
+        (elsewhere / "keep.jpg").write_bytes(b"x")
+        (self.library.cache.root / THUMB.dir).symlink_to(elsewhere.parent, target_is_directory=True)
+        self.library.cache.clear()
+        self.assertTrue((elsewhere / "keep.jpg").exists())
+
     def test_renditions_are_found_again_after_a_restart(self):
         """A restart must not render a whole shoot again, which keeps a core busy for minutes."""
         names = self.seed(self.photos_dir, ["DSC_0001.JPG", "DSC_0002.JPG"])

@@ -160,14 +160,14 @@ Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào
 - `LEFT_FOLDER_SHARE` của bản trước (thư mục vừa rời đi giữ 10% mức) không còn. Nó có vì mỗi thư mục từng giữ đủ cả hai mức. Với một mức chung, số thư mục đã mở không làm tổng lớn thêm, và file của thư mục không còn ai mở có atime cũ nên đi trước.
 
 - Trim chạy trên thread `rendition-trim`, nên không request nào phải chờ. Mọi mức đổi cùng một lần gọi `set_caps` dùng chung một lượt trim. Nó chạy lúc khởi động (`Station.start` đặt mức qua `RenditionCache.set_caps`), khi `set_caps` đổi mức, và khi một file mới đẩy tổng đã biết (`RenditionCache._known`) qua mức. `PhotoLibrary._render` báo mỗi file mới qua `RenditionCache.added`. Đổi thư mục không cần trim, vì mức không tính theo thư mục.
-- Trim xóa luôn các file `.tmp` bị bỏ lại sau một lần tắt đột ngột hay đầy đĩa.
+- Trim xóa luôn các file `.tmp` bị bỏ lại sau một lần tắt đột ngột hay đầy đĩa, khi chúng cũ hơn `PARTIAL_STALE_SECONDS` (60 giây). Claim chỉ có trong một process, nên một bản thứ hai của chương trình chạy cùng lúc (với cổng khác) dùng chung `cache` mà không có claim nào ở đây. Chờ 60 giây giữ cho file nó đang ghi không bị xóa. File nó đang gửi thì trên macOS và Linux vẫn gửi được sau khi bị xóa, còn Windows từ chối xóa file đang mở. Mỗi bản tự trim theo cùng mức trên cùng danh sách file, nên tổng vẫn có trần.
 - Trim bỏ qua file đang có claim, tức file đang được làm, đang được gửi cho một trình xem hoặc đang bị xóa cùng ảnh gốc.
-- Trim chỉ liệt kê thư mục có tên đúng dạng khóa (16 ký tự hex), không đi theo symlink nào bên dưới `cache` (bản thân `cache` có thể là symlink sang ổ khác), và không đụng tới gì ngoài `cache`. Ảnh gốc không bao giờ bị xóa hay tính vào mức.
+- Trim chỉ liệt kê thư mục có tên đúng dạng khóa (16 ký tự hex), bỏ qua `cache/thumbs` hay `cache/previews` là symlink, không đi theo symlink nào bên dưới `cache` (bản thân `cache` có thể là symlink sang ổ khác), và không đụng tới gì ngoài `cache`. Ảnh gốc không bao giờ bị xóa hay tính vào mức.
 - Thư viện riêng của từng album dùng chung `RenditionCache` của thư viện máy ảnh (`Albums._build`), nên mức có hiệu lực cho mọi album mà không phải báo cho từng cái.
 
 ### Xem và xóa cache
 
-`RenditionCache.usage` đếm lại cỡ file trên đĩa mỗi lần hỏi, không đọc tổng đã biết, vì tổng đó có thể chưa có hoặc lệch sau một lần làm lại file. `RenditionCache.clear` là một lượt trim với mức 0 cho cả hai loại, dưới `_sweeping`, và trả số byte còn lại.
+`RenditionCache.usage` đếm lại cỡ file trên đĩa mỗi lần hỏi, không đọc tổng đã biết, vì tổng đó có thể chưa có hoặc lệch sau một lần làm lại file. `RenditionCache.clear` là một lượt trim với mức 0 cho cả hai loại, dưới `_sweeping`, và trả số byte còn lại. Sau đó tổng đã biết về `None`, vì file làm xong trong lúc clear chạy không nằm trong lượt đếm nào, nên file mới kế tiếp gọi một lượt đếm lại. Trang bỏ câu trả lời của `GET /api/admin/cache` hỏi trước một lần bấm xóa, để con số cũ không đè lên con số sau khi xóa.
 
 - Clear xóa file qua cùng `_evict` với trim, nên bỏ qua file đang có claim. Request đang gửi một file, hay đang làm nó, giữ claim cho tới khi gửi xong, nên không câu trả lời nào bị cắt giữa chừng. File làm xong sau clear thì được `os.replace` vào chỗ như thường.
 - Clear không xóa thư mục nào. Nếu xóa, một lần làm ảnh đã `mkdir` xong sẽ gặp `FileNotFoundError` khi mở file `.tmp`, và lỗi đó đi vào nhánh dành cho ảnh gốc đã mất, thành `500`. Thư mục khóa rỗng chỉ tốn một mục cho mỗi thư mục từng mở.

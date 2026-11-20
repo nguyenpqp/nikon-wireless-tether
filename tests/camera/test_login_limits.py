@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.camera import ftp as ftp_module  # noqa: E402
 from app.camera.ftp import FtpService  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
-from tests.support import PASSWORD, USER, setUpModule, wait_until  # noqa: E402
+from tests.support import PASSWORD, USER, setUpModule, temp_cache, wait_until  # noqa: E402
 
 
 class FtpLoginLimitTests(unittest.TestCase):
@@ -24,7 +24,7 @@ class FtpLoginLimitTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.library = PhotoLibrary(Path(tmp.name))
+        self.library = PhotoLibrary(Path(tmp.name), temp_cache(self))
         self.library.scan()
         self.serve(auth_failed_timeout=0)
 

@@ -184,6 +184,7 @@ _GET_ROUTES = (
     Route("/api/admin/settings", ADMIN, _Handler._send_settings, server_attr="station"),
     Route("/api/admin/status", ADMIN, _Handler._send_camera, server_attr="station"),
     Route("/api/admin/share", ADMIN, _Handler._send_share, server_attr="share"),
+    Route("/api/admin/cache", ADMIN, _Handler._send_cache),
     Route("/api/photos", EVERYONE, _Handler._send_page),
     Route("/api/photos/", EVERYONE, _Handler._send_details),
     Route("/events", EVERYONE, _Handler._stream_events),
@@ -197,4 +198,5 @@ _POST_ROUTES = (
     Route("/api/photos/delete", ADMIN, _Handler._delete_photos),
     Route("/api/admin/settings", ADMIN, _Handler._apply_settings, server_attr="station"),
     Route("/api/admin/share/", ADMIN, _Handler._act_on_share, server_attr="share"),
+    Route("/api/admin/cache/clear", ADMIN, _Handler._clear_cache),
 )

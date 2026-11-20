@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from ..library.files import same_dir
-from ..library.model import RENDITIONS, Abandoned, Refused, Rendition, Unreadable
+from ..library.model import Abandoned, Refused, Rendition, Unreadable
 from .folder_api import likes_id
 
 log = logging.getLogger(__name__)
@@ -54,21 +54,12 @@ class PhotoApi:
         album = self.scope.album
         return album is not None and not same_dir(self.scope.library.directory, album.folder)
 
-    def _within_album(self, *paths: Path) -> bool:
+    def _within_album(self, path: Path) -> bool:
         if self.scope.album is None:
             return True
         # The album's own folder, not the library's: the camera's library may have just moved to another folder.
-        root = self.scope.album.folder
-        renditions = {kind.dir for kind in RENDITIONS}
-
-        def inside(path: Path) -> bool:
-            # Resolved first, so a file or a .thumbs that links out of the album names where it really is.
-            folder = os.path.dirname(os.path.realpath(path))
-            if same_dir(folder, root):
-                return True
-            return os.path.basename(folder) in renditions and same_dir(os.path.dirname(folder), root)
-
-        return all(inside(path) for path in paths)
+        # Resolved first, so a photo that links out of the album names where it really is.
+        return same_dir(os.path.dirname(os.path.realpath(path)), self.scope.album.folder)
 
     def _send_page(self, tail: str):
         query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
@@ -116,18 +107,14 @@ class PhotoApi:
         with ExitStack() as serving:
             try:
                 path = library.path(name)
-                target = path if kind is None else path.parent / kind.dir / name
-                # Checked before rendering too, or a rendition would copy what a symlink points at into the album's folder,
-                # or write through a symlinked rendition folder over a file outside it.
-                if not self._within_album(path, target):
+                # Before rendering, which draws the very file checked here, so a photo linked from outside never reaches the cache.
+                if not self._within_album(path):
                     raise KeyError(name)
                 if kind is None:
                     file = serving.enter_context(library.open(path))
                 else:
-                    path = serving.enter_context(library.rendition(name, kind, self._client_gone))
-                    if not self._within_album(path):
-                        raise KeyError(name)
-                    file = serving.enter_context(path.open("rb"))
+                    rendered = serving.enter_context(library.rendition(path, kind, self._client_gone))
+                    file = serving.enter_context(rendered.open("rb"))
             except Abandoned:
                 self.close_connection = True
                 return

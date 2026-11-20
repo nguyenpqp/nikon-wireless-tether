@@ -230,10 +230,10 @@ class ServingLimitTests(AppCase):
                 self.add(f"DSC_{i:04d}.JPG", seed=80 + i)
             time.sleep(0.2)
             finish.set()
-            newest = [self.photos_dir / kind.dir / "DSC_0004.JPG" for kind in RENDITIONS]
+            newest = [self.rendition_path(kind, "DSC_0004.JPG") for kind in RENDITIONS]
             self.assertTrue(wait_until(lambda: all(p.exists() for p in newest)))
             time.sleep(0.3)
-        skipped = [self.photos_dir / kind.dir / f"DSC_{i:04d}.JPG" for kind in RENDITIONS for i in (1, 2, 3)]
+        skipped = [self.rendition_path(kind, f"DSC_{i:04d}.JPG") for kind in RENDITIONS for i in (1, 2, 3)]
         self.assertEqual([p.name for p in skipped if p.exists()], [])
 
 

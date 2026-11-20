@@ -4,6 +4,7 @@ import json
 import logging
 
 from ..camera.settings import INVALID, Busy, InvalidSettings
+from ..library.model import Rendition
 from ..system import folder_dialog
 
 log = logging.getLogger(__name__)
@@ -17,6 +18,12 @@ class AdminApi:
 
     def _send_camera(self, tail: str):
         self._send_json(200, {"camera": self.server.station.camera_status()})
+
+    def _send_cache(self, tail: str):
+        self._send_json(200, _bytes_by_kind(self.scope.library.cache.usage()))
+
+    def _clear_cache(self, tail: str, body: bytes):
+        self._send_json(200, _bytes_by_kind(self.scope.library.cache.clear()))
 
     def _send_share(self, tail: str):
         self._send_json(200, self.server.share.state())
@@ -83,3 +90,7 @@ class AdminApi:
                 return
             raw = {"folder": str(chosen)}
         self._send_json(*self.server.share.act(action, raw))
+
+
+def _bytes_by_kind(found: dict[Rendition, int]) -> dict[str, int]:
+    return {kind.dir: size for kind, size in found.items()}

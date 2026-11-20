@@ -46,7 +46,7 @@ class Prerenderer:
 
     def _render(self, kind: Rendition, name: str) -> None:
         try:
-            with self.library.rendition(name, kind):
+            with self.library.rendition(self.library.path(name), kind):
                 pass
         except (KeyError, Unreadable):
             pass

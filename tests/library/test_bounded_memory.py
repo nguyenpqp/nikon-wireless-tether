@@ -32,7 +32,7 @@ class BoundedMemoryTests(AppCase):
         return names
 
     def on_disk(self, kind: Rendition = PREVIEW) -> dict[str, int]:
-        folder = self.photos_dir / kind.dir
+        folder = self.rendition_path(kind, "any").parent
         return {p.name: p.stat().st_size for p in folder.iterdir()} if folder.exists() else {}
 
     def test_details_of_photos_viewed_long_ago_are_read_again_not_kept(self):
@@ -50,14 +50,14 @@ class BoundedMemoryTests(AppCase):
         for name in names:
             for route in ("thumbs", "previews"):
                 self.assertEqual(self.http_get(f"/{route}/{name}")[0], 200)
-        target = self.photos_dir / PREVIEW.dir / "DSC_0009.JPG"
-        with self.library._claim(target) as busy, busy.lock:
+        target = self.rendition_path(PREVIEW, "DSC_0009.JPG")
+        with self.library.cache.claim(target) as busy, busy.lock:
             (self.photos_dir / "DSC_0009.JPG").write_bytes(make_jpeg(seed=9))
             self.library.scan()
             with self.assertRaises(Abandoned):
-                with self.library.rendition("DSC_0009.JPG", PREVIEW, abandoned=lambda: True):
+                with self.library.rendition(self.library.path("DSC_0009.JPG"), PREVIEW, abandoned=lambda: True):
                     pass
-        self.assertTrue(wait_until(lambda: not self.library._claims), self.library._claims)
+        self.assertTrue(wait_until(lambda: not self.library.cache._claims), self.library.cache._claims)
 
     def test_renditions_over_their_cap_go_least_recently_served_first_and_photos_never_do(self):
         """A long shoot fills the disk with renditions nobody looks at again; the ones seen lately stay, and the photos are the user's own."""
@@ -75,7 +75,7 @@ class BoundedMemoryTests(AppCase):
                 originals = {name: (self.photos_dir / name).read_bytes() for name in names}
                 cap = sum(sizes[name] for name in served[-3:])
 
-                self.library.set_caps({kind: cap})
+                self.library.cache.set_caps({kind: cap})
 
                 self.assertTrue(wait_until(lambda: sum(self.on_disk(kind).values()) <= cap))
                 kept = self.on_disk(kind)
@@ -84,21 +84,21 @@ class BoundedMemoryTests(AppCase):
                 self.assertEqual({name: (self.photos_dir / name).read_bytes() for name in names}, originals)
                 self.assertEqual(sorted(self.on_disk(other)), names, "each kind has its own cap")
                 self.assertEqual(self.http_get(f"/{route}/{served[0]}")[0], 200, "a trimmed rendition is made again when asked")
-                self.library.set_caps({kind: kind.cap})
+                self.library.cache.set_caps({kind: kind.cap})
 
     @unittest.skipIf(sys.platform == "win32" or os.geteuid() == 0, "needs a folder the server cannot list")
     def test_a_cache_folder_that_cannot_be_listed_leaves_the_other_one_capped(self):
-        """A .thumbs left unreadable, say by copying a folder from another account, must not let .previews fill the disk."""
+        """A thumbnail folder left unreadable, say by a permission change, must not let the previews fill the disk."""
         names = self.seed(4)
         for name in names:
             self.assertEqual(self.http_get(f"/previews/{name}")[0], 200)
-        thumbs = self.photos_dir / THUMB.dir
-        thumbs.mkdir(exist_ok=True)
+        thumbs = self.rendition_path(THUMB, "any").parent
+        thumbs.mkdir(parents=True, exist_ok=True)
         thumbs.chmod(0)
         self.addCleanup(thumbs.chmod, 0o755)
         cap = min(self.on_disk(PREVIEW).values())
         with self.assertLogs("app.library", "WARNING"):
-            self.library.set_caps({PREVIEW: cap})
+            self.library.cache.set_caps({PREVIEW: cap})
             self.assertTrue(wait_until(lambda: sum(self.on_disk(PREVIEW).values()) <= cap), self.on_disk(PREVIEW))
 
     def test_every_rendition_fits_its_byte_cap_even_for_the_busiest_photo(self):
@@ -126,7 +126,7 @@ class BoundedMemoryTests(AppCase):
         """Folders keep renditions from older versions, and those may be over the cap."""
         names = self.seed(1)
         self.assertEqual(self.http_get(f"/previews/{names[0]}")[0], 200)
-        target = self.photos_dir / PREVIEW.dir / names[0]
+        target = self.rendition_path(PREVIEW, names[0])
         target.write_bytes(target.read_bytes() + b"\0" * PREVIEW.max_bytes)
         status, _, body = self.http_get(f"/previews/{names[0]}")
         self.assertEqual(status, 200)
@@ -137,43 +137,45 @@ class BoundedMemoryTests(AppCase):
         """A crash or a full disk mid-render leaves a .tmp file that nothing would ever delete."""
         names = self.seed(2)
         self.assertEqual(self.http_get(f"/thumbs/{names[0]}")[0], 200)
-        folder = self.photos_dir / THUMB.dir
+        folder = self.rendition_path(THUMB, "any").parent
         leftover, writing = folder / f"{names[0]}.tmp", folder / f"{names[1]}.tmp"
         leftover.write_bytes(b"half")
         writing.write_bytes(b"half")
-        with self.library._claim(folder / names[1]):
-            self.library.trim()
+        with self.library.cache.claim(folder / names[1]):
+            self.library.cache.trim()
         self.assertEqual((leftover.exists(), writing.exists()), (False, True))
         self.assertTrue((folder / names[0]).exists())
 
     @unittest.skipIf(sys.platform == "win32", "making a symlink needs extra rights on Windows")
     def test_trim_never_deletes_through_a_linked_cache_folder(self):
-        """Album folders are any folder the admin picks, and a .previews linked elsewhere must not lose that folder's files."""
+        """Trimming deletes what it lists, so a folder linked into the cache by hand must not lose its files."""
         self.seed(1)
         elsewhere = self.root / "documents"
         elsewhere.mkdir()
         (elsewhere / "letter.pdf").write_bytes(b"x" * 1000)
-        (self.photos_dir / PREVIEW.dir).symlink_to(elsewhere, target_is_directory=True)
-        self.library.set_caps({PREVIEW: 1})
-        self.library.trim()
+        linked = self.rendition_path(PREVIEW, "any").parent
+        linked.parent.mkdir(parents=True, exist_ok=True)
+        linked.symlink_to(elsewhere, target_is_directory=True)
+        self.library.cache.set_caps({PREVIEW: 1})
+        self.library.cache.trim()
         self.assertTrue((elsewhere / "letter.pdf").exists())
 
     def test_preview_in_use_is_left_until_its_reply_ends(self):
         """The trim runs while phones fetch previews, so it must never remove one between finding it and sending it."""
         names = self.seed(2)
-        with self.library.rendition(names[0], PREVIEW) as path:
-            self.library.set_caps({PREVIEW: 1})
-            self.library.trim()
+        with self.library.rendition(self.library.path(names[0]), PREVIEW) as path:
+            self.library.cache.set_caps({PREVIEW: 1})
+            self.library.cache.trim()
             self.assertTrue(path.exists())
-        self.library.trim()
+        self.library.cache.trim()
         self.assertEqual(self.on_disk(), {})
 
-        self.library.set_caps({PREVIEW: 1})
+        self.library.cache.set_caps({PREVIEW: 1})
         replies, stop = [], threading.Event()
 
         def trim():
             while not stop.is_set():
-                self.library.trim()
+                self.library.cache.trim()
 
         trimmer = threading.Thread(target=trim)
         trimmer.start()
@@ -190,7 +192,7 @@ class BoundedMemoryTests(AppCase):
         names = self.seed(8)
         self.assertEqual(self.http_get(f"/previews/{names[0]}")[0], 200)
         cap = 3 * self.on_disk()[names[0]]
-        self.library.set_caps({PREVIEW: cap})
+        self.library.cache.set_caps({PREVIEW: cap})
         for name in names[1:]:
             self.assertEqual(self.http_get(f"/previews/{name}")[0], 200)
         self.assertTrue(wait_until(lambda: sum(self.on_disk().values()) <= cap), self.on_disk())

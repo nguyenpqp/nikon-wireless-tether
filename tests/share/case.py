@@ -19,7 +19,7 @@ from app.share.albums import Albums  # noqa: E402
 from app.share.sharing import Share  # noqa: E402
 from app.share.tailscale import Tailscale  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
-from tests.support import SSEClient, free_port, make_jpeg, post_from_viewer  # noqa: E402
+from tests.support import SSEClient, free_port, make_jpeg, post_from_viewer, temp_cache  # noqa: E402
 
 FAKE_TAILSCALE = Path(__file__).parents[1] / "fake_tailscale.py"
 HOST = "pc.tail1234.ts.net"
@@ -75,7 +75,7 @@ class AlbumCase(unittest.TestCase):
         write_photos(self.camera_dir, ["CAM_0001.JPG"], seed=1)
         write_photos(self.a_dir, ["A_0001.JPG", "A_0002.JPG"], seed=10)
         write_photos(self.b_dir, ["B_0001.JPG"], seed=20)
-        self.camera = PhotoLibrary(self.camera_dir)
+        self.camera = PhotoLibrary(self.camera_dir, temp_cache(self))
         self.camera.scan()
         self.config = ConfigFile(self.root / "config.json")
         self.albums = Albums(self.config, self.camera, watch_seconds=0.1)
@@ -116,7 +116,7 @@ class ShareCase(unittest.TestCase):
         self.a_dir = self.root / "album-a"
         write_photos(self.camera_dir, ["CAM_0001.JPG"], seed=1)
         write_photos(self.a_dir, ["A_0001.JPG"], seed=10)
-        self.camera = PhotoLibrary(self.camera_dir)
+        self.camera = PhotoLibrary(self.camera_dir, temp_cache(self))
         self.camera.scan()
         self.config_path = self.root / "config.json"
         self.tailscale_state = self.root / "tailscale.json"

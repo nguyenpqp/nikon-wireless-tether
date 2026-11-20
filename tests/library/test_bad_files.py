@@ -11,14 +11,12 @@ import time
 import unittest
 import warnings
 from pathlib import Path
-from unittest import mock
 
 from PIL import Image, ImageOps
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.library import files, photo_library  # noqa: E402
-from app.library.model import PREVIEW, THUMB  # noqa: E402
+from app.library.model import THUMB  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
 from tests.support import AppCase, SSEClient, make_jpeg, setUpModule, wait_until  # noqa: E402
 
@@ -95,7 +93,7 @@ class BadFileTests(AppCase):
             self.json_get("/api/photos/DSC_0002.JPG")
         self.assertEqual(statuses, [500] * 4)
         self.assertEqual(len(logs.records), 1, [r.getMessage() for r in logs.records])
-        leftovers = [p.name for kind in (THUMB, PREVIEW) if (self.photos_dir / kind.dir).exists() for p in (self.photos_dir / kind.dir).iterdir()]
+        leftovers = [p.name for p in self.library.cache.root.rglob("*") if p.is_file()]
         self.assertEqual(leftovers, [])
 
         path.write_bytes(make_jpeg(seed=2, size=(60, 40)))
@@ -126,7 +124,7 @@ class BadFileTests(AppCase):
         name, deleted, _ = sse.events.get(timeout=5)
         self.assertEqual((name, deleted["indexes"], deleted["total"]), ("photos-deleted", [0], 1))
         self.assertEqual(self.listed(), ["DSC_0002.JPG"])
-        self.assertFalse((self.photos_dir / THUMB.dir / "DSC_0001.JPG").exists(), "its thumbnail goes with it")
+        self.assertFalse(self.rendition_path(THUMB, "DSC_0001.JPG").exists(), "its thumbnail goes with it")
 
         (self.photos_dir / "DSC_0002.JPG").rename(self.photos_dir / "RENAMED.JPG")
         self.assertEqual(self.http_get("/thumbs/DSC_0002.JPG")[0], 404)
@@ -251,43 +249,6 @@ class WatcherBadFileTests(AppCase):
                 watcher.poll()
         self.assertEqual(len(logs.records), 1)
         self.assertEqual(self.library.list(), [])
-
-
-class CacheFolderTests(AppCase):
-    def test_cache_folders_are_marked_hidden_on_windows(self):
-        """Explorer and photo importers ignore the leading dot on Windows, so they would show and import every thumbnail."""
-        (self.photos_dir / "DSC_0001.JPG").write_bytes(make_jpeg(seed=1, size=(60, 40)))
-        (self.photos_dir / "DSC_0002.JPG").write_bytes(make_jpeg(seed=2, size=(60, 40)))
-        self.library.scan()
-        (self.photos_dir / THUMB.dir).mkdir()
-        attributes = {}
-        fake_ctypes = mock.Mock()
-        kernel32 = fake_ctypes.windll.kernel32
-        kernel32.GetFileAttributesW.side_effect = lambda path: attributes.get(path, 0x10 | 0x1)
-        kernel32.SetFileAttributesW.side_effect = lambda path, value: attributes.__setitem__(path, value) or 1
-        with mock.patch.object(files, "_WINDOWS", True), mock.patch.object(files, "ctypes", fake_ctypes):
-            for name in ("DSC_0001.JPG", "DSC_0002.JPG"):
-                for kind in ("thumbs", "previews"):
-                    self.assertEqual(self.http_get(f"/{kind}/{name}")[0], 200)
-        self.assertEqual({Path(path).name: value for path, value in attributes.items()}, {PREVIEW.dir: 0x13, THUMB.dir: 0x13},
-                         "a folder made by an older version is hidden too, and keeps the attributes it had")
-        self.assertEqual(kernel32.SetFileAttributesW.call_count, 2, "a folder already hidden is left alone")
-
-    def test_folder_left_behind_keeps_only_a_small_cache(self):
-        """Every folder ever opened kept its full thumbnail and preview caps until it was opened again."""
-        for i in range(6):
-            (self.photos_dir / f"DSC_{i:04d}.JPG").write_bytes(make_jpeg(seed=i))
-        self.library.scan()
-        for i in range(6):
-            self.assertEqual(self.http_get(f"/previews/DSC_{i:04d}.JPG")[0], 200)
-        previews = self.photos_dir / PREVIEW.dir
-        one = (previews / "DSC_0000.JPG").stat().st_size
-        self.library.set_caps({PREVIEW: 10 * one})
-        self.assertTrue(wait_until(lambda: len(list(previews.iterdir())) == 6))
-
-        self.library.switch(self.root / "elsewhere")
-        self.assertTrue(wait_until(lambda: sum(p.stat().st_size for p in previews.iterdir()) <= 10 * one * photo_library.LEFT_FOLDER_SHARE))
-        self.assertLess(len(list(previews.iterdir())), 6)
 
 
 if __name__ == "__main__":

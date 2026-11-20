@@ -17,6 +17,7 @@ from app.server import page  # noqa: E402
 from app.server.photo_api import NAMES_MAX  # noqa: E402
 from app.server.servers import ViewerServer  # noqa: E402
 from tests.share.case import AlbumCase, request, setUpModule, write_photos  # noqa: E402, F401
+from tests.support import temp_cache  # noqa: E402
 
 
 def named(*names: str) -> str:
@@ -71,7 +72,7 @@ class AdminLookupTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name).resolve() / "shoot"
         write_photos(self.folder, ["DSC_0001.JPG", "DSC_0002.JPG", "DSC_0003.JPG"], seed=1)
-        self.library = PhotoLibrary(self.folder)
+        self.library = PhotoLibrary(self.folder, temp_cache(self))
         self.library.scan()
         self.server = ViewerServer(self.library, "127.0.0.1", 0)
         self.server.start()

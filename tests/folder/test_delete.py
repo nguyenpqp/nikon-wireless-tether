@@ -50,7 +50,7 @@ class DeleteTests(AppCase):
         return sorted(p.name for p in self.photos_dir.glob("*.JPG"))
 
     def renditions(self, name: str) -> list[bool]:
-        return [(self.photos_dir / kind.dir / name).exists() for kind in RENDITIONS]
+        return [(self.rendition_path(kind, name)).exists() for kind in RENDITIONS]
 
     def test_delete_waits_for_a_render_of_the_photo_so_it_leaves_no_rendition(self):
         """A render still reading the photo would block the move on Windows and write its preview back after the delete removed it."""
@@ -276,7 +276,7 @@ class DeleteTests(AppCase):
         """The prerenderer listens to the same events, and a delete must not stop it."""
         self.assertEqual(self.delete([0])[0], 200)
         self.upload(self.connect_ftp(), "DSC_0009.JPG", make_jpeg(seed=9, size=(3000, 2000)))
-        rendered = [self.photos_dir / kind.dir / "DSC_0009.JPG" for kind in RENDITIONS]
+        rendered = [self.rendition_path(kind, "DSC_0009.JPG") for kind in RENDITIONS]
         self.assertTrue(wait_until(lambda: all(p.exists() for p in rendered), timeout=10))
 
 

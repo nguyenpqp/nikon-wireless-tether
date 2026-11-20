@@ -6,7 +6,7 @@ from typing import Literal
 
 @dataclass(frozen=True)
 class Rendition:
-    """A smaller copy of each photo, cached in a hidden folder next to it."""
+    """A smaller copy of each photo, cached in the program's own folder; dir names its folder there."""
 
     dir: str
     size: int
@@ -15,8 +15,8 @@ class Rendition:
     max_bytes: int
 
 
-THUMB = Rendition(".thumbs", 320, 82, 128 << 20, 15_000)
-PREVIEW = Rendition(".previews", 1500, 85, 256 << 20, 200_000)
+THUMB = Rendition("thumbs", 320, 82, 128 << 20, 15_000)
+PREVIEW = Rendition("previews", 1500, 85, 256 << 20, 200_000)
 RENDITIONS = (THUMB, PREVIEW)
 
 

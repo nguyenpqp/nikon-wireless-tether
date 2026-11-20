@@ -14,6 +14,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from app.library.model import PREVIEW, THUMB  # noqa: E402
 from app.library.photo_library import RENDER_SLOTS_PER_KIND  # noqa: E402
 from tests.support import AppCase, SSEClient, make_jpeg, setUpModule, wait_until  # noqa: E402
 
@@ -169,10 +170,10 @@ class LargeFolderTests(AppCase):
             self.assertTrue(wait_until(lambda: len(let_go) == len(skipped)), "a cancelled request must give up while every render slot is taken")
 
             self.upload(self.connect_ftp(), "DSC_NEW.JPG", make_jpeg(seed=8))
-            self.assertTrue(wait_until(lambda: (self.photos_dir / ".thumbs" / "DSC_NEW.JPG").exists()))
+            self.assertTrue(wait_until(lambda: self.rendition_path(THUMB, "DSC_NEW.JPG").exists()))
             time.sleep(0.2)  # the prerenderer has moved on to the preview and waits for a slot
             gate.set()
-            previews = self.photos_dir / ".previews"
+            previews = self.rendition_path(PREVIEW, "DSC_NEW.JPG").parent
             self.assertTrue(wait_until(lambda: (previews / "DSC_NEW.JPG").exists()))
         self.assertEqual(sorted(p.name for p in previews.glob("*.JPG")), sorted(busy + ["DSC_NEW.JPG"]))
 

@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from app.library.model import THUMB  # noqa: E402
 from app.server.servers import ViewerServer  # noqa: E402
 from tests.support import AppCase, SSEClient, make_jpeg, not_from_this_viewer, post_from_viewer, setUpModule, wait_until  # noqa: E402
 
@@ -124,8 +125,8 @@ class FolderSwitchTests(AppCase):
         self.assertEqual(self.choose()[0], 200)
         self.assertEqual(self.http_get("/thumbs/DSC_0101.JPG")[0], 200)
         time.sleep(0.5)
-        rendered = sorted(str(p.relative_to(self.other)) for p in self.other.glob(".*/*"))
-        self.assertEqual(rendered, [".thumbs/DSC_0101.JPG"])
+        rendered = [p for p in self.library.cache.root.rglob("*") if p.is_file()]
+        self.assertEqual(rendered, [self.rendition_path(THUMB, "DSC_0101.JPG", self.other)])
 
     def test_camera_still_logged_in_from_before_the_switch_uploads_into_the_new_folder(self):
         """The camera keeps its FTP session for the whole shoot, so its next photo must not land in the folder just left."""
@@ -144,16 +145,18 @@ class FolderSwitchTests(AppCase):
         self.assertEqual([p.name for p in self.photos_dir.iterdir() if p.is_file()], [])
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG", "DSC_0200.JPG", "DSC_0100-1.JPG"])
 
-    def test_old_session_cannot_plant_thumbnails_in_the_folder_it_left(self):
-        """A planted thumb in the old folder would replace a picture there once the user switches back."""
+    def test_old_session_cannot_write_into_the_cache_folders_older_versions_left(self):
+        """The user removes those folders by hand, and a camera writing into them would hide photos there from the user."""
         ftp = self.connect_ftp()
         self.upload(ftp, "DSC_0001.JPG", make_jpeg(seed=1))
         self.assertTrue(wait_until(lambda: self.library.has("DSC_0001.JPG")))
-        self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
         old_thumbs = self.photos_dir / ".thumbs"
+        old_thumbs.mkdir()
+        (old_thumbs / "DSC_0001.JPG").write_bytes(b"old thumb")
         before = sorted(p.name for p in old_thumbs.iterdir())
         old_preview = self.photos_dir / ".previews" / "DSC_0001.JPG"
-        self.assertTrue(wait_until(old_preview.exists, timeout=10))
+        old_preview.parent.mkdir()
+        old_preview.write_bytes(b"old preview")
         preview = old_preview.read_bytes()
         self.chooser.return_value = self.other
         self.assertEqual(self.choose()[0], 200)

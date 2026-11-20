@@ -24,6 +24,7 @@ from PIL.TiffImagePlugin import IFDRational
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.camera.ftp import FtpService  # noqa: E402
+from app.library.cache import RenditionCache  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.library.prerender import Prerenderer  # noqa: E402
 from app.server.servers import ViewerServer  # noqa: E402
@@ -48,12 +49,28 @@ def make_read_only(test: unittest.TestCase, folder: Path) -> None:
 
 
 def setUpModule():
-    """No test may move a file into the Trash of the machine running it; DeleteTests swaps in a scratch folder."""
+    """No test may move a file into the Trash of the machine running it, nor write the program's cache; DeleteTests swaps in a scratch Trash."""
 
     def real_trash(path):
         raise AssertionError(f"a test reached the real Trash with {path}")
 
     patch_trash(real_trash, lambda directory: True, unittest.addModuleCleanup)
+
+    # tether.main renders into the program's own cache/ folder, which no test may fill.
+    import tether
+
+    cache = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(cache.cleanup)
+    # Set by hand, since some tests end every patch with mock.patch.stopall.
+    unittest.addModuleCleanup(setattr, tether, "CACHE_DIR", tether.CACHE_DIR)
+    tether.CACHE_DIR = Path(cache.name)
+
+
+def temp_cache(test: unittest.TestCase) -> RenditionCache:
+    """A cache folder of the test's own, so no test writes into the program's cache/."""
+    tmp = tempfile.TemporaryDirectory()
+    test.addCleanup(tmp.cleanup)
+    return RenditionCache(Path(tmp.name))
 
 
 def make_jpeg(seed: int = 0, size=(1200, 800), orientation: int | None = None) -> bytes:
@@ -121,7 +138,7 @@ class AppCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.photos_dir = self.root / "photos"
-        self.library = PhotoLibrary(self.photos_dir)
+        self.library = PhotoLibrary(self.photos_dir, temp_cache(self))
         self.library.scan()
         prerenderer = Prerenderer(self.library)
         prerenderer.start()
@@ -132,6 +149,9 @@ class AppCase(unittest.TestCase):
         self.web.start()
         self.addCleanup(self.web.stop)
         self.addCleanup(self.ftp.stop)
+
+    def rendition_path(self, kind, name: str, folder: Path | None = None) -> Path:
+        return self.library.cache.target(kind, (folder or self.photos_dir) / name)
 
     def make_viewer(self) -> ViewerServer:
         return ViewerServer(self.library, "127.0.0.1", 0)

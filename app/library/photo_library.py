@@ -10,15 +10,16 @@ import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import BinaryIO, Literal, TypeVar
 
 from ..system import trash
 from .exif import describe
-from .files import cut_off_before, folder_name, has_jpeg_end_marker, list_jpegs, make_cache_dir, same_dir, unused_path
+from .cache import RenditionCache
+from .files import cut_off_before, folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
 from .model import RENDITIONS, Added, Deleted, Deletion, Details, FellBehind, FolderChanged, IncompleteJpeg, Photo, Refused, Rendition, Unreadable
-from .render import _PARTIAL, _acquired, _is_fresh, _mark_served, _partial, _rendered
+from .render import _acquired, _is_fresh, _mark_served, _partial, _rendered
 
 log = logging.getLogger(__name__)
 
@@ -26,23 +27,15 @@ STILL_ARRIVING_SECONDS = 60
 RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
 DETAILS_KEPT = 1000
 EVENTS_KEPT = 1000
-TRIM_TO_FRACTION = 0.9
-# A folder the library moves off keeps this share of each cap, enough for a grid's worth of thumbs when it comes back.
-LEFT_FOLDER_SHARE = 0.1
 
 T = TypeVar("T")
 Read = Literal["header", "pixels"]
 
 
-@dataclass
-class _Claim:
-    lock: threading.Lock = field(default_factory=threading.Lock)
-    users: int = 0
-
-
 class PhotoLibrary:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, cache: RenditionCache):
         self.directory = Path(directory)
+        self.cache = cache
         self.directory.mkdir(parents=True, exist_ok=True)
         self.epoch = ""
         self._photos: list[Photo] = []
@@ -56,14 +49,7 @@ class PhotoLibrary:
         self._deleting = threading.Lock()
         # Names whose file a running delete moves away, so a new shot that takes the name joins the listing instead of replacing the leaving entry.
         self._leaving: set[str] = set()
-        self._claims: dict[Path, _Claim] = {}
-        self._claims_lock = threading.Lock()
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
-        self._caps = {kind: kind.cap for kind in RENDITIONS}
-        self._known_bytes: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
-        self._trimming = False
-        self._trim_again = False
-        self._left: list[Path] = []
 
     def scan(self) -> None:
         self._replace(self.directory, _scan(self.directory), announce=False)
@@ -71,17 +57,8 @@ class PhotoLibrary:
     def switch(self, directory: Path) -> None:
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
-        with self._lock:
-            # The trim that _replace starts for the new folder takes this one too, and skips it when it is the same folder.
-            self._left.append(self.directory)
         self._replace(directory, _scan(directory), announce=True)
         log.info("switched folder to %s", directory)
-
-    def leave(self, directory: Path) -> None:
-        """Trims a folder that nothing serves any more, unless this library serves it."""
-        with self._lock:
-            self._left.append(directory)
-            self._trim_soon_locked()
 
     def _replace(self, directory: Path, found: list[Photo], announce: bool) -> None:
         with self._lock:
@@ -91,9 +68,7 @@ class PhotoLibrary:
             self._by_name = {p.name: p for p in found}
             self._details = OrderedDict()
             self._unreadable = {}
-            self._known_bytes = dict.fromkeys(RENDITIONS)
             if announce:
-                self._trim_soon_locked()
                 self._publish_locked(FolderChanged(folder_name(directory), self.epoch))
 
     def add(self, path: Path) -> Photo:
@@ -161,11 +136,11 @@ class PhotoLibrary:
         return Deletion(deleted, failed)
 
     def _remove_file(self, path: Path, photo: Photo, permanent: bool) -> Literal["receiving", "failed"] | None:
-        targets = _rendition_paths(path)
+        targets = self.cache.targets(path)
         with ExitStack() as held:
             # A render reads the source, which Windows will not move while it is open, and would write its rendition back after it was removed.
             for target in targets:
-                held.enter_context(held.enter_context(self._claim(target)).lock)
+                held.enter_context(held.enter_context(self.cache.claim(target)).lock)
             try:
                 stat = path.stat()
                 # A photo edited in place has a new size too, but nothing writes to it any more.
@@ -186,19 +161,6 @@ class PhotoLibrary:
                 return "failed"
             _remove_renditions(targets)
         return None
-
-    @contextmanager
-    def _claim(self, target: Path) -> Iterator[_Claim]:
-        with self._claims_lock:
-            claim = self._claims.setdefault(target, _Claim())
-            claim.users += 1
-        try:
-            yield claim
-        finally:
-            with self._claims_lock:
-                claim.users -= 1
-                if not claim.users:
-                    del self._claims[target]
 
     def _remember(self, name: str, details: Details) -> None:
         self._details[name] = details
@@ -319,13 +281,13 @@ class PhotoLibrary:
             raise
 
     @contextmanager
-    def rendition(self, name: str, kind: Rendition, abandoned: Callable[[], bool] | None = None) -> Iterator[Path]:
-        """Yields the rendition's file, made if missing or stale; trimming skips it until the block ends.
+    def rendition(self, source: Path, kind: Rendition, abandoned: Callable[[], bool] | None = None) -> Iterator[Path]:
+        """Yields the rendition of a photo found by path(), made if missing or stale; trimming skips it until the block ends.
 
-        KeyError if the photo is not listed or has just been unlisted, Unreadable if Pillow cannot draw it."""
-        source = self.path(name)
-        target = source.parent / kind.dir / name
-        with self._claim(target) as claim:
+        KeyError if the photo has just been unlisted, Unreadable if Pillow cannot draw it."""
+        name = source.name
+        target = self.cache.target(kind, source)
+        with self.cache.claim(target) as claim:
             try:
                 if not _is_fresh(target, source, kind):
                     # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
@@ -351,7 +313,7 @@ class PhotoLibrary:
                 return _rendered(source, kind)
 
         data = self._decode(name, "pixels", signature, render)
-        make_cache_dir(target.parent)
+        target.parent.mkdir(parents=True, exist_ok=True)
         partial = _partial(target)
         # A new file, never one already there: a symlink in its place would be written through, onto a file elsewhere.
         partial.unlink(missing_ok=True)
@@ -359,16 +321,7 @@ class PhotoLibrary:
             out.write(data)
         os.utime(partial, ns=(time.time_ns(), signature[0]))
         os.replace(partial, target)
-        size = target.stat().st_size
-        with self._lock:
-            known = self._known_bytes[kind]
-            if known is not None and source.parent == self.directory:
-                self._known_bytes[kind] = known = known + size
-            if known is None:
-                if not self._trimming:
-                    self._trim_soon_locked()
-            elif known > self._caps[kind]:
-                self._trim_soon_locked()
+        self.cache.added(kind, len(data))
 
     def _decode(self, name: str, what: Read, signature: tuple[int, int], read: Callable[[], T]) -> T:
         """A file that failed once fails at once, before waiting for a render slot, until its signature changes."""
@@ -405,100 +358,12 @@ class PhotoLibrary:
             if photo is not None:
                 log.info("unlisting %s: %s", name, "its file is gone" if isinstance(failure, FileNotFoundError) else "not a whole JPEG")
                 self._unlist(epoch, [photo])
-                _remove_renditions(_rendition_paths(path))
+                _remove_renditions(self.cache.targets(path))
         raise KeyError(name)
-
-    def set_caps(self, caps: dict[Rendition, int]) -> None:
-        with self._lock:
-            self._caps |= caps
-            self._trim_soon_locked()
-
-    def _trim_soon_locked(self) -> None:
-        if self._trimming:
-            self._trim_again = True
-            return
-        self._trimming = True
-        threading.Thread(target=self._trim_in_background, name="rendition-trim", daemon=True).start()
-
-    def _trim_in_background(self) -> None:
-        while True:
-            try:
-                self.trim()
-            except Exception:
-                log.exception("cannot trim the cached renditions")
-            with self._lock:
-                if not self._trim_again:
-                    self._trimming = False
-                    return
-                self._trim_again = False
-
-    def trim(self) -> None:
-        with self._lock:
-            left, self._left, current = self._left, [], self.directory
-        for directory in left:
-            if same_dir(directory, current):
-                continue
-            for kind in RENDITIONS:
-                self._trim_folder(directory / kind.dir, self._caps[kind] * LEFT_FOLDER_SHARE)
-        for kind in RENDITIONS:
-            with self._lock:
-                directory, cap = self.directory, self._caps[kind]
-            total = self._trim_folder(directory / kind.dir, cap)
-            with self._lock:
-                if self.directory == directory:
-                    self._known_bytes[kind] = total
-
-    def _trim_folder(self, folder: Path, cap: float) -> int:
-        """The bytes left in one cache folder after removing its least recently served files down to TRIM_TO_FRACTION of cap."""
-        if folder.is_symlink():
-            # Trimming deletes the oldest files it lists, so it never follows a link out to some other folder.
-            return 0
-        found = []
-        try:
-            with os.scandir(folder) as entries:
-                for entry in entries:
-                    if not entry.is_file(follow_symlinks=False):
-                        continue
-                    if entry.name.endswith(_PARTIAL):
-                        self._evict(folder / entry.name, folder / entry.name.removesuffix(_PARTIAL))
-                        continue
-                    try:
-                        stat = entry.stat(follow_symlinks=False)
-                    except OSError:
-                        continue
-                    found.append((stat.st_atime_ns, entry.name, stat.st_size))
-        except FileNotFoundError:
-            pass
-        except OSError as err:
-            log.warning("cannot list %s to trim it: %s", folder, err)
-        total = sum(size for _, _, size in found)
-        if total > cap:
-            found.sort()
-            for _, name, size in found:
-                if total <= cap * TRIM_TO_FRACTION:
-                    break
-                if self._evict(folder / name):
-                    total -= size
-        return total
-
-    def _evict(self, path: Path, partial_of: Path | None = None) -> bool:
-        with self._claims_lock:
-            if (partial_of or path) in self._claims:
-                return False
-            try:
-                path.unlink(missing_ok=True)
-            except OSError as err:
-                log.warning("cannot remove %s: %s", path, err)
-                return False
-        return True
 
 
 def _signature(stat: os.stat_result) -> tuple[int, int]:
     return stat.st_mtime_ns, stat.st_size
-
-
-def _rendition_paths(path: Path) -> list[Path]:
-    return [path.parent / kind.dir / path.name for kind in RENDITIONS]
 
 
 def _remove_renditions(targets: list[Path]) -> None:

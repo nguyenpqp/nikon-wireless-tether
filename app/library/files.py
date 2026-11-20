@@ -1,19 +1,11 @@
 from __future__ import annotations
 
-import ctypes
 import itertools
-import logging
 import os
 import stat
-import sys
 from pathlib import Path
 
-log = logging.getLogger(__name__)
-
 JPEG_SUFFIXES = {".jpg", ".jpeg"}
-_WINDOWS = sys.platform == "win32"
-_FILE_ATTRIBUTE_HIDDEN = 0x2
-_INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
 
 
 def folder_name(directory: Path) -> str:
@@ -50,19 +42,6 @@ def is_photo_name(name: str) -> bool:
 def list_jpegs(directory: Path) -> list[os.DirEntry]:
     with os.scandir(directory) as entries:
         return [e for e in entries if e.is_file() and is_photo_name(e.name)]
-
-
-def make_cache_dir(path: Path) -> None:
-    path.mkdir(exist_ok=True)
-    if not _WINDOWS:
-        return
-    # Explorer and photo importers ignore the leading dot there; checked each time, so folders made by older versions are hidden too.
-    kernel32 = ctypes.windll.kernel32
-    # ctypes reads the DWORD as a signed int, so INVALID_FILE_ATTRIBUTES would arrive as -1.
-    attributes = kernel32.GetFileAttributesW(str(path)) & 0xFFFFFFFF
-    if attributes != _INVALID_FILE_ATTRIBUTES and not attributes & _FILE_ATTRIBUTE_HIDDEN:
-        if not kernel32.SetFileAttributesW(str(path), attributes | _FILE_ATTRIBUTE_HIDDEN):
-            log.debug("cannot hide %s", path)
 
 
 def cut_off_before(path: Path, since: float) -> bool:

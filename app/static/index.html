@@ -195,13 +195,13 @@
           <div class="field">
             <label for="f-preview-cache">Dung lượng ảnh xem trước (MB)</label>
             <input id="f-preview-cache" inputmode="numeric" autocomplete="off">
-            <span class="rule">100 đến 1024. Khi thư mục ẩn .previews vượt mức này, ảnh xem trước lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 256 MB chứa khoảng 2.300 ảnh.</span>
+            <span class="rule">100 đến 1024. Mức này tính chung cho ảnh xem trước của mọi thư mục. Khi vượt mức, ảnh xem trước lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 256 MB chứa khoảng 2.300 ảnh.</span>
             <span class="err" data-for="preview_cache_mb"></span>
           </div>
           <div class="field">
             <label for="f-thumb-cache">Dung lượng ảnh thu nhỏ (MB)</label>
             <input id="f-thumb-cache" inputmode="numeric" autocomplete="off">
-            <span class="rule">32 đến 512. Khi thư mục ẩn .thumbs vượt mức này, ảnh thu nhỏ lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 128 MB chứa khoảng 15.000 ảnh.</span>
+            <span class="rule">32 đến 512. Mức này tính chung cho ảnh thu nhỏ của mọi thư mục. Khi vượt mức, ảnh thu nhỏ lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 128 MB chứa khoảng 15.000 ảnh.</span>
             <span class="err" data-for="thumb_cache_mb"></span>
           </div>
           <div class="form-end">
@@ -209,6 +209,11 @@
             <span id="other-note" class="note" aria-live="polite"></span>
           </div>
         </form>
+        <div id="cache-box">
+          <p id="cache-usage" aria-live="polite"></p>
+          <span class="rule">Ảnh thu nhỏ và ảnh xem trước nằm trong thư mục cache cạnh chương trình. Xóa chúng không đụng tới ảnh gốc, và mỗi ảnh được làm lại khi có người xem.</span>
+          <div class="form-end"><button id="cache-clear" class="pill" type="button">Xóa ảnh thu nhỏ và xem trước</button><span id="cache-note" class="note" aria-live="polite"></span></div>
+        </div>
       </div>
     </div>
   </dialog>

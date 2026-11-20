@@ -14,7 +14,7 @@ from app.camera.settings import parse_settings  # noqa: E402
 from app.camera.station import Station  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
-from tests.support import PASSWORD, USER, AppCase, free_ports, ftp_login, post_from_viewer  # noqa: E402
+from tests.support import PASSWORD, USER, AppCase, free_ports, ftp_login, post_from_viewer, temp_cache  # noqa: E402
 
 
 class AdminCase(unittest.TestCase):
@@ -29,7 +29,7 @@ class AdminCase(unittest.TestCase):
         self.root = Path(tmp.name)
         self.config_path = self.root / "config.json"
         self.config_path.write_text(json.dumps({"password": PASSWORD, "last_dir": "/kept"}))
-        self.library = PhotoLibrary(self.root / "photos")
+        self.library = PhotoLibrary(self.root / "photos", temp_cache(self))
         self.library.scan()
         ftp_port, http_port, low = free_ports(3)
         self.raw = {"http_port": http_port, "preview_cache_mb": 256, "thumb_cache_mb": 128, "ftp": None}

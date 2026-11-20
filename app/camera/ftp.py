@@ -15,14 +15,15 @@ from pyftpdlib.ioloop import IOLoop
 from pyftpdlib.servers import FTPServer
 
 from ..library.files import is_photo_name, unused_path
-from ..library.model import RENDITIONS, IncompleteJpeg
+from ..library.model import IncompleteJpeg
 from ..library.photo_library import PhotoLibrary
 
 log = logging.getLogger(__name__)
 
 # e: cwd, l: list/size, w: store. No delete, rename, append or retrieve.
 _PERMISSIONS = "elw"
-_CACHE_DIRS = {r.dir for r in RENDITIONS}
+# Older versions cached renditions in these folders beside the photos, and they are left there for the user to remove.
+_CACHE_DIRS = {".thumbs", ".previews"}
 FTP_CONNECTIONS = 64
 FTP_CONNECTIONS_PER_IP = 8
 # The password may be as short as 4 digits, since the camera's keypad makes long ones slow to type.

@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..library.files import folder_name, list_jpegs, same_dir
-from ..library.model import FolderChanged, Rendition
+from ..library.model import FolderChanged
 from ..library.photo_library import PhotoLibrary
 from ..library.watcher import FolderWatcher
 from ..server.events import AlbumRenamed, EndStream
@@ -103,7 +103,6 @@ class Albums:
                 self._albums[album.id] = album
         self._own: dict[str, tuple[PhotoLibrary, FolderWatcher]] = {}
         self._unreadable: set[str] = set()
-        self._caps: dict[Rendition, int] = {}
         # Unbounded, since a bounded queue that filled up would drop this one and it would never hear the camera move again.
         self._events = camera.subscribe_unbounded()
         self._thread = threading.Thread(target=self._follow_camera, name="albums", daemon=True)
@@ -127,14 +126,6 @@ class Albums:
     def list(self) -> list[Album]:
         with self._lock:
             return list(self._albums.values())
-
-    def set_caps(self, caps: dict[Rendition, int]) -> None:
-        """The camera folder's caps hold for every album folder's own .thumbs and .previews too."""
-        with self._lock:
-            self._caps |= caps
-            own = [library for library, _ in self._own.values()]
-        for library in own:
-            library.set_caps(caps)
 
     def find(self, secret: str) -> Album | None:
         """The album this link opens; an album turned off opens nothing until it is turned on again."""
@@ -190,7 +181,7 @@ class Albums:
     def _build(self, album: Album) -> tuple[PhotoLibrary, FolderWatcher | None] | None:
         if album.id not in self._albums or not album.folder.is_dir():
             return None
-        library = PhotoLibrary(album.folder)
+        library = PhotoLibrary(album.folder, self.camera.cache)
         try:
             library.scan()
         except OSError as err:
@@ -204,10 +195,9 @@ class Albums:
             if album.id not in self._albums:
                 return None
             # A camera move after this check retires the library once listed, but one during the scan came too early,
-            # and two libraries on one folder would render and trim the same cache folders against each other.
+            # and two libraries on one folder would each list, announce and delete the same photos.
             if same_dir(album.folder, self.camera.directory):
                 return self.camera, None
-            library.set_caps(self._caps)
             watcher = FolderWatcher(library, self.watch_seconds)
             watcher.start()
             own = self._own[album.id] = (library, watcher)
@@ -256,7 +246,6 @@ class Albums:
             own = self._own.pop(album.id, None)
         if own is not None:
             own[1].stop()
-            self.camera.leave(album.folder)
         self._tell(album.id, EndStream(album.id), own)
 
     def _get(self, album_id: object) -> Album:

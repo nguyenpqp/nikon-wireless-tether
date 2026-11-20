@@ -15,8 +15,45 @@ function fillOtherForm() {
   showErrors(OTHER_FORM, {});
 }
 
+const CACHE_BOX = { note: $("cache-note") };
+const megabytes = (bytes) => (bytes / (1 << 20)).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+
+function showCacheUsage(usage) {
+  $("cache-usage").textContent = usage
+    ? `Đang dùng ${megabytes(usage.thumbs)} MB ảnh thu nhỏ, ${megabytes(usage.previews)} MB ảnh xem trước.`
+    : "Chưa đọc được dung lượng đang dùng.";
+}
+
+async function refreshCacheUsage() {
+  try {
+    const r = await fetch("/api/admin/cache", { cache: "no-store" });
+    showCacheUsage(r.ok ? await r.json() : null);
+  } catch {
+    showCacheUsage(null);
+  }
+}
+
+$("cache-clear").onclick = async () => {
+  const button = $("cache-clear");
+  button.disabled = true;
+  setNote(CACHE_BOX, "Đang xóa…");
+  try {
+    const r = await fetch("/api/admin/cache/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!r.ok) throw new Error(String(r.status));
+    showCacheUsage(await r.json());
+    setNote(CACHE_BOX, "Đã xóa. Ảnh được làm lại khi có người xem.", "done");
+  } catch {
+    setNote(CACHE_BOX, "Không xóa được, thử lại sau giây lát.", "error");
+  } finally {
+    button.disabled = false;
+  }
+};
+
 function openOther() {
   setNote(OTHER_FORM, "");
+  setNote(CACHE_BOX, "");
+  $("cache-usage").textContent = "Đang đọc dung lượng đang dùng…";
+  refreshCacheUsage();
   $("other").showModal();
   refreshSettings((saved) => {
     if (!OTHER_FORM.edited) fillOtherForm();

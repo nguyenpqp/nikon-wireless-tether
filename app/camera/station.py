@@ -97,6 +97,7 @@ class Station:
 
     def start(self) -> None:
         """Raises OSError when a port is taken, with nothing left running."""
+        self.library.cache.favour(lambda: self.library.directory)
         self._set_caps(_cache_mb(self.settings))
         if self.settings.ftp is not None:
             self.ftp = self._new_ftp(self.settings.ftp)
@@ -207,9 +208,7 @@ class Station:
 
     def _set_caps(self, mb: dict[Rendition, int]) -> None:
         caps = {kind: value << 20 for kind, value in mb.items()}
-        self.library.set_caps(caps)
-        if self.share is not None:
-            self.share.albums.set_caps(caps)
+        self.library.cache.set_caps(caps)
 
     def _save(self, old: Settings, new: Settings) -> None:
         before, values = config_values(old), config_values(new)

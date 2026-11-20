@@ -17,48 +17,38 @@ from tests.support import free_port, post_from_viewer, wait_until  # noqa: E402
 
 
 class AlbumCacheCapTests(ShareCase):
-    def check_cap_holds_for_every_album_folder(self, kind: Rendition, key: str, low_mb: int):
-        """Each album folder keeps its own cache folders, which must not fill the disk any more than the camera folder's do."""
+    def check_one_cap_holds_across_every_folder(self, kind: Rendition, key: str, low_mb: int):
+        """Every album shares the cap the admin sets, so opening more albums cannot fill the disk, and the shoot coming in goes last."""
         raw = {"http_port": free_port(), "preview_cache_mb": 256, "thumb_cache_mb": 128, "ftp": None}
         station = Station(self.camera, parse_settings(raw, False), self.share.config, lambda: [], host="127.0.0.1", share=self.share)
         station.start()
         self.addCleanup(station.stop)
-        # Two files over the low cap but under the default, so only the change trims the older one.
-        file_size = (low_mb << 20) * 6 // 10
+        b_dir = self.root / "album-b"
+        # Three files over the low cap but under the default, so only the change trims them.
+        file_size = (low_mb << 20) * 4 // 10
 
-        def cache_of(folder: Path) -> Path:
-            cache = folder / kind.dir
-            cache.mkdir()
-            for i, name in enumerate(("OLD.JPG", "NEW.JPG")):
-                # Sparse, so a large file takes no time to write.
-                with open(cache / name, "wb") as f:
-                    f.truncate(file_size)
-                os.utime(cache / name, (1000 + i, 1000 + i))
-            return cache
+        def cached(folder: Path, name: str, served: int) -> Path:
+            target = self.camera.cache.target(kind, folder / name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            # Sparse, so a large file takes no time to write.
+            with open(target, "wb") as f:
+                f.truncate(file_size)
+            os.utime(target, (served, served))
+            return target
 
-        def build(folder: Path) -> None:
-            added = self.add_album(folder)
-            self.share.albums.library(next(a for a in self.share.albums.list() if a.id == added["id"]))
-
-        a_cache = cache_of(self.a_dir)
-        build(self.a_dir)
+        shoot = cached(self.camera_dir, "CAM_0001.JPG", 1000)
+        album_a = cached(self.a_dir, "A_0001.JPG", 1001)
+        album_b = cached(b_dir, "B_0001.JPG", 1002)
         status, body = post_from_viewer(station.viewer.port, "/api/admin/settings", body=json.dumps({**raw, key: low_mb}).encode())
         self.assertEqual(status, 200, body)
-        self.assertTrue(wait_until(lambda: not (a_cache / "OLD.JPG").exists()), "an album built before the change")
-        self.assertTrue((a_cache / "NEW.JPG").exists())
+        self.assertTrue(wait_until(lambda: not album_a.exists()), "the album served longest ago goes first")
+        self.assertEqual((shoot.exists(), album_b.exists()), (True, True), "the shoot's own goes last though served before both")
 
-        b_dir = self.root / "album-b"
-        write_photos(b_dir, ["B_0001.JPG"], seed=20)
-        b_cache = cache_of(b_dir)
-        build(b_dir)
-        self.assertTrue(wait_until(lambda: not (b_cache / "OLD.JPG").exists()), "an album built after the change")
-        self.assertTrue((b_cache / "NEW.JPG").exists())
+    def test_the_preview_cap_holds_across_every_folder(self):
+        self.check_one_cap_holds_across_every_folder(PREVIEW, "preview_cache_mb", 100)
 
-    def test_the_preview_cap_holds_for_every_album_folder(self):
-        self.check_cap_holds_for_every_album_folder(PREVIEW, "preview_cache_mb", 100)
-
-    def test_the_thumb_cap_holds_for_every_album_folder(self):
-        self.check_cap_holds_for_every_album_folder(THUMB, "thumb_cache_mb", 32)
+    def test_the_thumb_cap_holds_across_every_folder(self):
+        self.check_one_cap_holds_across_every_folder(THUMB, "thumb_cache_mb", 32)
 
 
 class ShareAdminTests(ShareCase):

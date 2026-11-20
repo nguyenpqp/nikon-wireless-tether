@@ -14,6 +14,7 @@ from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.server import page  # noqa: E402
 from app.server.servers import ViewerServer  # noqa: E402
 from tests.share.case import AlbumCase, request  # noqa: E402
+from tests.support import temp_cache  # noqa: E402
 
 ADMIN_FILES = [name for name in page.SCRIPTS if name.startswith("admin/")]
 VIEWER_FILES = [name for name in page.SCRIPTS if name.startswith("viewer/")]
@@ -35,7 +36,7 @@ class ServedPageTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.server = ViewerServer(PhotoLibrary(Path(tmp.name)), "127.0.0.1", 0)
+        self.server = ViewerServer(PhotoLibrary(Path(tmp.name), temp_cache(self)), "127.0.0.1", 0)
         self.server.start()
         self.addCleanup(self.server.stop)
 

@@ -12,6 +12,7 @@ from app.camera.ftp import FTP_CONNECTIONS
 from app.camera.settings import CONFLICT, PREVIEW_CACHE_MB, THUMB_CACHE_MB, InvalidSettings, Settings, parse_settings
 from app.camera.station import Station
 from app.library.model import PREVIEW, THUMB
+from app.library.cache import RenditionCache
 from app.library.photo_library import PhotoLibrary
 from app.library.prerender import Prerenderer
 from app.library.watcher import FolderWatcher
@@ -26,6 +27,8 @@ from app.system.netaddr import local_ipv4_addresses
 
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
 CONFIG_PATH = Path.home() / ".nikon-tether.json"
+# Beside the program, so one folder holds every thumbnail and preview and deleting it frees them all.
+CACHE_DIR = Path(__file__).resolve().parent / "cache"
 # Keyed like the config file, which also holds what the admin page saved.
 DEFAULTS = {
     "user": "nikon", "ftp_port": 2121, "passive_ports": [60000, 60100], "http_port": 8080,
@@ -250,7 +253,12 @@ def main(argv: list[str] | None = None) -> int:
     share_port = resolve_share_port(args, config)
     photo_dir = resolve_photo_dir(args, config)
     try:
-        library = PhotoLibrary(photo_dir)
+        cache = RenditionCache(CACHE_DIR)
+    except OSError as err:
+        print(f"Không tạo được thư mục cache {CACHE_DIR}: {err}", file=sys.stderr)
+        return 1
+    try:
+        library = PhotoLibrary(photo_dir, cache)
         library.scan()
     except OSError as err:
         print(f"Không dùng được thư mục ảnh {photo_dir}: {err}", file=sys.stderr)

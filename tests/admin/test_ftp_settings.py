@@ -69,7 +69,7 @@ class AdminFtpSettingsTests(AdminCase):
         session = self.login(self.raw["ftp"]["port"])
         for kind, key, low, high in ((PREVIEW, "preview_cache_mb", 100, 1024), (THUMB, "thumb_cache_mb", 32, 512)):
             with self.subTest(key):
-                with mock.patch.object(self.library, "set_caps", wraps=self.library.set_caps) as applied:
+                with mock.patch.object(self.library.cache, "set_caps", wraps=self.library.cache.set_caps) as applied:
                     status, body = self.save({key: low})
                 self.assertEqual((status, body["settings"][key]), (200, low))
                 applied.assert_called_once_with({kind: low << 20})
@@ -84,8 +84,8 @@ class AdminFtpSettingsTests(AdminCase):
 
     def test_a_smaller_thumb_cap_trims_the_thumbs_at_once(self):
         """A full disk is why the admin lowers the cap, so the space must come back without waiting for the next photo."""
-        thumbs = self.library.directory / THUMB.dir
-        thumbs.mkdir()
+        thumbs = self.library.cache.target(THUMB, self.library.directory / "T0.JPG").parent
+        thumbs.mkdir(parents=True)
         for i in range(4):
             # Sparse, so 20 MB each takes no time to write; the oldest atime goes first.
             with open(thumbs / f"T{i}.JPG", "wb") as f:

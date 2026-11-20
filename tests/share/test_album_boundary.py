@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import sys
 import unittest
@@ -10,12 +9,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.library.model import PREVIEW  # noqa: E402
+from app.library.model import THUMB  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.server import servers  # noqa: E402
 from app.system.netaddr import local_ipv4_addresses  # noqa: E402
 from tests.share.case import AlbumCase, request, setUpModule, write_photos  # noqa: E402
-from tests.support import wait_until  # noqa: E402
 
 
 class AlbumBoundaryTests(AlbumCase):
@@ -75,20 +73,73 @@ class AlbumBoundaryTests(AlbumCase):
         for rest in ("photos/LINK.JPG", "thumbs/LINK.JPG", "previews/LINK.JPG", "api/photos/LINK.JPG", "photos/SECRET.JPG"):
             with self.subTest(rest):
                 self.assertEqual(self.get(self.link(self.a, rest))[0], 404)
-        self.assertFalse((self.a_dir / ".thumbs" / "LINK.JPG").exists(), "nothing outside was rendered into the album")
+        rendered = [p.name for p in self.camera.cache.root.rglob("*") if p.is_file()]
+        self.assertEqual(rendered, [], "nothing a link points at was rendered")
 
-    def test_a_symlinked_rendition_folder_is_neither_served_nor_written_through(self):
-        """Rendering into a .thumbs that links elsewhere would overwrite an older photo of the same name there."""
+    def test_renditions_of_photos_outside_the_album_are_not_served(self):
+        """Renditions of every album share one cache folder, and a visitor names only a photo, never where its rendition lives."""
+        for rest in ("thumbs/B_0001.JPG", "previews/B_0001.JPG"):
+            self.assertEqual(self.get(self.link(self.b, rest))[0], 200)
+        b_thumb = self.camera.cache.target(THUMB, self.b_dir / "B_0001.JPG")
+        self.assertTrue(b_thumb.exists())
+        cache = self.camera.cache.root
+        a = self.a.secret
+        attempts = [
+            "thumbs/B_0001.JPG",
+            "previews/CAM_0001.JPG",
+            "thumbs/..%2Falbum-b%2FB_0001.JPG",
+            "thumbs/%2E%2E%2F%2E%2E%2Fcache%2Fthumbs%2F" + b_thumb.parent.name + "%2FB_0001.JPG",
+            f"thumbs/{b_thumb.parent.name}/B_0001.JPG",
+            f"thumbs/{b_thumb.parent.name}%2FB_0001.JPG",
+            f"thumbs/{b_thumb}",
+            f"thumbs/%2F{str(b_thumb).lstrip('/')}",
+            f"previews/{str(cache).lstrip('/')}/previews",
+        ]
+        for rest in attempts:
+            with self.subTest(rest):
+                status, _, body = self.get(f"/a/{a}/{rest}")
+                self.assertIn(status, (403, 404))
+                self.assertFalse(body.startswith(b"\xff\xd8"), "no JPEG bytes")
+
+    @unittest.skipIf(sys.platform == "win32", "making a symlink needs extra rights on Windows")
+    def test_an_old_cache_folder_in_the_album_is_neither_read_nor_written_through(self):
+        """Older versions kept renditions in .thumbs beside the photos; they stay for the user to remove, even as a link elsewhere."""
         outside = self.root / "outside"
         write_photos(outside, ["A_0001.JPG", "A_0002.JPG"], seed=99)
         (self.a_dir / ".thumbs").symlink_to(outside, target_is_directory=True)
-        os.utime(outside / "A_0001.JPG")
-        os.utime(outside / "A_0002.JPG", (0, 0))
-        before = (outside / "A_0002.JPG").read_bytes()
-        self.assertEqual(self.get(self.link(self.a, "thumbs/A_0001.JPG"))[0], 404)
-        self.assertEqual(self.get(self.link(self.a, "thumbs/A_0002.JPG"))[0], 404)
-        self.assertEqual((outside / "A_0002.JPG").read_bytes(), before, "the photo outside the album is untouched")
-        self.assertEqual(self.get(self.link(self.a, "photos/A_0001.JPG"))[0], 200)
+        before = {name: (outside / name).read_bytes() for name in ("A_0001.JPG", "A_0002.JPG")}
+        for name in before:
+            status, _, body = self.get(self.link(self.a, f"thumbs/{name}"))
+            self.assertEqual(status, 200)
+            self.assertNotEqual(body, before[name], "the thumb is made from the album's photo, not read from the old folder")
+        self.assertEqual({name: (outside / name).read_bytes() for name in before}, before, "the files behind the link are untouched")
+        self.assertEqual(sorted(p.name for p in outside.iterdir()), ["A_0001.JPG", "A_0002.JPG"])
+
+    @unittest.skipIf(sys.platform == "win32", "making a symlink needs extra rights on Windows")
+    def test_a_symlinked_partial_rendition_is_not_written_through(self):
+        """A render writes <name>.tmp first, and a link in its place would carry the thumbnail onto a file elsewhere."""
+        outside = self.root / "important.jpg"
+        outside.write_bytes(b"keep me")
+        target = self.camera.cache.target(THUMB, self.a_dir / "A_0001.JPG")
+        target.parent.mkdir(parents=True)
+        target.with_name(target.name + ".tmp").symlink_to(outside)
+        self.assertEqual(self.get(self.link(self.a, "thumbs/A_0001.JPG"))[0], 200)
+        self.assertEqual(outside.read_bytes(), b"keep me")
+
+    def test_the_cache_routes_are_the_admins_only(self):
+        """A visitor must neither learn how much the program keeps nor empty it for everyone."""
+        a = self.a.secret
+        for path in ("/api/admin/cache", f"/a/{a}/api/admin/cache"):
+            with self.subTest(path):
+                self.assertEqual(self.get(path)[0], 403 if not path.startswith("/a/") else 404)
+        self.assertEqual(self.get(self.link(self.a, "thumbs/A_0001.JPG"))[0], 200)
+        target = self.camera.cache.target(THUMB, self.a_dir / "A_0001.JPG")
+        for path in ("/api/admin/cache/clear", f"/a/{a}/api/admin/cache/clear"):
+            with self.subTest(path):
+                status, _, _ = self.get(path, method="POST", body=b"{}",
+                                        headers={"Content-Type": "application/json", "Origin": f"http://localhost:{self.server.port}"})
+                self.assertIn(status, (403, 404))
+        self.assertTrue(target.exists(), "nothing was cleared")
 
     def test_a_symlink_inside_the_album_still_works(self):
         (self.a_dir / "COPY.JPG").symlink_to(self.a_dir / "A_0001.JPG")
@@ -109,15 +160,6 @@ class AlbumBoundaryTests(AlbumCase):
         self.assertTrue(b_stream.closed.wait(5))
         self.assertEqual(self.get(self.link(self.b))[0], 403)
         self.assertEqual(self.get(self.link(renewed))[0], 200, "other albums keep working")
-
-    def test_a_removed_albums_folder_keeps_only_a_small_cache(self):
-        """Nothing serves that folder any more, so it should not keep a full preview cache for good."""
-        self.assertEqual(self.get(self.link(self.b, "previews/B_0001.JPG"))[0], 200)
-        previews = self.b_dir / PREVIEW.dir
-        one = (previews / "B_0001.JPG").stat().st_size
-        self.camera.set_caps({PREVIEW: 2 * one})
-        self.albums.remove(self.b.id)
-        self.assertTrue(wait_until(lambda: not any(previews.iterdir())), "10% of a cap of two previews keeps none")
 
     def test_a_missing_folder_closes_the_album_without_creating_it(self):
         gone = self.root / "unplugged"
@@ -143,15 +185,6 @@ class AlbumBoundaryTests(AlbumCase):
                 self.assertEqual(self.get(self.link(self.b))[0], 503)
             self.assertEqual(self.get(self.link(self.a, "api/folder"))[0], 200)
         self.assertEqual(len(logs.records), 1, "each visit retries, but the log says so once")
-
-    def test_a_symlinked_partial_rendition_is_not_written_through(self):
-        """A render writes <name>.tmp first, and a link in its place would carry the thumbnail onto a file elsewhere."""
-        outside = self.root / "important.jpg"
-        outside.write_bytes(b"keep me")
-        (self.a_dir / ".thumbs").mkdir()
-        (self.a_dir / ".thumbs" / "A_0001.JPG.tmp").symlink_to(outside)
-        self.assertEqual(self.get(self.link(self.a, "thumbs/A_0001.JPG"))[0], 200)
-        self.assertEqual(outside.read_bytes(), b"keep me")
 
 
 class AlbumOnTheLanTests(AlbumCase):

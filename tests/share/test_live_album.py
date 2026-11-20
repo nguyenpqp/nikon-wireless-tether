@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.camera.ftp import FtpService  # noqa: E402
+from app.library.model import RENDITIONS, THUMB  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.server.events import EndStream  # noqa: E402
 from app.server.servers import ViewerServer  # noqa: E402
@@ -87,7 +88,8 @@ class LiveAlbumTests(AlbumCase):
         with mock.patch.object(self.albums, "library", picked_then_moved):
             stream = self.stream(self.link(self.on_camera, "events"))
         self.assertTrue(stream.closed.wait(5), "the page reconnects instead of hearing the private folder")
-        self.assertFalse((private / ".thumbs").exists(), "nothing rendered from the private folder")
+        rendered = [self.camera.cache.target(kind, private / name) for kind in RENDITIONS for name in ("CAM_0001.JPG", "PRIVATE.JPG")]
+        self.assertFalse(any(p.exists() for p in rendered), "nothing rendered from the private folder")
         self.camera.switch(self.camera_dir)
         self.assertIs(self.albums.library(self.on_camera), self.camera)
         look_up = self.camera.path
@@ -97,11 +99,16 @@ class LiveAlbumTests(AlbumCase):
             self.camera.switch(private)
             return path
 
-        for rest in ("api/photos/CAM_0001.JPG", "thumbs/CAM_0001.JPG"):
-            with self.subTest(rest, moved="after the check"), mock.patch.object(self.camera, "path", looked_up_then_moved):
-                status, _, body = self.get(self.link(self.on_camera, rest))
-                self.assertEqual(status, 404, body[:200])
-            self.camera.switch(self.camera_dir)
+        with self.subTest(moved="after the check"), mock.patch.object(self.camera, "path", looked_up_then_moved):
+            status, _, body = self.get(self.link(self.on_camera, "api/photos/CAM_0001.JPG"))
+            self.assertEqual(status, 404, body[:200])
+        self.camera.switch(self.camera_dir)
+        with self.subTest(moved="after the check, rendering"), mock.patch.object(self.camera, "path", looked_up_then_moved):
+            status, _, body = self.get(self.link(self.on_camera, "thumbs/CAM_0001.JPG"))
+        self.assertEqual(status, 200, "the thumb is made from the very file that was checked, which is the album's")
+        self.assertEqual(body, self.camera.cache.target(THUMB, self.camera_dir / "CAM_0001.JPG").read_bytes())
+        self.assertFalse(self.camera.cache.target(THUMB, private / "CAM_0001.JPG").exists(), "nothing rendered from the private folder")
+        self.camera.switch(self.camera_dir)
 
     def test_a_rename_reaches_open_pages_of_that_album_only(self):
         renamed, other, on_camera = (self.stream(self.link(album, "events")) for album in (self.a, self.b, self.on_camera))

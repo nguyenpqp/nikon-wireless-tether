@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
-from tests.support import make_jpeg, setUpModule  # noqa: E402
+from tests.support import make_jpeg, setUpModule, temp_cache  # noqa: E402
 
 
 class FolderWatcherTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class FolderWatcherTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        self.library = PhotoLibrary(self.dir)
+        self.library = PhotoLibrary(self.dir, temp_cache(self))
         self.library.scan()
 
     def test_watcher_picks_up_copied_jpeg(self):

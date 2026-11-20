@@ -125,6 +125,17 @@ class FolderChoiceTests(unittest.TestCase):
             err.flush()
             self.assertIn(str(locked / "shoot"), err.buffer.getvalue().decode())
 
+    def test_cache_folder_that_cannot_be_made_stops_with_a_message(self):
+        """Without it no thumbnail or preview can be made, so the launch stops and says which folder."""
+        locked = self.root / "program"
+        locked.mkdir()
+        make_read_only(self, locked)
+        with mock.patch("tether.CACHE_DIR", locked / "cache"), \
+                mock.patch("sys.stderr", new=io.TextIOWrapper(io.BytesIO(), encoding="utf-8")) as err:
+            self.assertEqual(tether.main(["--no-ftp", "--http-port", "22353", "--dir", str(self.root / "shoot")]), 1)
+            err.flush()
+            self.assertIn(str(locked / "cache"), err.buffer.getvalue().decode())
+
     def test_corrupt_config_stops_before_any_dialog(self):
         """Overwriting an unreadable config would silently reset the password the camera already knows."""
         self.config.write_text("{not json")

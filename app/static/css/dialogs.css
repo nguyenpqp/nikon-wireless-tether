@@ -88,6 +88,8 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 #settings-form, .settings { display: grid; gap: 14px; }
 #settings-form { margin-top: 14px; }
 #share-port-form { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+#cache-box { display: grid; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+#cache-usage { margin: 0; }
 .field { display: grid; gap: 5px; }
 .field input { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--well); color: var(--text); font: 15px/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .field input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }

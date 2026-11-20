@@ -1,0 +1,213 @@
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import re
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .model import RENDITIONS, Rendition
+from .render import _PARTIAL
+
+log = logging.getLogger(__name__)
+
+TRIM_TO_FRACTION = 0.9
+# The camera folder's most recently served renditions, up to this share of each cap, go last,
+# so a large album browsed by visitors cannot push out the shoot that is coming in, nor the shoot every album.
+CAMERA_FOLDER_SHARE = 0.5
+_KEY = re.compile(r"[0-9a-f]{16}")
+
+
+@dataclass
+class _Claim:
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    users: int = 0
+
+
+@dataclass(frozen=True)
+class _Cached:
+    served_ns: int
+    path: Path
+    size: int
+
+
+def _key(directory: Path) -> str:
+    # The folder's own path, so the same folder finds its renditions again after a restart; macOS keeps the case it was typed in.
+    return hashlib.sha256(os.path.normcase(os.path.realpath(directory)).encode()).hexdigest()[:16]
+
+
+class RenditionCache:
+    """Every library's thumbnails and previews, kept in one folder the program owns, under one cap per kind."""
+
+    def __init__(self, root: Path):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.Lock()
+        self._caps = {kind: kind.cap for kind in RENDITIONS}
+        self._known: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
+        self._trimming = False
+        self._trim_again = False
+        self._camera: Callable[[], Path] | None = None
+        self._claims: dict[Path, _Claim] = {}
+        self._claims_lock = threading.Lock()
+        self._sweeping = threading.Lock()
+
+    def favour(self, camera: Callable[[], Path]) -> None:
+        """The folder whose renditions the trim removes last: the one the camera uploads into."""
+        self._camera = camera
+
+    def target(self, kind: Rendition, source: Path) -> Path:
+        return self.root / kind.dir / _key(source.parent) / source.name
+
+    def targets(self, source: Path) -> list[Path]:
+        return [self.target(kind, source) for kind in RENDITIONS]
+
+    @contextmanager
+    def claim(self, target: Path) -> Iterator[_Claim]:
+        """Trimming and clearing skip the file until the block ends; its lock lets one thread make it while others wait."""
+        with self._claims_lock:
+            claim = self._claims.setdefault(target, _Claim())
+            claim.users += 1
+        try:
+            yield claim
+        finally:
+            with self._claims_lock:
+                claim.users -= 1
+                if not claim.users:
+                    del self._claims[target]
+
+    def added(self, kind: Rendition, size: int) -> None:
+        with self._lock:
+            known = self._known[kind]
+            if known is None:
+                if not self._trimming:
+                    self._trim_soon_locked()
+                return
+            self._known[kind] = known + size
+            if known + size > self._caps[kind]:
+                self._trim_soon_locked()
+
+    def set_caps(self, caps: dict[Rendition, int]) -> None:
+        with self._lock:
+            self._caps |= caps
+            self._trim_soon_locked()
+
+    def usage(self) -> dict[Rendition, int]:
+        return {kind: sum(f.size for f in self._listed(kind)[0]) for kind in RENDITIONS}
+
+    def clear(self) -> dict[Rendition, int]:
+        """Removes every rendition no request is making or sending, and returns the bytes left."""
+        with self._sweeping:
+            left = {kind: self._trim_kind(kind, 0, None) for kind in RENDITIONS}
+            with self._lock:
+                self._known |= left
+        log.info("cleared the cached renditions")
+        return left
+
+    def _trim_soon_locked(self) -> None:
+        if self._trimming:
+            self._trim_again = True
+            return
+        self._trimming = True
+        threading.Thread(target=self._trim_in_background, name="rendition-trim", daemon=True).start()
+
+    def _trim_in_background(self) -> None:
+        while True:
+            try:
+                self.trim()
+            except Exception:
+                log.exception("cannot trim the cached renditions")
+            with self._lock:
+                if not self._trim_again:
+                    self._trimming = False
+                    return
+                self._trim_again = False
+
+    def trim(self) -> None:
+        camera = self._camera
+        favoured = _key(camera()) if camera is not None else None
+        with self._sweeping:
+            for kind in RENDITIONS:
+                with self._lock:
+                    cap = self._caps[kind]
+                total = self._trim_kind(kind, cap, favoured)
+                with self._lock:
+                    self._known[kind] = total
+
+    def _trim_kind(self, kind: Rendition, cap: float, favoured: str | None) -> int:
+        """The bytes of this kind left after removing the least recently served down to TRIM_TO_FRACTION of cap."""
+        found, partials = self._listed(kind)
+        for path in partials:
+            self._evict(path, path.with_name(path.name.removesuffix(_PARTIAL)))
+        total = sum(f.size for f in found)
+        if total <= cap:
+            return total
+        for cached in _eviction_order(found, favoured, cap * CAMERA_FOLDER_SHARE):
+            if total <= cap * TRIM_TO_FRACTION:
+                break
+            if self._evict(cached.path):
+                total -= cached.size
+        return total
+
+    def _listed(self, kind: Rendition) -> tuple[list[_Cached], list[Path]]:
+        found, partials = [], []
+        for folder in _key_folders(self.root / kind.dir):
+            try:
+                with os.scandir(folder) as entries:
+                    for entry in entries:
+                        if not entry.is_file(follow_symlinks=False):
+                            continue
+                        path = folder / entry.name
+                        if entry.name.endswith(_PARTIAL):
+                            partials.append(path)
+                            continue
+                        try:
+                            stat = entry.stat(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        found.append(_Cached(stat.st_atime_ns, path, stat.st_size))
+            except FileNotFoundError:
+                pass
+            except OSError as err:
+                log.warning("cannot list %s: %s", folder, err)
+        return found, partials
+
+    def _evict(self, path: Path, partial_of: Path | None = None) -> bool:
+        with self._claims_lock:
+            if (partial_of or path) in self._claims:
+                return False
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as err:
+                log.warning("cannot remove %s: %s", path, err)
+                return False
+        return True
+
+
+def _key_folders(kind_dir: Path) -> list[Path]:
+    # Only folders this cache made, and never through a link: everything listed may be deleted.
+    try:
+        with os.scandir(kind_dir) as entries:
+            return [kind_dir / e.name for e in entries if _KEY.fullmatch(e.name) and e.is_dir(follow_symlinks=False)]
+    except FileNotFoundError:
+        return []
+    except OSError as err:
+        log.warning("cannot list %s: %s", kind_dir, err)
+        return []
+
+
+def _eviction_order(found: list[_Cached], favoured: str | None, reserve: float) -> list[_Cached]:
+    """Least recently served first, except the camera folder's newest, up to reserve bytes, which go last."""
+    kept, kept_bytes = [], 0
+    for cached in sorted((f for f in found if f.path.parent.name == favoured), key=lambda f: f.served_ns, reverse=True):
+        if kept_bytes + cached.size > reserve:
+            break
+        kept.append(cached)
+        kept_bytes += cached.size
+    kept_paths = {f.path for f in kept}
+    rest = sorted((f for f in found if f.path not in kept_paths), key=lambda f: f.served_ns)
+    return rest + sorted(kept, key=lambda f: f.served_ns)

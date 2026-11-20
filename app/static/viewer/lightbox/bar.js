@@ -3,9 +3,11 @@ let chip = false;
 let loadError = false;
 function showNote() {
   const text = chip && (isZoomed() ? `${Math.round((view.scale / oneToOne()) * 100)}%` : "Vừa màn hình");
-  $("note").textContent = text || (loadError ? "Không tải được ảnh gốc" : "");
-  $("note").classList.toggle("error", !text && loadError);
-  $("title").classList.toggle("noted", !!text || loadError);
+  const note = $("note");
+  // Left in place when it goes, so the words fade out with the pill.
+  if (text || loadError) note.textContent = text || "Không tải được ảnh gốc";
+  note.classList.toggle("error", !text && loadError);
+  note.classList.toggle("on", !!text || loadError);
 }
 
 function showChip(ms) {

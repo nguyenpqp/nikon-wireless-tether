@@ -35,7 +35,7 @@ Nút mới nhất (hai mũi tên lên) mờ và không bấm được khi bạn 
 - Khi vuốt, ảnh đứng yên. Buông tay sau khi vuốt quá 30% bề ngang hoặc vuốt nhanh thì sang ảnh bằng hiệu ứng mờ dần như khi bấm, không thì ảnh giữ nguyên. Vuốt nhanh rồi dừng tay lại trước khi buông thì không tính là vuốt nhanh.
 - Giữ phím mũi tên hoặc chuyển thật nhanh thì ảnh đổi ngay, không có hiệu ứng. Máy đặt chế độ giảm chuyển động thì mọi hiệu ứng tắt.
 - Bấm vào vùng tối cạnh ảnh ở 1/3 bên trái hay bên phải thì chuyển ảnh ngay. Bấm lên chính ảnh thì trang đợi khoảng 0,3 giây xem có phải bấm đúp không rồi mới chuyển.
-- Bấm đúp vào bất kỳ chỗ nào trên ảnh hoặc chụm hai ngón để phóng to, không bao giờ chuyển ảnh. Bấm đúp và các phím `+`, `-`, `0`, `1`, Esc phóng to hay thu nhỏ ảnh từ từ, không nhảy ngay tới cỡ mới. Khi đang phóng to, kéo để di chuyển ảnh và bấm một lần không làm gì.
+- Bấm đúp vào bất kỳ chỗ nào trên ảnh hoặc chụm hai ngón để phóng to, không bao giờ chuyển ảnh. Bấm đúp và các phím `+`, `-`, `0`, `1`, Esc phóng to hay thu nhỏ ảnh từ từ, không nhảy ngay tới cỡ mới. Mỗi lần phóng to hay thu nhỏ, mức phóng (ví dụ `100%`, hoặc **Vừa màn hình**) hiện trong một ô nhỏ nền tối ở giữa mép dưới ảnh, khoảng 1,5 giây rồi mờ đi. Tên file trên thanh không bị che và không xê dịch. Ảnh gốc không tải được thì dòng **Không tải được ảnh gốc** màu vàng hiện ở cùng chỗ, và còn đó cho tới khi sang ảnh khác. Khi đang phóng to, kéo để di chuyển ảnh và bấm một lần không làm gì.
 - Ở kiểu Xem từng ảnh trên máy cảm ứng, vuốt ảnh lên hoặc xuống thì chuyển sang Lưới ảnh, như nút Lưới.
 
 ## Ảnh xem trước và ảnh gốc

@@ -4,8 +4,10 @@
 
 Trình xem có hai kiểu, đổi bằng hai nút ở đầu trang hoặc phím `g`:
 
-- **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Màn hình ngang thì phía trên ảnh chỉ có một thanh, để ảnh to nhất. Bên trái thanh là trạng thái và thư mục, giữa là tên file, bên phải là ngày giờ và các nút của ảnh. Danh sách thành cột bên phải, hai ảnh mỗi hàng. Các nút ở đầu trang (đổi thư mục, cài máy ảnh, chia sẻ, mới nhất, số ảnh, chỉ xem ảnh đã thích, đổi kiểu xem) nằm ở đầu cột này, ngang hàng với thanh. Cột không đủ chỗ thì các nút cuối xuống dòng thứ hai trong cột, ảnh lớn không nhỏ đi. Màn hình dọc thì đầu trang giống Lưới ảnh và danh sách nằm dưới ảnh. Ảnh nhỏ trong danh sách có cỡ cố định, không to nhỏ theo cửa sổ. Ảnh lớn lấy phần còn lại.
-- **Lưới ảnh**: bấm một ảnh thì ảnh phóng to ra từ ô của nó trên nền tối, hoặc dùng phím mũi tên để đi qua các ô rồi nhấn Enter. Bấm nút ← hoặc ✕ (**Về lưới ảnh**), Esc, nút Back, hoặc trên máy cảm ứng vuốt ảnh lên hay xuống, thì ảnh thu nhỏ về ô của nó trong lưới. Chỉ ảnh lớn chuyển động: lúc ảnh thu về, ô để trống cho tới khi ảnh vào đúng chỗ; lúc ảnh phóng ra, ảnh không đổi giữa chừng, và nếu bản nét hơn đã tải xong thì nó hiện dần lên sau khi ảnh tới chỗ.
+- **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Màn hình ngang thì phía trên ảnh chỉ có một thanh, để ảnh to nhất. Bên trái thanh là trạng thái và thư mục, giữa là tên file, bên phải là ngày giờ và các nút của ảnh. Danh sách thành cột bên phải, hai ảnh mỗi hàng. Các nút ở đầu trang (đổi thư mục, cài máy ảnh, chia sẻ, mới nhất, số ảnh, chỉ xem ảnh đã thích, đổi kiểu xem) nằm ở đầu cột này, ngang hàng với thanh. Cột không đủ chỗ thì các nút cuối xuống dòng thứ hai trong cột, ảnh lớn không nhỏ đi. Màn hình dọc thì đầu trang giống Lưới ảnh và danh sách nằm dưới ảnh. Ảnh lớn lấy phần còn lại.
+- **Lưới ảnh**: hàng nào cũng xếp đủ số ô vừa bề ngang, và các hàng nằm giữa trang. Bấm một ảnh thì ảnh phóng to ra từ ô của nó trên nền tối, hoặc dùng phím mũi tên để đi qua các ô rồi nhấn Enter. Bấm nút ← hoặc ✕ (**Về lưới ảnh**), Esc, nút Back, hoặc trên máy cảm ứng vuốt ảnh lên hay xuống, thì ảnh thu nhỏ về ô của nó trong lưới. Chỉ ảnh lớn chuyển động: lúc ảnh thu về, ô để trống cho tới khi ảnh vào đúng chỗ; lúc ảnh phóng ra, ảnh không đổi giữa chừng, và nếu bản nét hơn đã tải xong thì nó hiện dần lên sau khi ảnh tới chỗ.
+
+Mọi ảnh nhỏ, trong lưới cũng như trong danh sách, đều rộng 120 px trên mọi màn hình, không to nhỏ theo cửa sổ.
 
 Máy tính chạy chương trình mặc định xem từng ảnh, máy khác mặc định xem lưới, và lựa chọn được nhớ theo trình duyệt. Điện thoại, cửa sổ có cạnh ngắn dưới 600 px hoặc cửa sổ hẹp từ 720 px trở xuống luôn dùng lưới.
 
@@ -82,4 +84,4 @@ Chấm thứ hai kèm chữ là máy ảnh, chỉ trên trang quản trị:
 - **FTP tắt**: chạy với `--no-ftp`, hoặc server FTP đang dừng.
 - **Sai mật khẩu** / **Sai user** (màu vàng): lần đăng nhập gần nhất bị từ chối. IP của máy ảnh chỉ hiện trong cửa sổ **Cài máy ảnh**.
 
-Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Khi xem từng ảnh trên màn hình ngang, hai chấm nằm ở đầu thanh phía trên ảnh và không có chữ NIKON TETHER. Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).
+Trên màn hình hẹp chữ ngắn hơn (**Đang gửi**, **Gửi HH:MM**). Đầu trang không có chữ NIKON TETHER, để trạng thái và thư mục có thêm chỗ. Khi xem từng ảnh trên màn hình ngang, hai chấm nằm ở đầu thanh phía trên ảnh. Máy ảnh rời Wi-Fi mà không đóng phiên thì vẫn hiện **Máy ảnh đang gửi** cho tới khi server FTP cắt phiên im lặng (sau 5 phút).

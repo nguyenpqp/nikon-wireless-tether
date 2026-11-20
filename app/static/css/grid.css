@@ -2,7 +2,8 @@
   position: absolute;
   inset: 0;
   display: none;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, var(--tile));
+  justify-content: center;
   grid-auto-rows: max-content;
   align-content: start;
   gap: 8px;

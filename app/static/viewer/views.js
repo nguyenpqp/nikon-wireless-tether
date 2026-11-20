@@ -16,7 +16,7 @@ function placeChrome(name) {
     side.append($("status"), $("folder"));
     $("setup-open").before($("change-folder"));
   } else {
-    document.querySelector("header h1").after($("status"), $("folder"));
+    document.querySelector("header").prepend($("status"), $("folder"));
     $("folder").append($("change-folder"));
   }
 }

@@ -22,7 +22,7 @@ class AlbumBoundaryTests(AlbumCase):
     def test_album_page_and_its_photos(self):
         status, response, body = self.get(self.link(self.a))
         self.assertEqual((status, response.getheader("Content-Type")), (200, "text/html; charset=utf-8"))
-        self.assertIn(b"NIKON TETHER", body)
+        self.assertIn(b"<title>Nikon Tether</title>", body)
         names = [p["name"] for p in self.get_json(self.link(self.a, "api/photos"))["photos"]]
         self.assertEqual(names, ["A_0001.JPG", "A_0002.JPG"])
         for kind in ("photos", "thumbs", "previews"):

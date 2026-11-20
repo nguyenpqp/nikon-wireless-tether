@@ -102,7 +102,6 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 #settings-save:disabled, #confirm-ok:disabled, #confirm-cancel:disabled { opacity: 0.5; cursor: wait; }
 #settings-note { color: var(--dim); font-size: 13px; }
 #share .setup-note { margin: 14px 0 0; font-size: 12px; }
-#setup-share { display: none; }
 .pill { min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .pill:hover { background: rgba(255, 255, 255, 0.08); }
 .pill:disabled { opacity: 0.5; cursor: wait; }
@@ -132,9 +131,6 @@ div.album-name { border-color: transparent; background: none; }
   .setup-cols { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
-  /* The admin's header has no room left on a phone, so sharing opens from the setup panel there. */
-  #share-open { display: none !important; }
-  #setup-share { display: inline-flex; align-items: center; }
   #setup, #share { width: 100%; height: 100%; max-height: none; margin: 0; border: 0; border-radius: 0; }
   .setup-inner { padding: 16px 16px 32px; }
   .setup-card { padding: 16px; }

@@ -44,17 +44,14 @@ function richText(parts) {
 function openShare() {
   closeSetup();
   $("share").showModal();
-  $("share-open").setAttribute("aria-expanded", "true");
   refreshSettings(false);
   refreshShare();
 }
 
 $("share-open").onclick = openShare;
 $("share-close").onclick = () => $("share").close();
-$("setup-share").onclick = openShare;
 closeOnBackdrop($("share"));
-const visibleShareOpener = () => $($("share-open").getClientRects().length ? "share-open" : "setup-open");
-onClosed($("share"), $("share-open"), null, visibleShareOpener);
+onClosed($("share"));
 
 async function refreshShare() {
   try {

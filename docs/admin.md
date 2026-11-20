@@ -2,9 +2,18 @@
 
 Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Máy khác mở cổng này chỉ nhận trang báo xin link album, và xem ảnh qua link album (xem [Bật chia sẻ](sharing.md#bật-chia-sẻ)). Người xem album không thấy nút, không thấy mật khẩu. Không cần đăng nhập.
 
-**Cài máy ảnh** và **Chia sẻ album** mở thành cửa sổ nổi đè lên trình xem, có nền tối phía sau (trên điện thoại thì phủ cả màn hình). Trình xem bên dưới vẫn nhận ảnh mới. Đóng bằng nút ×, Esc, hoặc bấm vào nền tối (kể cả lên nút đã mở nó, nếu nút đó không bị cửa sổ che); riêng khi đang sửa cài đặt mà chưa lưu, bấm vào nền tối không đóng, trừ khi bấm đúng nút **Cài máy ảnh**, để không mất phần đang gõ.
+Trang quản trị trông giống trang album. Nó chỉ thêm chấm trạng thái máy ảnh, nút thùng rác khi xem ảnh to, và một nút bánh răng (**Quản trị**) ở cuối đầu trang. Bấm nút bánh răng thì hiện một menu nhỏ, gồm:
 
-Cửa sổ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở hoặc đã gõ vào phần sửa cài đặt). Khi đã có ảnh, nút **Cài máy ảnh** (hình máy ảnh trên màn hình hẹp) ở đầu trang mở lại cửa sổ. Cửa sổ có:
+- Đường dẫn đầy đủ của thư mục ảnh, và **Đổi thư mục** (không có ở chế độ `--no-ftp`).
+- **Chọn ảnh để xóa**, chỉ có ở Lưới ảnh.
+- **Cài máy ảnh**.
+- **Chia sẻ album**.
+
+Phím mũi tên lên, xuống đi qua các mục. Esc, Tab hoặc bấm ra ngoài thì menu đóng. Lần bấm ra ngoài đó chỉ đóng menu, không mở ảnh hay bấm nút bên dưới.
+
+**Cài máy ảnh** và **Chia sẻ album** mở thành cửa sổ nổi đè lên trình xem, có nền tối phía sau (trên điện thoại thì phủ cả màn hình). Trình xem bên dưới vẫn nhận ảnh mới. Đóng bằng nút ×, Esc, hoặc bấm vào nền tối. Riêng khi đang sửa cài đặt mà chưa lưu, bấm vào nền tối không đóng, để không mất phần đang gõ. Đóng cửa sổ thì con trỏ bàn phím về lại nút bánh răng.
+
+Cửa sổ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở hoặc đã gõ vào phần sửa cài đặt). Khi đã có ảnh, mục **Cài máy ảnh** trong menu bánh răng mở lại cửa sổ. Cửa sổ có:
 
 - Các bước trong menu Z5II, với ba tab: **Cùng router Wi-Fi** (mặc định), **Máy ảnh phát Wi-Fi (Access point)** và **Máy này phát Wi-Fi** (máy tính bật Mobile hotspot trên Windows hoặc Internet Sharing trên macOS, máy ảnh nối vào đó). Trình duyệt nhớ tab đã chọn.
 - Các giá trị cần nhập vào profile FTP, chung cho mọi tab: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi cửa sổ đang mở, danh sách IPv4 tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
@@ -40,7 +49,7 @@ Giới hạn đã biết:
 Chỉ trang quản trị xóa được ảnh.
 
 - Xóa một ảnh bằng nút thùng rác trên thanh ảnh khi đang xem từng ảnh, hoặc phím Delete (⌫ trên Mac).
-- Xóa nhiều ảnh ở lưới ảnh. Bấm nút **Chọn ảnh để xóa** (ô có dấu tích ở đầu trang), bấm từng ảnh để chọn hoặc bỏ chọn, giữ Shift khi bấm để chọn cả dãy từ ảnh bấm trước, rồi bấm **Xóa** (hoặc phím Delete). Esc thoát chế độ chọn.
+- Xóa nhiều ảnh ở lưới ảnh. Bấm nút bánh răng, chọn **Chọn ảnh để xóa**, rồi bấm từng ảnh để chọn hoặc bỏ chọn, giữ Shift khi bấm để chọn cả dãy từ ảnh bấm trước, rồi bấm **Xóa** (hoặc phím Delete). Esc thoát chế độ chọn.
 
 Trước khi xóa, trang hỏi lại bằng một hộp thoại nói số ảnh và nơi chúng sẽ tới.
 

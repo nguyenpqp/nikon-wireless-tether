@@ -34,6 +34,7 @@ SCRIPTS = (
     "viewer/keys.js",
     "viewer/sync.js",
     "admin/folder.js",
+    "admin/menu.js",
     "viewer/delete.js",
     "viewer/admin-state.js",
     "admin/setup/dialog.js",

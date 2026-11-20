@@ -4,14 +4,13 @@ function setSelecting(on) {
   sel.last = null;
   document.body.classList.toggle("selecting", on);
   $("selbar").hidden = !on;
-  $("select-open").setAttribute("aria-pressed", String(on));
   renderSel();
 }
 
 // A deleted tile that had the focus leaves it on the page body, where the next Tab starts over from the top.
 function keepFocus() {
   if (!admin.on || (document.activeElement && document.activeElement !== document.body)) return;
-  $(viewName() === "grid" ? "select-open" : "delete").focus({ preventScroll: true });
+  $(viewName() === "grid" ? "admin-open" : "delete").focus({ preventScroll: true });
 }
 
 function renderSel() {
@@ -31,7 +30,7 @@ function pickTile(i, range) {
   renderSel();
 }
 
-$("select-open").onclick = () => setSelecting(!sel.on);
+$("select-open").onclick = () => setSelecting(true);
 $("select-close").onclick = () => setSelecting(false);
 $("select-delete").onclick = () => askDelete([...sel.picked].sort((a, b) => a - b));
 $("delete").onclick = () => state.current !== null && askDelete([state.current]);

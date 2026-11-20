@@ -121,7 +121,7 @@ body:not(.selecting) .thumb.liked .thumb-heart {
 #sel-count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #select-delete { display: flex; gap: 6px; padding: 0 14px 0 12px; }
 #select-delete:disabled { opacity: 0.35; box-shadow: none; cursor: default; }
-body:not([data-view="grid"]) #select-open { display: none; }
+body:is(:not([data-view="grid"]), .selecting) #select-open { display: none; }
 body.selecting #grid { top: var(--bar); }
 body.selecting #grid .thumb::before {
   content: "";

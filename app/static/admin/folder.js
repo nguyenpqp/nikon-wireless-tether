@@ -1,7 +1,8 @@
 $("change-folder").onclick = async () => {
   const button = $("change-folder");
+  const label = button.querySelector("span");
   button.disabled = true;
-  labelButton(button, "Đang chờ chọn thư mục…");
+  label.textContent = "Đang chờ chọn thư mục…";
   try {
     const r = await fetch("/api/folder/choose", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (r.status === 409) alert("Hộp thoại chọn thư mục đang mở trên máy tính này.");
@@ -11,7 +12,7 @@ $("change-folder").onclick = async () => {
     alert("Mất kết nối tới máy chủ.");
   } finally {
     button.disabled = false;
-    labelButton(button, "Đổi thư mục");
+    label.textContent = "Đổi thư mục";
   }
 };
 

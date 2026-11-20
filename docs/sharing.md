@@ -6,7 +6,7 @@ Ai có link chỉ xem, phóng to và tải ảnh gốc của đúng album đó, 
 
 ## Bật chia sẻ
 
-Trên trang quản trị, bấm nút **Chia sẻ album** (hình ba chấm nối nhau ở đầu trang; trên màn hình hẹp là nút trong cửa sổ **Cài máy ảnh**).
+Trên trang quản trị, bấm nút bánh răng ở cuối đầu trang, rồi chọn **Chia sẻ album**.
 
 Thư mục đang chụp, tức thư mục máy ảnh đang gửi vào, tự có một album. Album này nằm đầu danh sách, có nhãn **Thư mục đang chụp**, và dùng y như mọi album khác. Điểm khác duy nhất là nó không có nút **Xóa album**.
 

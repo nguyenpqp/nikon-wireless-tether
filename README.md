@@ -27,7 +27,7 @@ Người nhà xem cùng lúc qua một link album, trên điện thoại hay má
 
 **3. Chụp.** Ảnh hiện trên trình xem khoảng một giây sau khi máy ảnh gửi xong. Ảnh gốc được lưu nguyên vẹn trong thư mục bạn chọn.
 
-**4. Chia sẻ cho người nhà (tùy chọn).** Bấm nút **Chia sẻ album** trên trình xem, bật chia sẻ, rồi gửi link hoặc cho quét mã QR.
+**4. Chia sẻ cho người nhà (tùy chọn).** Bấm nút bánh răng trên trình xem, chọn **Chia sẻ album**, bật chia sẻ, rồi gửi link hoặc cho quét mã QR.
 
 - Link **Trong nhà** dùng cho người cùng Wi-Fi.
 - Link **Ở xa** đi qua Tailscale Funnel, miễn phí. Bạn cần cài Tailscale một lần trên máy tính. Người xem không cần cài gì.

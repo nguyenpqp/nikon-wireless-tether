@@ -4,7 +4,7 @@
 
 Trình xem có hai kiểu, đổi bằng hai nút ở đầu trang hoặc phím `g`:
 
-- **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Màn hình ngang thì phía trên ảnh chỉ có một thanh, để ảnh to nhất. Bên trái thanh là trạng thái và thư mục, giữa là tên file, bên phải là ngày giờ và các nút của ảnh. Danh sách thành cột bên phải, hai ảnh mỗi hàng. Các nút ở đầu trang (đổi thư mục, cài máy ảnh, chia sẻ, mới nhất, số ảnh, chỉ xem ảnh đã thích, đổi kiểu xem) nằm ở đầu cột này, ngang hàng với thanh. Cột không đủ chỗ thì các nút cuối xuống dòng thứ hai trong cột, ảnh lớn không nhỏ đi. Màn hình dọc thì đầu trang giống Lưới ảnh và danh sách nằm dưới ảnh. Ảnh lớn lấy phần còn lại.
+- **Xem từng ảnh**: ảnh lớn kèm danh sách ảnh. Màn hình ngang thì phía trên ảnh chỉ có một thanh, để ảnh to nhất. Bên trái thanh là trạng thái và thư mục, giữa là tên file, bên phải là ngày giờ và các nút của ảnh. Danh sách thành cột bên phải, hai ảnh mỗi hàng. Các nút ở đầu trang (mới nhất, số ảnh, chỉ xem ảnh đã thích, đổi kiểu xem, và nút bánh răng trên trang quản trị) nằm ở đầu cột này, ngang hàng với thanh. Cột không đủ chỗ thì các nút cuối xuống dòng thứ hai trong cột, ảnh lớn không nhỏ đi. Màn hình dọc thì đầu trang giống Lưới ảnh và danh sách nằm dưới ảnh. Ảnh lớn lấy phần còn lại.
 - **Lưới ảnh**: hàng nào cũng xếp đủ số ô vừa bề ngang, và các hàng nằm giữa trang. Bấm một ảnh thì ảnh phóng to ra từ ô của nó trên nền tối, hoặc dùng phím mũi tên để đi qua các ô rồi nhấn Enter. Bấm nút ← hoặc ✕ (**Về lưới ảnh**), Esc, nút Back, hoặc trên máy cảm ứng vuốt ảnh lên hay xuống, thì ảnh thu nhỏ về ô của nó trong lưới. Chỉ ảnh lớn chuyển động: lúc ảnh thu về, ô để trống cho tới khi ảnh vào đúng chỗ; lúc ảnh phóng ra, ảnh không đổi giữa chừng, và nếu bản nét hơn đã tải xong thì nó hiện dần lên sau khi ảnh tới chỗ.
 
 Mọi ảnh nhỏ, trong lưới cũng như trong danh sách, đều rộng 120 px trên mọi màn hình, không to nhỏ theo cửa sổ.
@@ -62,12 +62,12 @@ Trên điện thoại hoặc máy khác (không phải máy chạy chương trì
 
 ## Thư mục đang dùng
 
-Đầu trình xem hiện thư mục đang dùng.
+Đầu trình xem hiện tên thư mục đang dùng, hoặc tên album. Chỉ có tên, không có đường dẫn.
 
-- Trên chính máy tính chạy chương trình (mở bằng `http://localhost:8080`) thấy đường dẫn đầy đủ và nút **Đổi thư mục**.
-- Bấm vào đường dẫn thì thư mục đó mở trong Explorer (Mac: Finder), kể cả ở chế độ `--no-ftp`.
-- Bấm nút thì hộp thoại chọn thư mục hiện trên máy tính đó. Chọn xong, mọi trình xem đang mở chuyển sang ảnh của thư mục mới mà không cần tải lại trang, ảnh tiếp theo từ máy ảnh vào thư mục mới (kể cả khi máy ảnh vẫn giữ kết nối FTP cũ), và thư mục này được nhớ cho lần khởi động sau.
-- Người xem qua link album chỉ thấy tên album, không thấy đường dẫn và không có nút đổi. Điện thoại hay máy khác mở thẳng cổng trình xem chỉ nhận trang báo xin link album, xem [docs/sharing.md](sharing.md).
+- Trên chính máy tính chạy chương trình (mở bằng `http://localhost:8080`), bấm vào tên thì thư mục mở trong Explorer (Mac: Finder), kể cả ở chế độ `--no-ftp`. Rê chuột vào tên để xem đường dẫn đầy đủ.
+- Đường dẫn đầy đủ và **Đổi thư mục** nằm trong menu bánh răng ở cuối đầu trang (xem [admin.md](admin.md)).
+- Bấm **Đổi thư mục** thì hộp thoại chọn thư mục hiện trên máy tính đó. Menu vẫn mở và ghi **Đang chờ chọn thư mục…** cho tới khi chọn xong. Chọn xong, mọi trình xem đang mở chuyển sang ảnh của thư mục mới mà không cần tải lại trang, ảnh tiếp theo từ máy ảnh vào thư mục mới (kể cả khi máy ảnh vẫn giữ kết nối FTP cũ), và thư mục này được nhớ cho lần khởi động sau.
+- Người xem qua link album chỉ thấy tên album. Tên không bấm được, và trang không có nút bánh răng. Điện thoại hay máy khác mở thẳng cổng trình xem chỉ nhận trang báo xin link album, xem [docs/sharing.md](sharing.md).
 - Chế độ `--no-ftp` không cho đổi thư mục, vì FTP server bên ngoài vẫn ghi vào thư mục cũ.
 
 ## Hai chấm trạng thái

@@ -4,7 +4,6 @@ function clock(seconds) {
   return d.toDateString() === new Date().toDateString() ? time : `${ymd(d)} · ${time}`;
 }
 
-
 let cameraStatus = null;
 
 const CAMERA_TEXT = {

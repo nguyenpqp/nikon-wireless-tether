@@ -85,7 +85,6 @@ function closeOpened() {
   gridList.tile(state.current)?.focus({ preventScroll: true });
 }
 
-
 function revealTile() {
   if (state.current === null) grid.scrollTop = 0;
   else gridList.reveal(state.current, true);

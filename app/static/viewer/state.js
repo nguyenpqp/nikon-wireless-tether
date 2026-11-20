@@ -1,12 +1,10 @@
 const $ = (id) => document.getElementById(id);
-const stage = $("stage");
 const frame = $("frame");
 const scroller = $("scroller");
 const img = $("photo");
 const grid = $("grid");
 // iPadOS Safari reports itself as a Mac, so only its touch points tell it apart.
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-document.body.classList.toggle("ios", IOS);
 const TOUCH = IOS || matchMedia("(pointer: coarse)").matches;
 document.body.classList.toggle("touch", TOUCH);
 

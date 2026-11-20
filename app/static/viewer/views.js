@@ -12,8 +12,8 @@ function placeChrome(name) {
   const side = $("bar").querySelector(".bar-side");
   const inBar = name === "single" && wide.matches;
   if (inBar === side.contains($("folder"))) return;
-  if (inBar) side.append($("status"), $("folder"));
-  else document.querySelector("header").prepend($("status"), $("folder"));
+  if (inBar) side.append($("logo"), $("status"), $("folder"));
+  else document.querySelector("header").prepend($("logo"), $("status"), $("folder"));
 }
 
 function renderView() {

@@ -40,7 +40,7 @@ class AdminLaunchTests(unittest.TestCase):
 
     def test_settings_saved_on_the_admin_page_are_used_by_the_next_launch(self):
         http_port, ftp_port, new_http, new_ftp = free_ports(4)
-        new = {"http_port": new_http, "preview_cache_mb": 2048,
+        new = {"http_port": new_http, "preview_cache_mb": 512, "thumb_cache_mb": 64,
                "ftp": {"user": "z5ii", "password": "n3w_Pass", "port": new_ftp, "passive_ports": [61000, 61010]}}
         results = []
         first = self.run_main("--http-port", str(http_port), "--ftp-port", str(ftp_port), while_running=lambda: results.append(
@@ -85,6 +85,39 @@ class AdminLaunchTests(unittest.TestCase):
                 tether.main(["--http-port", str(free_port())])
         self.assertIn("preview_cache_mb", str(ctx.exception.code))
         chooser.assert_not_called()
+
+    def test_unusable_saved_thumb_cap_names_its_key(self):
+        self.config.write_text(json.dumps({"password": "12345678", "thumb_cache_mb": 31}))
+        with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.choose_folder") as chooser:
+            with self.assertRaises(SystemExit) as ctx:
+                tether.main(["--http-port", str(free_port())])
+        self.assertIn("thumb_cache_mb", str(ctx.exception.code))
+        chooser.assert_not_called()
+
+    def test_a_fresh_config_gets_the_default_caps(self):
+        http_port = free_port()
+        results = []
+        self.run_main("--http-port", str(http_port), "--no-ftp", while_running=lambda: results.append(get_json(http_port, "/api/admin/settings")[1]["settings"]))
+        self.assertEqual((results[0]["thumb_cache_mb"], results[0]["preview_cache_mb"]), (128, 256))
+
+    def test_a_cap_saved_above_the_new_maximum_is_lowered_and_the_launch_goes_on(self):
+        """Older versions allowed previews up to 1048576 MB, and their users must not find the program refusing to start."""
+        self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": 1048576, "thumb_cache_mb": 9999}))
+        http_port = free_port()
+        results = []
+
+        def admin_page():
+            results.append(get_json(http_port, "/api/admin/settings")[1]["settings"])
+            change = {**results[0], "thumb_cache_mb": 256}
+            results.append(post_from_viewer(http_port, "/api/admin/settings", body=json.dumps(change).encode())[0])
+
+        with self.assertLogs(level="WARNING") as logs:
+            self.run_main("--http-port", str(http_port), "--no-ftp", while_running=admin_page)
+        self.assertEqual((results[0]["preview_cache_mb"], results[0]["thumb_cache_mb"]), (1024, 512), "the dialog shows the caps in force")
+        self.assertEqual(results[1], 200, "the dialog still saves")
+        saved = json.loads(self.config.read_text())
+        self.assertEqual((saved["preview_cache_mb"], saved["thumb_cache_mb"]), (1024, 256), "the lowered cap is written back, so the next launch says nothing")
+        self.assertTrue(any("preview_cache_mb 1048576" in line for line in logs.output), logs.output)
 
 
 if __name__ == "__main__":

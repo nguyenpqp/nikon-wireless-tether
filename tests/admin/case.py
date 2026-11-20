@@ -32,7 +32,7 @@ class AdminCase(unittest.TestCase):
         self.library = PhotoLibrary(self.root / "photos")
         self.library.scan()
         ftp_port, http_port, low = free_ports(3)
-        self.raw = {"http_port": http_port, "preview_cache_mb": 1024, "ftp": None}
+        self.raw = {"http_port": http_port, "preview_cache_mb": 256, "thumb_cache_mb": 128, "ftp": None}
         if self.ftp_enabled:
             self.raw["ftp"] = {"user": USER, "password": PASSWORD, "port": ftp_port, "passive_ports": [low, low]}
         self.applied = mock.Mock()

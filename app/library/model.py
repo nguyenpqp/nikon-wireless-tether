@@ -15,8 +15,8 @@ class Rendition:
     max_bytes: int
 
 
-THUMB = Rendition(".thumbs", 320, 82, 256 << 20, 15_000)
-PREVIEW = Rendition(".previews", 1500, 85, 1 << 30, 200_000)
+THUMB = Rendition(".thumbs", 320, 82, 128 << 20, 15_000)
+PREVIEW = Rendition(".previews", 1500, 85, 256 << 20, 200_000)
 RENDITIONS = (THUMB, PREVIEW)
 
 

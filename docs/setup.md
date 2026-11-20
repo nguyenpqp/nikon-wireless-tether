@@ -66,7 +66,7 @@ Nếu không ghi được `~/.nikon-tether.json` (thư mục nhà chỉ cho đ�
 
 `--user`, `--password`, `--ftp-port`, `--passive-ports` và `--http-port` chỉ có tác dụng cho lần chạy đó và không được lưu. Riêng `--share-port` được lưu (khóa `share_port`), như khi đổi **Cổng album** trong cửa sổ **Chia sẻ album**. Không có cờ thì chương trình dùng giá trị đã lưu từ trang quản trị (khóa `user`, `password`, `ftp_port`, `passive_ports`, `http_port` trong `~/.nikon-tether.json`), chưa lưu thì dùng mặc định `nikon`, 2121, 60000-60100, 8080.
 
-Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 1024) không có cờ, chỉ đổi được ở **Cài đặt khác** trên trang quản trị hoặc trong file cấu hình. Giá trị không hợp lệ (ví dụ sửa tay file cấu hình) làm chương trình dừng và in ra ô nào sai.
+Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 256, tối đa 1024) và dung lượng ảnh thu nhỏ (khóa `thumb_cache_mb`, mặc định 128, tối đa 512) không có cờ. Chúng chỉ đổi được ở **Cài đặt khác** trên trang quản trị hoặc trong file cấu hình. Giá trị không hợp lệ (ví dụ sửa tay file cấu hình) làm chương trình dừng và in ra ô nào sai. Riêng giá trị lớn hơn mức tối đa, như 1048576 mà bản cũ cho phép, được hạ xuống mức tối đa và ghi lại vào file, để chương trình vẫn chạy.
 
 ### Ảnh được lưu thế nào
 
@@ -76,7 +76,7 @@ Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 1024) 
 - File tải dở (mất kết nối giữa chừng) bị xóa và không bao giờ vào danh sách.
 - Ảnh thu nhỏ nằm trong thư mục ẩn `.thumbs`, ảnh xem trước cạnh dài 1500px nằm trong thư mục ẩn `.previews`. Trên Windows hai thư mục này được đánh dấu ẩn, để Explorer và phần mềm nhập ảnh bỏ qua. Mỗi ảnh thu nhỏ không quá 15 KB và mỗi ảnh xem trước không quá 200 KB.
 - Ảnh mới từ máy ảnh có ngay ảnh thu nhỏ và ảnh xem trước. Ảnh có sẵn trong thư mục chỉ được làm khi một trình xem cần tới.
-- `.previews` của thư mục đang dùng giữ tối đa `preview_cache_mb` MB (mặc định 1024 MB, khoảng 10.000 ảnh), `.thumbs` tối đa 256 MB (khoảng 20.000 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa, xem lại thì được làm lại.
+- `.previews` của thư mục đang dùng giữ tối đa `preview_cache_mb` MB (mặc định 256 MB, khoảng 2.300 ảnh), `.thumbs` tối đa `thumb_cache_mb` MB (mặc định 128 MB, khoảng 15.000 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa, xem lại thì được làm lại.
 - Ảnh gốc không bao giờ bị xóa hay tính vào các mức này.
 
 Trình xem hiện mọi ảnh JPEG có trong thư mục đã chọn, mới nhất ở đầu dải ảnh, và ảnh mới nhất được mở lớn. Ảnh mới từ máy ảnh được thêm vào ngay. Muốn bắt đầu một buổi chụp trống, chọn hoặc tạo một thư mục mới trong hộp thoại khi khởi động.

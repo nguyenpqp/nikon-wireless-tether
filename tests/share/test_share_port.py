@@ -22,7 +22,7 @@ class AlbumPortTests(ShareCase):
     def setUp(self):
         super().setUp()
         http_port, ftp_port, low = free_ports(3)
-        self.raw = {"http_port": http_port, "preview_cache_mb": 1024,
+        self.raw = {"http_port": http_port, "preview_cache_mb": 256, "thumb_cache_mb": 128,
                     "ftp": {"user": USER, "password": PASSWORD, "port": ftp_port, "passive_ports": [low, low]}}
         self.start_station()
         self.album = self.add_album(self.a_dir)

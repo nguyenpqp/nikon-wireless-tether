@@ -9,9 +9,9 @@ import webbrowser
 from pathlib import Path
 
 from app.camera.ftp import FTP_CONNECTIONS
-from app.camera.settings import CONFLICT, InvalidSettings, Settings, parse_settings
+from app.camera.settings import CONFLICT, PREVIEW_CACHE_MB, THUMB_CACHE_MB, InvalidSettings, Settings, parse_settings
 from app.camera.station import Station
-from app.library.model import PREVIEW
+from app.library.model import PREVIEW, THUMB
 from app.library.photo_library import PhotoLibrary
 from app.library.prerender import Prerenderer
 from app.library.watcher import FolderWatcher
@@ -29,7 +29,7 @@ CONFIG_PATH = Path.home() / ".nikon-tether.json"
 # Keyed like the config file, which also holds what the admin page saved.
 DEFAULTS = {
     "user": "nikon", "ftp_port": 2121, "passive_ports": [60000, 60100], "http_port": 8080,
-    "preview_cache_mb": PREVIEW.cap >> 20, "share_port": 8090,
+    "preview_cache_mb": PREVIEW.cap >> 20, "thumb_cache_mb": THUMB.cap >> 20, "share_port": 8090,
 }
 _RULES = {
     "http_port": ("--http-port", "http_port", "một số từ 1 đến 65535"),
@@ -37,7 +37,8 @@ _RULES = {
     "ftp.password": ("--password", "password", "4 đến 32 ký tự ASCII, không dấu cách, không chữ có dấu"),
     "ftp.port": ("--ftp-port", "ftp_port", "một số từ 1 đến 65535"),
     "ftp.passive_ports": ("--passive-ports", "passive_ports", "THẤP-CAO với 1024 ≤ THẤP ≤ CAO ≤ 65535"),
-    "preview_cache_mb": ("", "preview_cache_mb", "một số MB từ 100 đến 1048576"),
+    "preview_cache_mb": ("", "preview_cache_mb", f"một số MB từ {PREVIEW_CACHE_MB[0]} đến {PREVIEW_CACHE_MB[-1]}"),
+    "thumb_cache_mb": ("", "thumb_cache_mb", f"một số MB từ {THUMB_CACHE_MB[0]} đến {THUMB_CACHE_MB[-1]}"),
 }
 
 
@@ -88,7 +89,21 @@ def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
         saved = config.get(key)
         return DEFAULTS[key] if saved is None else saved
 
-    raw = {"http_port": pick(args.http_port, "http_port"), "preview_cache_mb": pick(None, "preview_cache_mb"), "ftp": None}
+    def cache_mb(key: str, allowed: range):
+        # Older versions allowed larger caches, and a cap brought down is no reason to stop the launch.
+        value = pick(None, key)
+        if isinstance(value, int) and not isinstance(value, bool) and value > allowed[-1]:
+            logging.warning("%s %d is above the new maximum, so it is lowered to %d", key, value, allowed[-1])
+            save_or_warn(config, **{key: allowed[-1]})
+            return allowed[-1]
+        return value
+
+    raw = {
+        "http_port": pick(args.http_port, "http_port"),
+        "preview_cache_mb": cache_mb("preview_cache_mb", PREVIEW_CACHE_MB),
+        "thumb_cache_mb": cache_mb("thumb_cache_mb", THUMB_CACHE_MB),
+        "ftp": None,
+    }
     if not args.no_ftp:
         raw["ftp"] = {
             "user": pick(args.user, "user"),

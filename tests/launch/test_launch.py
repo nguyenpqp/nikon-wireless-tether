@@ -15,7 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from app.camera.settings import PREVIEW_CACHE_MB, FtpSettings, Settings  # noqa: E402
+from app.camera.settings import PREVIEW_CACHE_MB, THUMB_CACHE_MB, FtpSettings, Settings  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
 from app.server import servers  # noqa: E402
 from app.system import config as config_module  # noqa: E402
@@ -230,7 +230,7 @@ class CameraInstructionsTests(unittest.TestCase):
     """The Terminal is where the camera's FTP address is read off, so every candidate IP must be printed."""
 
     def printed(self, addresses: list[str]) -> str:
-        settings = Settings(http_port=8080, ftp=FtpSettings("nikon", "pw", 2121, (60000, 60100)), preview_cache_mb=PREVIEW_CACHE_MB[0])
+        settings = Settings(http_port=8080, ftp=FtpSettings("nikon", "pw", 2121, (60000, 60100)), preview_cache_mb=PREVIEW_CACHE_MB[0], thumb_cache_mb=THUMB_CACHE_MB[0])
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             tether.print_instructions(Path("/photos"), settings, addresses, 8090)

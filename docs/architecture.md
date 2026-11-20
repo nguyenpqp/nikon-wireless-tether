@@ -123,8 +123,10 @@ Mỗi loại là một `Rendition(dir, size, quality, cap, max_bytes)`:
 
 | Hằng | `dir` | Cạnh dài | Chất lượng đầu | `cap` (cả thư mục) | `max_bytes` (mỗi file) |
 | --- | --- | --- | --- | --- | --- |
-| `THUMB` | `.thumbs` | 320 | 82 | 256 MiB | 15.000 |
-| `PREVIEW` | `.previews` | 1500 | 85 | 1 GiB, đổi bằng `preview_cache_mb` | 200.000 |
+| `THUMB` | `.thumbs` | 320 | 82 | 128 MiB, đổi bằng `thumb_cache_mb` (32 đến 512) | 15.000 |
+| `PREVIEW` | `.previews` | 1500 | 85 | 256 MiB, đổi bằng `preview_cache_mb` (100 đến 1024) | 200.000 |
+
+Với ảnh Z5II thật, ảnh thu nhỏ trung bình khoảng 8,6 KB và ảnh xem trước khoảng 113 KB. Nên 128 MiB chứa khoảng 15.000 ảnh thu nhỏ và 256 MiB chứa khoảng 2.300 ảnh xem trước. Mức nhỏ nhất của mỗi loại vẫn chứa đủ 500 ảnh mới nhất mà `Prerenderer` làm sẵn, kể cả khi mọi file to tới `max_bytes`. `max_bytes` là giới hạn mỗi file, không phải số file, nên không đổi theo mức.
 
 Cách làm một file (`PhotoLibrary._render`, `_encoded`):
 
@@ -144,8 +146,8 @@ Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào
 - Trim xóa luôn các file `.tmp` bị bỏ lại sau một lần tắt đột ngột hay đầy đĩa.
 - Trim bỏ qua file đang có claim, tức file đang được làm, đang được gửi cho một trình xem hoặc đang bị xóa cùng ảnh gốc.
 - Trim không đi theo `.thumbs` hay `.previews` là symlink, và không đụng tới gì ngoài hai thư mục đó. Ảnh gốc không bao giờ bị xóa hay tính vào mức.
-- Thư viện riêng của từng album nhận cùng mức ảnh xem trước qua `Albums.set_preview_cap`.
-- Thư mục mà một thư viện rời đi (`switch` sang thư mục khác, hay album bị xóa qua `PhotoLibrary.leave`) được trim xuống `LEFT_FOLDER_SHARE` (10%) của mỗi mức, để mỗi thư mục từng mở không giữ đủ 256 MiB ảnh thu nhỏ và mức ảnh xem trước mãi. Thư mục chưa mở lần nào trong lần chạy này thì không được trim.
+- Thư viện riêng của từng album nhận cùng hai mức qua `Albums.set_cap`, kể cả album mở sau khi mức đổi.
+- Thư mục mà một thư viện rời đi (`switch` sang thư mục khác, hay album bị xóa qua `PhotoLibrary.leave`) được trim xuống `LEFT_FOLDER_SHARE` (10%) của mỗi mức, để mỗi thư mục từng mở không giữ đủ cả hai mức mãi. Thư mục chưa mở lần nào trong lần chạy này thì không được trim.
 
 ## Bộ nhớ có giới hạn
 
@@ -294,7 +296,7 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 | --- | --- | --- |
 | `last_dir` | `tether.resolve_photo_dir`, đổi thư mục trên trang | Thư mục ảnh lần trước. |
 | `password` | `resolve_password` lần chạy đầu, trang quản trị | Mật khẩu FTP. |
-| `user`, `ftp_port`, `passive_ports`, `http_port`, `preview_cache_mb` | `Station._save` | Cài đặt lưu từ trang quản trị. Chỉ khóa vừa đổi được ghi. |
+| `user`, `ftp_port`, `passive_ports`, `http_port`, `preview_cache_mb`, `thumb_cache_mb` | `Station._save`, `tether.resolve_settings` | Cài đặt lưu từ trang quản trị. Chỉ khóa vừa đổi được ghi. Lúc khởi động, mức cache lớn hơn mức tối đa mới (bản cũ cho `preview_cache_mb` tới 1048576) được hạ xuống mức tối đa, ghi lại vào file và báo trong log. |
 | `share_port` | `--share-port`, bật chia sẻ, `Share.move` | Cổng album. |
 | `share_on` | `Share._turn_on`, `Share._turn_off` | Chia sẻ đang bật không. |
 | `share_funnel` | `Share._remember` | Cổng mà chương trình đã trỏ Funnel vào, hoặc `null`. |
@@ -302,7 +304,7 @@ Mọi URL ảnh có `?v=<received_at>`, và server trả `Cache-Control: private
 
 `ConfigFile` là nơi duy nhất ghi file này. Mỗi lần `update` nó đọc lại file (để giữ chỗ người dùng sửa tay trong lúc chương trình chạy), gộp khóa mới, ghi vào `.nikon-tether.json.tmp` với quyền `0600`, đẩy file đó xuống đĩa, `os.replace`, rồi đẩy thư mục xuống đĩa (trừ Windows). Trên macOS việc đẩy dùng `F_FULLFSYNC`, vì `fsync` ở đó chỉ tới bộ nhớ đệm của ổ. Ổ không đẩy được (một số ổ mạng báo `EINVAL` hay `ENOTSUP`) vẫn được ghi như trước, chỉ không có bước đẩy. Một lần tắt hay mất điện giữa chừng vì vậy không để lại file hỏng. Ghi thất bại thì file `.tmp` bị xóa, file cũ giữ nguyên, và `update` báo `OSError` cho nơi gọi. Giá trị mới vẫn nằm trong bộ nhớ, nên lần ghi sau thành công cũng ghi cả nó (ví dụ mật khẩu tự tạo lúc thư mục nhà tạm chỉ cho đọc). Nơi gọi tự quyết cách xử lý. Lúc khởi động (`tether.save_or_warn`), khi album tự thêm, và khi lưu cài đặt FTP thì chương trình chạy tiếp với giá trị trong bộ nhớ và ghi cảnh báo. Đổi thư mục từ trang quản trị trả `"saved": false`. Thao tác chia sẻ trả `500 unsaved`. File rỗng hoặc chỉ có byte 0 lúc khởi động (dấu vết của một lần mất điện) được coi như chưa có, kèm một cảnh báo. File có nội dung nhưng không phải JSON hợp lệ thì chương trình dừng và in lỗi, để chỗ sửa tay bị gõ sai không bị ghi đè và mật khẩu máy ảnh đang dùng không bị đổi. Album có dòng không đọc được thì bị bỏ qua với một cảnh báo trong log, nhưng dòng đó được giữ nguyên trong file ở mỗi lần ghi, để sửa tay được. `on` khác `true` và `false` được đọc là tắt.
 
-`DEFAULTS` trong `tether.py` giữ giá trị mặc định với cùng tên khóa. Với `user`, `password`, `ftp_port`, `passive_ports`, `http_port` và `preview_cache_mb`, cờ dòng lệnh thắng cho lần chạy đó mà không được lưu, rồi tới giá trị đã lưu, rồi mặc định, và kết quả đi qua `parse_settings`. `--dir` và `--share-port` thì được lưu (`last_dir`, `share_port`), nên với cổng album giá trị đổi sau cùng thắng, dù bằng cờ hay bằng ô **Cổng album**. Cổng album nằm ngoài `Settings`, để cổng album trùng cổng khác lúc khởi động chỉ hiện trên thẻ chia sẻ. `resolve_share_port` tự kiểm tra cổng album, còn `albums` được `_parse_album` kiểm tra từng dòng.
+`DEFAULTS` trong `tether.py` giữ giá trị mặc định với cùng tên khóa. Với `user`, `password`, `ftp_port`, `passive_ports`, `http_port`, `preview_cache_mb` và `thumb_cache_mb`, cờ dòng lệnh thắng cho lần chạy đó mà không được lưu, rồi tới giá trị đã lưu, rồi mặc định, và kết quả đi qua `parse_settings`. `--dir` và `--share-port` thì được lưu (`last_dir`, `share_port`), nên với cổng album giá trị đổi sau cùng thắng, dù bằng cờ hay bằng ô **Cổng album**. Cổng album nằm ngoài `Settings`, để cổng album trùng cổng khác lúc khởi động chỉ hiện trên thẻ chia sẻ. `resolve_share_port` tự kiểm tra cổng album, còn `albums` được `_parse_album` kiểm tra từng dòng.
 
 ## Đổi cài đặt khi đang chạy
 

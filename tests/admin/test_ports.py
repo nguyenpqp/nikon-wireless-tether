@@ -157,7 +157,7 @@ class AdminNoFtpTests(AdminCase):
     ftp_enabled = False
 
     def test_settings_have_no_ftp_part_and_refuse_one(self):
-        self.assertEqual(get_json(self.http_port, "/api/admin/settings")[1]["settings"], {"http_port": self.raw["http_port"], "preview_cache_mb": 1024, "ftp": None})
+        self.assertEqual(get_json(self.http_port, "/api/admin/settings")[1]["settings"], {"http_port": self.raw["http_port"], "preview_cache_mb": 256, "thumb_cache_mb": 128, "ftp": None})
         ftp = {"user": USER, "password": PASSWORD, "port": free_port(), "passive_ports": [60000, 60100]}
         self.assertEqual(self.save({"ftp": ftp}), (400, {"errors": {"ftp": "invalid"}}))
 
@@ -167,11 +167,11 @@ class AdminNoFtpTests(AdminCase):
         self.addCleanup(sse.close)
         self.assertEqual(next_camera(sse), {"state": "ftp_off", "last_sent": None})
 
-    def test_preview_cap_can_change_without_ftp(self):
-        """An external FTP server fills the folder just the same, so its previews need the same cap."""
-        status, body = self.save({"preview_cache_mb": 500})
-        self.assertEqual((status, body["settings"]["preview_cache_mb"]), (200, 500))
-        self.assertEqual(self.saved()["preview_cache_mb"], 500)
+    def test_cache_caps_can_change_without_ftp(self):
+        """An external FTP server fills the folder just the same, so its thumbnails and previews need the same caps."""
+        status, body = self.save({"preview_cache_mb": 500, "thumb_cache_mb": 64})
+        self.assertEqual((status, body["settings"]["preview_cache_mb"], body["settings"]["thumb_cache_mb"]), (200, 500, 64))
+        self.assertEqual((self.saved()["preview_cache_mb"], self.saved()["thumb_cache_mb"]), (500, 64))
 
     def test_web_port_can_still_change(self):
         new_port = free_port()

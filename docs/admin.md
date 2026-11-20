@@ -26,10 +26,11 @@ Cửa sổ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đ
 
   Giới hạn ký tự của bàn phím máy ảnh chưa được kiểm tra, nên các quy tắc này cố ý chặt.
 
-Cửa sổ **Cài đặt khác** có hai ô:
+Cửa sổ **Cài đặt khác** có ba ô:
 
 - **Cổng trang quản trị** (1 đến 65535). Chỉ máy tính này dùng cổng này, ở `http://localhost:<cổng>`. Điện thoại và máy khác mở cổng này chỉ thấy trang báo xin link album.
-- **Dung lượng ảnh xem trước** (100 đến 1048576 MB).
+- **Dung lượng ảnh xem trước** (100 đến 1024 MB, mặc định 256).
+- **Dung lượng ảnh thu nhỏ** (32 đến 512 MB, mặc định 128).
 
 Cổng album nằm trong cửa sổ **Chia sẻ album** (xem [Đổi cổng album](sharing.md#đổi-cổng-album)).
 

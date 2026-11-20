@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ..library.model import PREVIEW
+from ..library.model import PREVIEW, THUMB, Rendition
 from ..library.photo_library import PhotoLibrary
 from ..server.events import CameraChanged
 from ..server.servers import ViewerServer
@@ -97,7 +97,8 @@ class Station:
 
     def start(self) -> None:
         """Raises OSError when a port is taken, with nothing left running."""
-        self._set_preview_cap(self.settings.preview_cache_mb)
+        self._set_cap(THUMB, self.settings.thumb_cache_mb)
+        self._set_cap(PREVIEW, self.settings.preview_cache_mb)
         if self.settings.ftp is not None:
             self.ftp = self._new_ftp(self.settings.ftp)
         try:
@@ -173,8 +174,10 @@ class Station:
             retired = None
             if viewer is not None:
                 retired, self.viewer = self.viewer, viewer
+            if new.thumb_cache_mb != old.thumb_cache_mb:
+                self._set_cap(THUMB, new.thumb_cache_mb)
             if new.preview_cache_mb != old.preview_cache_mb:
-                self._set_preview_cap(new.preview_cache_mb)
+                self._set_cap(PREVIEW, new.preview_cache_mb)
             self.settings = new
             self._save(old, new)
             if changed:
@@ -204,11 +207,11 @@ class Station:
         except Exception:
             log.exception("the new settings run but could not be announced")
 
-    def _set_preview_cap(self, mb: int) -> None:
+    def _set_cap(self, kind: Rendition, mb: int) -> None:
         cap = mb << 20
-        self.library.set_cap(PREVIEW, cap)
+        self.library.set_cap(kind, cap)
         if self.share is not None:
-            self.share.albums.set_preview_cap(cap)
+            self.share.albums.set_cap(kind, cap)
 
     def _save(self, old: Settings, new: Settings) -> None:
         before, values = config_values(old), config_values(new)

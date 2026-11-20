@@ -1,15 +1,16 @@
 const OTHER_FORM = {
-  fields: { http_port: ["f-http-port"], preview_cache_mb: ["f-preview-cache"] },
+  fields: { http_port: ["f-http-port"], preview_cache_mb: ["f-preview-cache"], thumb_cache_mb: ["f-thumb-cache"] },
   note: $("other-note"),
   save: $("other-save"),
   edited: false,
 };
 
 function fillOtherForm() {
-  const { http_port, preview_cache_mb } = admin.settings;
+  const { http_port, preview_cache_mb, thumb_cache_mb } = admin.settings;
   $("v-admin-url").textContent = `http://localhost:${http_port}`;
   $("f-http-port").value = http_port;
   $("f-preview-cache").value = preview_cache_mb;
+  $("f-thumb-cache").value = thumb_cache_mb;
   OTHER_FORM.edited = false;
   showErrors(OTHER_FORM, {});
 }
@@ -35,7 +36,11 @@ $("other-form").onsubmit = async (e) => {
   const data = await postSettings(
     OTHER_FORM,
     "/api/admin/settings",
-    settingsBody({ http_port: portValue("f-http-port"), preview_cache_mb: portValue("f-preview-cache") }),
+    settingsBody({
+      http_port: portValue("f-http-port"),
+      preview_cache_mb: portValue("f-preview-cache"),
+      thumb_cache_mb: portValue("f-thumb-cache"),
+    }),
   );
   if (!data) return;
   if (data.settings.http_port !== before.http_port) {

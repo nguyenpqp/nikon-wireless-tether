@@ -4,6 +4,7 @@ import errno
 import ftplib
 import io
 import json
+import os
 import shutil
 import socket
 import sys
@@ -16,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.camera.ftp import FtpService  # noqa: E402
 from app.camera.settings import parse_settings  # noqa: E402
-from app.library.model import PREVIEW  # noqa: E402
+from app.library.model import PREVIEW, THUMB  # noqa: E402
 from app.server.servers import ViewerServer  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
 from tests.admin.case import AdminCase  # noqa: E402
@@ -63,20 +64,37 @@ class AdminFtpSettingsTests(AdminCase):
         session.voidcmd("NOOP")
         self.applied.assert_not_called()
 
-    def test_preview_cap_is_checked_applied_and_saved_without_logging_the_camera_out(self):
-        """The admin may shrink the previews' disk use mid-shoot, which must not cut the camera's upload."""
+    def test_cache_caps_are_checked_applied_and_saved_without_logging_the_camera_out(self):
+        """The admin may shrink the thumbnails' or previews' disk use mid-shoot, which must not cut the camera's upload."""
         session = self.login(self.raw["ftp"]["port"])
-        with mock.patch.object(self.library, "set_cap", wraps=self.library.set_cap) as applied:
-            status, body = self.save({"preview_cache_mb": 100})
-        self.assertEqual((status, body["settings"]["preview_cache_mb"]), (200, 100))
-        applied.assert_called_once_with(PREVIEW, 100 << 20)
-        self.assertEqual(self.saved()["preview_cache_mb"], 100)
+        for kind, key, low, high in ((PREVIEW, "preview_cache_mb", 100, 1024), (THUMB, "thumb_cache_mb", 32, 512)):
+            with self.subTest(key):
+                with mock.patch.object(self.library, "set_cap", wraps=self.library.set_cap) as applied:
+                    status, body = self.save({key: low})
+                self.assertEqual((status, body["settings"][key]), (200, low))
+                applied.assert_called_once_with(kind, low << 20)
+                self.assertEqual(self.saved()[key], low)
+                self.assertEqual(self.save({key: high})[0], 200)
+                for value in (low - 1, high + 1, 0, -1, True, str(high), float(high), None):
+                    with self.subTest(value):
+                        self.assertEqual(self.save({key: value}), (400, {"errors": {key: "invalid"}}))
+                self.assertEqual(self.saved()[key], high)
+                self.raw[key] = high
         session.voidcmd("NOOP")
-        self.assertEqual(self.save({"preview_cache_mb": 1048576})[0], 200)
-        for value in (99, 1048577, 0, -1, True, "1024", 1024.0, None):
-            with self.subTest(value):
-                self.assertEqual(self.save({"preview_cache_mb": value}), (400, {"errors": {"preview_cache_mb": "invalid"}}))
-        self.assertEqual(self.saved()["preview_cache_mb"], 1048576)
+
+    def test_a_smaller_thumb_cap_trims_the_thumbs_at_once(self):
+        """A full disk is why the admin lowers the cap, so the space must come back without waiting for the next photo."""
+        thumbs = self.library.directory / THUMB.dir
+        thumbs.mkdir()
+        for i in range(4):
+            # Sparse, so 20 MB each takes no time to write; the oldest atime goes first.
+            with open(thumbs / f"T{i}.JPG", "wb") as f:
+                f.truncate(20 << 20)
+            os.utime(thumbs / f"T{i}.JPG", (1000 + i, 1000 + i))
+        on_disk = lambda: sum(p.stat().st_size for p in thumbs.iterdir())
+        self.assertEqual(self.save({"thumb_cache_mb": 32})[0], 200)
+        self.assertTrue(wait_until(lambda: on_disk() <= 32 << 20), on_disk())
+        self.assertEqual(sorted(p.name for p in thumbs.iterdir()), ["T3.JPG"], "the most recently served one stays")
 
     def test_passive_range_is_the_one_saved(self):
         """The firewall is opened for exactly this range, so a data port outside it would block every upload."""

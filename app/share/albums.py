@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..library.files import folder_name, list_jpegs, same_dir
-from ..library.model import PREVIEW, FolderChanged
+from ..library.model import RENDITIONS, FolderChanged, Rendition
 from ..library.photo_library import PhotoLibrary
 from ..library.watcher import FolderWatcher
 from ..server.events import AlbumRenamed, EndStream
@@ -103,7 +103,7 @@ class Albums:
                 self._albums[album.id] = album
         self._own: dict[str, tuple[PhotoLibrary, FolderWatcher]] = {}
         self._unreadable: set[str] = set()
-        self._preview_cap = PREVIEW.cap
+        self._caps = {kind: kind.cap for kind in RENDITIONS}
         # Unbounded, since a bounded queue that filled up would drop this one and it would never hear the camera move again.
         self._events = camera.subscribe_unbounded()
         self._thread = threading.Thread(target=self._follow_camera, name="albums", daemon=True)
@@ -128,13 +128,13 @@ class Albums:
         with self._lock:
             return list(self._albums.values())
 
-    def set_preview_cap(self, cap_bytes: int) -> None:
-        """The camera folder's cap holds for every album folder's own .previews too."""
+    def set_cap(self, kind: Rendition, cap_bytes: int) -> None:
+        """The camera folder's caps hold for every album folder's own .thumbs and .previews too."""
         with self._lock:
-            self._preview_cap = cap_bytes
+            self._caps[kind] = cap_bytes
             own = [library for library, _ in self._own.values()]
         for library in own:
-            library.set_cap(PREVIEW, cap_bytes)
+            library.set_cap(kind, cap_bytes)
 
     def find(self, secret: str) -> Album | None:
         """The album this link opens; an album turned off opens nothing until it is turned on again."""
@@ -207,7 +207,8 @@ class Albums:
             # and two libraries on one folder would render and trim the same cache folders against each other.
             if same_dir(album.folder, self.camera.directory):
                 return self.camera, None
-            library.set_cap(PREVIEW, self._preview_cap)
+            for kind, cap in self._caps.items():
+                library.set_cap(kind, cap)
             watcher = FolderWatcher(library, self.watch_seconds)
             watcher.start()
             own = self._own[album.id] = (library, watcher)

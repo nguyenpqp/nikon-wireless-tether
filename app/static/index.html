@@ -195,8 +195,14 @@
           <div class="field">
             <label for="f-preview-cache">Dung lượng ảnh xem trước (MB)</label>
             <input id="f-preview-cache" inputmode="numeric" autocomplete="off">
-            <span class="rule">100 đến 1048576. Khi thư mục ẩn .previews vượt mức này, ảnh xem trước lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 1024 MB chứa khoảng 10.000 ảnh.</span>
+            <span class="rule">100 đến 1024. Khi thư mục ẩn .previews vượt mức này, ảnh xem trước lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 256 MB chứa khoảng 2.300 ảnh.</span>
             <span class="err" data-for="preview_cache_mb"></span>
+          </div>
+          <div class="field">
+            <label for="f-thumb-cache">Dung lượng ảnh thu nhỏ (MB)</label>
+            <input id="f-thumb-cache" inputmode="numeric" autocomplete="off">
+            <span class="rule">32 đến 512. Khi thư mục ẩn .thumbs vượt mức này, ảnh thu nhỏ lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 128 MB chứa khoảng 15.000 ảnh.</span>
+            <span class="err" data-for="thumb_cache_mb"></span>
           </div>
           <div class="form-end">
             <button id="other-save" type="submit">Lưu và áp dụng</button>

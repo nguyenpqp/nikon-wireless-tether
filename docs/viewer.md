@@ -31,11 +31,11 @@ Nút mới nhất (hai mũi tên lên) mờ và không bấm được khi bạn 
 - Bấm như vậy thì dấu ‹ hoặc › nháy nhẹ ở mép đó. Ở ảnh đầu hay cuối danh sách thì phía không còn ảnh không có dấu và bấm không làm gì.
 - Ảnh cũ mờ dần thành ảnh mới ngay trong khung ảnh, không có gì trượt ngang.
 - Phím khi xem ảnh to: mũi tên để chuyển ảnh, End để về ảnh mới nhất, `+` (hoặc `=`) và `-` để phóng to và thu nhỏ, `0` để vừa màn hình, `1` để xem 100% (mỗi điểm ảnh một điểm màn hình), `i` để mở hoặc đóng bảng thông số, Esc để đóng bảng thông số, thôi phóng to hoặc đóng ảnh.
-- Ảnh trên màn hình không bao giờ đổi giữa lúc hiệu ứng đang chạy hay ngón tay đang chạm ảnh. Bản nét hơn (ảnh xem trước, rồi ảnh gốc) về trong lúc đó thì đợi hiệu ứng xong, hoặc ngón tay nhấc lên, mới hiện dần lên; về muộn hơn thì cũng hiện dần lên, không đổi đột ngột.
+- Ảnh trên màn hình không bao giờ đổi giữa lúc hiệu ứng đang chạy hay ngón tay đang chạm ảnh. Bản nét hơn (ảnh xem trước, rồi ảnh gốc) về trong lúc đó thì đợi hiệu ứng xong, hoặc ngón tay nhấc lên, mới hiện dần lên; về muộn hơn thì cũng hiện dần lên, không đổi đột ngột. Bản nét hơn được giải mã xong trước khi hiện, nên ảnh gốc 24 MP không làm màn hình khựng lại. Lúc hiện dần, ảnh cũ mờ đi đều trong khoảng nửa giây.
 - Khi vuốt, ảnh đứng yên. Buông tay sau khi vuốt quá 30% bề ngang hoặc vuốt nhanh thì sang ảnh bằng hiệu ứng mờ dần như khi bấm, không thì ảnh giữ nguyên. Vuốt nhanh rồi dừng tay lại trước khi buông thì không tính là vuốt nhanh.
 - Giữ phím mũi tên hoặc chuyển thật nhanh thì ảnh đổi ngay, không có hiệu ứng. Máy đặt chế độ giảm chuyển động thì mọi hiệu ứng tắt.
 - Bấm vào vùng tối cạnh ảnh ở 1/3 bên trái hay bên phải thì chuyển ảnh ngay. Bấm lên chính ảnh thì trang đợi khoảng 0,3 giây xem có phải bấm đúp không rồi mới chuyển.
-- Bấm đúp vào bất kỳ chỗ nào trên ảnh hoặc chụm hai ngón để phóng to, không bao giờ chuyển ảnh. Khi đang phóng to, kéo để di chuyển ảnh và bấm một lần không làm gì.
+- Bấm đúp vào bất kỳ chỗ nào trên ảnh hoặc chụm hai ngón để phóng to, không bao giờ chuyển ảnh. Bấm đúp và các phím `+`, `-`, `0`, `1`, Esc phóng to hay thu nhỏ ảnh từ từ, không nhảy ngay tới cỡ mới. Khi đang phóng to, kéo để di chuyển ảnh và bấm một lần không làm gì.
 - Ở kiểu Xem từng ảnh trên máy cảm ứng, vuốt ảnh lên hoặc xuống thì chuyển sang Lưới ảnh, như nút Lưới.
 
 ## Ảnh xem trước và ảnh gốc

@@ -60,12 +60,13 @@ function cover(src) {
 function dissolve(from) {
   if (calm() || img.hidden || img.style.visibility || !view.w || !from) return;
   cover(from);
-  fadePeek();
+  // Slower and even, since a blurred copy that mostly vanishes in its first frames reads as a jump to the sharp one.
+  fadePeek({ duration: 2 * MOTION_MS, easing: "ease-in-out" });
 }
 
-function fadePeek() {
+function fadePeek(timing = { duration: MOTION_MS, easing: EASE }) {
   peek.style.opacity = "0";
-  run([tween(peek, { opacity: [1, 0] })], hidePeek);
+  run([peek.animate({ opacity: [1, 0] }, timing)], hidePeek);
 }
 
 function flashHint(side) {

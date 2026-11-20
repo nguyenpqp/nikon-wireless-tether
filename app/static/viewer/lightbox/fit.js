@@ -66,4 +66,11 @@ function zoomTo(s, x, y, fromX = x, fromY = y) {
   showChip(1500);
 }
 
-const zoomAtCenter = (s) => zoomTo(s, scroller.clientWidth / 2, scroller.clientHeight / 2);
+// A tap or a key zooms in one go, so the photo grows there instead of jumping; pinch and wheel already follow the hand.
+function glide(s, x, y) {
+  const from = getComputedStyle(img).transform;
+  zoomTo(s, x, y);
+  if (!calm() && from !== getComputedStyle(img).transform) run([tween(img, { transform: [from, img.style.transform] })]);
+}
+
+const zoomAtCenter = (s) => glide(s, scroller.clientWidth / 2, scroller.clientHeight / 2);

@@ -151,7 +151,8 @@ function sharpen(shown, url, sharpness, settled) {
     settled(ok, loader);
   };
   let tries = 0;
-  loader.onload = () => finish(true);
+  // Decoded ahead, a 24 MP original no longer holds up the frame that first draws it.
+  loader.onload = () => loader.decode().then(() => finish(true), () => finish(true));
   loader.onerror = () => {
     if (tries === BUSY_RETRIES) return finish(false);
     setTimeout(() => showing === shown && (loader.src = url), busyWait(tries++));

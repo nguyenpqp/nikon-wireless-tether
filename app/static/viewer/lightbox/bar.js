@@ -43,8 +43,8 @@ function downloadOnceFull() {
 document.addEventListener("pointerdown", () => showing?.whenFull === downloadOnceFull || hideSaveHint(), true);
 
 function toggleZoom(x, y) {
-  if (isZoomed()) zoomTo(view.fit, x, y);
-  else zoomTo(oneToOne(), x, y);
+  if (isZoomed()) glide(view.fit, x, y);
+  else glide(oneToOne(), x, y);
 }
 
 const LIVE_LABELS = { live: "Đang ở ảnh mới nhất", behind: "Về ảnh mới nhất", unseen: "Có ảnh mới, bấm để xem" };

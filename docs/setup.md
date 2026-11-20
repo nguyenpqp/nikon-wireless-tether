@@ -2,16 +2,19 @@
 
 ## Cách nhanh nhất
 
-Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows). Cần Python 3.10 trở lên.
+Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows). Cần Python 3.10 trở lên. Mac: `brew install python` hoặc tải từ [python.org](https://www.python.org/downloads/). Windows: tải từ python.org và tích **Add python.exe to PATH**.
 
 - Script tự chọn bản Python 3.10 trở lên mới nhất trên máy (Windows: bản mà `py -3` chọn) và in ra bản đang dùng.
 - Lần đầu script tự tạo `.venv` và cài thư viện, cần internet và mất vài phút. Các lần sau chạy ngay.
 - Nếu Python trong `.venv` không còn chạy được, ví dụ sau khi nâng cấp Python bằng Homebrew, script tự tạo lại `.venv` và cài lại thư viện.
 - Mac: nếu macOS cảnh báo không mở được file, bấm chuột phải vào `run.command` > Open > Open (chỉ cần một lần).
 - Trình duyệt tự mở trình xem trên chính máy tính đó, kèm cửa sổ **Cài máy ảnh** nổi trên trình xem (xem [Trang trên máy tính chạy chương trình](admin.md)).
+- Khi tường lửa hỏi có cho Python nhận kết nối không, chọn **Allow** (xem [Tường lửa](troubleshooting.md#tường-lửa)).
 - Cửa sổ Terminal/CMD phải để mở suốt buổi chụp. Đóng cửa sổ hoặc nhấn Ctrl+C để dừng.
 - Mỗi lần khởi động hiện hộp thoại chọn thư mục lưu ảnh, mở sẵn ở thư mục lần trước. Bấm Cancel thì dùng lại đúng thư mục đó (lần đầu là `~/Pictures/NikonTether`).
 - Muốn bỏ qua hộp thoại hoặc thêm tùy chọn khác, chạy script từ Terminal: `./run.command --dir ~/Pictures/Shoot1` (Windows: `run.bat --dir D:\Shoot1`).
+
+Sau đó cài profile FTP trên máy ảnh theo [camera.md](camera.md), rồi chụp. Ảnh hiện trên trình xem khoảng một giây sau khi máy ảnh gửi xong, ảnh gốc được lưu nguyên vẹn trong thư mục đã chọn. Muốn người nhà xem cùng, bật chia sẻ album theo [sharing.md](sharing.md).
 
 ## Cài đặt
 

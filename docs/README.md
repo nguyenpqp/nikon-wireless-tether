@@ -1,6 +1,6 @@
 # Mục lục tài liệu
 
-Tổng quan và cách chạy nhanh nằm trong [README của repo](../README.md).
+Tổng quan và danh sách tính năng nằm trong [README của repo](../README.md). Bắt đầu từ [Cách nhanh nhất](setup.md#cách-nhanh-nhất).
 
 ## Cho người dùng
 

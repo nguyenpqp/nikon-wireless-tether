@@ -210,5 +210,5 @@ function wantFull() {
 }
 
 img.addEventListener("load", () => {
-  if (!view.w) guessSize(img.naturalWidth, img.naturalHeight);
+  if (!view.w && !img.hidden) guessSize(img.naturalWidth, img.naturalHeight);
 });

@@ -190,17 +190,22 @@ function outOfTile(from) {
   });
 }
 
+// Firefox drops a photo's decoded pixels along with its last img, and the flight draws them again, so the photo keeps them until it lands.
+let holdPhoto = false;
 function intoTile(showGrid) {
   cut();
   dropTap();
   hoverX = null;
   const from = photoBox();
+  holdPhoto = !calm() && !!from;
   showGrid();
+  holdPhoto = false;
   if (calm() || !from) return;
   const to = tileBox(state.current);
   to?.img.classList.add("backdrop-only");
   run(fly(from, to ?? from, from.src, from.size, !to), () => {
     to?.img.classList.remove("backdrop-only");
     hideGhost();
+    img.removeAttribute("src");
   });
 }

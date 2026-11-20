@@ -49,7 +49,7 @@ function resetPhotos(open = null) {
 function clearPhoto() {
   dropShowing();
   img.hidden = true;
-  img.removeAttribute("src");
+  if (!holdPhoto) img.removeAttribute("src");
   view.w = view.h = 0;
 }
 

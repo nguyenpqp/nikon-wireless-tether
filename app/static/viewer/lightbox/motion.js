@@ -1,6 +1,8 @@
 const MOTION_MS = 220;
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 const DOUBLE_TAP_MS = 300;
+// A cached original not on screen by then is likely downloading again, which its thumbnail and preview cover better than a frozen photo.
+const HOLD_MS = 700;
 const peek = $("peek");
 const ghost = $("ghost");
 const hints = { [-1]: $("hint-prev"), [1]: $("hint-next") };
@@ -23,6 +25,7 @@ function cut() {
   const m = moving;
   if (!m) return;
   moving = null;
+  clearTimeout(m.held);
   for (const a of m.anims) a.cancel();
   m.done?.();
   // After the caller has had its chance to start the next effect, which the swap would then wait for.
@@ -38,13 +41,15 @@ function hidePeek() {
 // Only the leaving photo fades, on top, so the grid under the lightbox never shows through both.
 function slide(by, { quick = false } = {}) {
   if (!canStep(by)) return;
+  // A photo still held behind the one leaving was never on screen, so a step from it does not slide.
+  const held = moving?.held;
   cut();
   flashHint(Math.sign(by));
-  const flipping = performance.now() - shownAt < MOTION_MS;
+  const flipping = held || performance.now() - shownAt < MOTION_MS;
   const animate = !quick && !flipping && !calm() && !img.hidden && view.w && state.photos[target(by)];
   if (animate) cover(img.src);
   step(by);
-  if (animate && view.w) fadePeek();
+  if (animate && view.w) holdPeek();
   else hidePeek();
 }
 
@@ -63,15 +68,37 @@ function dissolve(from) {
   // Slower and even, since a blurred copy that mostly vanishes in its first frames reads as a jump to the sharp one.
   fadePeek({ duration: 2 * MOTION_MS, easing: "ease-in-out" });
   moving.dissolve = true;
-  // Firefox decodes a large photo again, at its drawn size, inside the paint that first shows it, so the fade waits out that frame.
-  const [fade] = moving.anims;
-  fade.playbackRate = 0;
-  requestAnimationFrame(() => requestAnimationFrame(() => (fade.playbackRate = 1)));
+  moving.anims[0].playbackRate = 0;
+  resumeAfterPaint(moving.anims[0]);
 }
 
-function fadePeek(timing = { duration: MOTION_MS, easing: EASE }) {
+// Firefox and Edge decode a large photo again, at its drawn size, inside the paint that first shows it, so a fade waits out that frame.
+const resumeAfterPaint = (fade) => requestAnimationFrame(() => requestAnimationFrame(() => (fade.playbackRate = 1)));
+
+function fadePeek(timing = { duration: MOTION_MS, easing: EASE }, done = hidePeek) {
   peek.style.opacity = "0";
-  run([peek.animate({ opacity: [1, 0] }, timing)], hidePeek);
+  run([peek.animate({ opacity: [1, 0] }, timing)], done);
+}
+
+// The leaving photo holds until the cache answers, so a cached original replaces it directly, never after its thumbnail.
+function holdPeek() {
+  img.style.visibility = "hidden";
+  fadePeek(undefined, () => {
+    img.style.visibility = "";
+    hidePeek();
+  });
+  moving.anims[0].playbackRate = 0;
+  moving.held = setTimeout(letGo, HOLD_MS);
+}
+
+function letGo({ swapped = false } = {}) {
+  if (!moving?.held) return;
+  clearTimeout(moving.held);
+  moving.held = 0;
+  img.style.visibility = "";
+  const [fade] = moving.anims;
+  if (swapped) resumeAfterPaint(fade);
+  else fade.playbackRate = 1;
 }
 
 function flashHint(side) {

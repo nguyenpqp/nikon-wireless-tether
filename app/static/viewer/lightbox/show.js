@@ -85,6 +85,7 @@ function showImage(p) {
       warmNeighbours(p);
       return;
     }
+    letGo();
     sharpen(shown, previewUrl(p), 1, (ok) => {
       shown.previewDone = true;
       if (shown.fullWanted) loadFull(shown);
@@ -168,14 +169,15 @@ function swapWhenStill() {
   const s = showing;
   const next = s?.next;
   // A finger moving the photo would leave the fading copy behind, so the swap waits for it to lift too.
-  if (!next || moving || pointers.size) return;
+  if (!next || (moving && !moving.held) || pointers.size) return;
   s.next = null;
   s.sharpness = next.sharpness;
   const from = img.src;
   img.src = next.src;
   img.classList.toggle("full", next.sharpness === 2);
   showNote();
-  dissolve(from);
+  if (moving) letGo({ swapped: true });
+  else dissolve(from);
   if (next.sharpness === 2) fullSettled(s);
 }
 
@@ -195,6 +197,7 @@ function loadFull(shown) {
   shown.full = true;
   sharpen(shown, fullUrl(shown.p), 2, (ok) => {
     if (ok) return;
+    letGo();
     loadError = true;
     showNote();
     fullSettled(shown);

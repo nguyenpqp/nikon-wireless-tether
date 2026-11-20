@@ -1,58 +1,64 @@
 # Nikon Tether
 
-Chụp bằng Nikon Z5II, ảnh JPEG tự gửi qua FTP về máy tính và hiện ngay trên trình duyệt (máy tính, điện thoại, iPad cùng mạng). Không cần cáp.
+Chụp bằng Nikon Z5II, ảnh tự bay qua Wi-Fi về máy tính và hiện ngay trên trình duyệt. Không cần cáp, không cần app của Nikon.
 
-Máy ảnh dùng FTP client có sẵn (Auto upload). `tether.py` chạy một FTP server nhận ảnh và một web viewer cập nhật tức thì bằng Server-Sent Events. Ảnh trong một thư mục bất kỳ còn chia sẻ được cho người nhà qua một link bí mật.
+Người nhà xem cùng lúc qua một link album, trên điện thoại hay máy tính, ở trong nhà hay ở xa. Ảnh mới hiện ra trên trang của họ ngay khi máy ảnh gửi xong.
 
-Trạng thái kiểm thử:
+## Bạn cần
 
-- Đã thử với Z5II thật gửi ảnh về máy Mac, theo [Cách A](docs/camera.md#cách-a-chế-độ-station-máy-ảnh-và-máy-tính-cùng-router-wi-fi) (máy ảnh và máy tính cùng router Wi-Fi).
-- [Cách B](docs/camera.md#cách-b-access-point-mode-máy-ảnh-phát-wi-fi-máy-tính-nối-vào), tab **Máy này phát Wi-Fi** và Windows chưa được thử với máy ảnh thật.
-- Đã chạy kiểm tra tự động trên Safari của máy Mac và Safari trong iPhone Simulator; chưa thử trên điện thoại hay iPad thật.
-- Tailscale Funnel thật đã bật và mở được album qua đường Internet công cộng từ máy Mac; chưa thử từ điện thoại qua 4G.
-- Test tự động giả lập máy ảnh bằng ftplib (PASV), xem [docs/architecture.md](docs/architecture.md#chạy-test).
+- Máy ảnh Nikon Z5II.
+- Một máy tính Mac hoặc Windows, cùng Wi-Fi với máy ảnh.
+- Python 3.10 trở lên. Mac: `brew install python` hoặc tải từ [python.org](https://www.python.org/downloads/). Windows: tải từ python.org và tích **Add python.exe to PATH**.
 
-## Cách nhanh nhất
+## Bắt đầu
 
-Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows). Cần Python 3.10 trở lên.
+**1. Chạy chương trình.** Bấm đúp `run.command` (Mac) hoặc `run.bat` (Windows).
 
-Hoặc cài và chạy từ Terminal trên macOS:
+- Script tự chọn bản Python phù hợp, tự cài thư viện ở lần đầu (cần internet, mất vài phút), rồi mở trình xem trong trình duyệt.
+- Mac: nếu macOS chặn không cho mở, bấm chuột phải vào `run.command` > Open > Open. Chỉ cần làm một lần.
+- Khi tường lửa hỏi có cho Python nhận kết nối không, chọn **Allow**.
 
-```bash
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python tether.py
-```
+**2. Cài máy ảnh.** Trình xem mở kèm cửa sổ **Cài máy ảnh**, trong đó có IP, cổng, tên đăng nhập và mật khẩu cần nhập. Trên Z5II:
 
-Lệnh cho Windows và các tùy chọn khác nằm trong [docs/setup.md](docs/setup.md). Sau đó cài profile FTP trên máy ảnh theo [docs/camera.md](docs/camera.md).
+1. Network menu > Connect to FTP server > Network settings > Create profile, chọn router Wi-Fi nhà bạn.
+2. Nhập Server type **FTP**, Address là IP máy tính, Port **2121**, tắt Anonymous login, User và Password như trong cửa sổ, PASV mode **ON**, Destination folder `/`.
+3. Lưu profile và kết nối.
+4. Options > Auto upload **ON**, Upload RAW + JPEG as **JPEG only**.
 
-## Tính năng
+**3. Chụp.** Ảnh hiện trên trình xem khoảng một giây sau khi máy ảnh gửi xong. Ảnh gốc được lưu nguyên vẹn trong thư mục bạn chọn.
 
-- Nhận ảnh JPEG từ Z5II qua Wi-Fi bằng FTP, không cần cáp.
-- Trình xem trên trình duyệt hiện ảnh mới ngay khi tới, với hai kiểu xem từng ảnh và lưới ảnh.
-- Chuyển ảnh bằng phím, vuốt hoặc bấm, phóng to và xem thông số EXIF.
-- Xoay ảnh cho to nhất trên điện thoại và iPad.
-- Tải ảnh gốc về điện thoại.
-- Thả tim ảnh bằng nút ♥ và bấm **Chỉ xem ảnh đã thích** để chỉ xem các ảnh đó. Danh sách chỉ gồm tên file, lưu trong trình duyệt của từng người xem, riêng cho từng album.
-- Trang quản trị trên máy tính để cài máy ảnh, đổi thư mục, sửa cài đặt FTP và xóa ảnh vào Thùng rác.
-- Chia sẻ album cho người nhà qua link bí mật, trong nhà hoặc ở xa qua Tailscale Funnel.
-- Chế độ `--no-ftp` chỉ chạy trình xem, cho thư mục mà một FTP server khác ghi vào.
+**4. Chia sẻ cho người nhà (tùy chọn).** Bấm nút **Chia sẻ album** trên trình xem, bật chia sẻ, rồi gửi link hoặc cho quét mã QR.
+
+- Link **Trong nhà** dùng cho người cùng Wi-Fi.
+- Link **Ở xa** đi qua Tailscale Funnel, miễn phí. Bạn cần cài Tailscale một lần trên máy tính. Người xem không cần cài gì.
+
+Điện thoại không mở thẳng trình xem của máy tính được. Họ xem bằng link album.
+
+## Làm được gì
+
+- Xem từng ảnh hoặc xem lưới ảnh. Chuyển ảnh bằng phím, vuốt hoặc bấm. Phóng to, xem thông số chụp.
+- Thả tim ảnh và lọc để chỉ xem ảnh đã thích. Mỗi người xem có danh sách riêng.
+- Tải ảnh gốc về máy hoặc về điện thoại.
+- Chia sẻ thêm bất kỳ thư mục ảnh nào thành album riêng, mỗi album một link. Album tắt tạm, đổi link hay xóa được bất cứ lúc nào.
+- Trên máy tính chạy chương trình còn có thể đổi thư mục lưu ảnh, sửa cài đặt FTP và xóa ảnh vào Thùng rác.
+
+## Đã thử tới đâu
+
+- Đã thử với Z5II thật gửi ảnh về máy Mac, khi máy ảnh và máy tính cùng router Wi-Fi.
+- Link ở xa qua Tailscale Funnel đã mở được từ Internet công cộng.
+- Trình xem đã chạy kiểm tra tự động trên Safari của Mac, iPhone Simulator, Edge và Firefox.
+- **Chưa thử:** Windows, điện thoại và iPad thật, Android, và các cách nối khi máy ảnh hoặc máy tính tự phát Wi-Fi.
+
+Nikon ghi rằng FTP server của bên thứ ba không được hỗ trợ chính thức. Nếu máy ảnh không chịu kết nối, xem [docs/troubleshooting.md](docs/troubleshooting.md).
 
 ## Tài liệu
 
-[docs/README.md](docs/README.md) là mục lục đầy đủ, kèm link tới từng mục chính.
+Mọi chi tiết nằm trong [docs](docs/README.md), mục lục đầy đủ ở đó. Các trang hay dùng:
 
-| Tài liệu | Nội dung |
-| --- | --- |
-| [docs/setup.md](docs/setup.md) | Cài đặt, chạy, các cờ, thư mục lưu ảnh, file cấu hình và cách ảnh được lưu. |
-| [docs/camera.md](docs/camera.md) | Cài profile FTP trên Z5II theo Cách A, Cách B hoặc khi máy tính phát Wi-Fi. |
-| [docs/viewer.md](docs/viewer.md) | Dùng trình xem ảnh. |
-| [docs/admin.md](docs/admin.md) | Trang quản trị trên máy tính chạy chương trình, gồm lưu cài đặt và xóa ảnh. |
-| [docs/sharing.md](docs/sharing.md) | Chia sẻ album, Tailscale Funnel và an toàn của link. |
-| [docs/troubleshooting.md](docs/troubleshooting.md) | Tường lửa, khắc phục sự cố và phương án dự phòng khi máy ảnh không nhận FTP server. |
-| [docs/api.md](docs/api.md) | Mô tả các route HTTP mà trang xem ảnh và trang quản trị dùng. |
-| [docs/architecture.md](docs/architecture.md) | Giải thích mã nguồn cho người sửa nó, gồm các module, thread, luồng dữ liệu, giới hạn tải và cách chạy test. |
-
-## Lưu ý quan trọng về FTP server của bên thứ ba
-
-Sách hướng dẫn của Nikon ghi rằng FTP server của bên thứ ba không được hỗ trợ chính thức. pyftpdlib đã chạy được với Z5II thật trên máy Mac theo Cách A; các cách nối khác chưa được thử. Nếu máy ảnh không chịu kết nối, hai phương án dự phòng nằm trong [docs/troubleshooting.md](docs/troubleshooting.md#lưu-ý-quan-trọng-ftp-server-của-bên-thứ-ba).
+- Cài đặt, các tùy chọn khi chạy: [setup.md](docs/setup.md).
+- Cài máy ảnh, kể cả khi không có router: [camera.md](docs/camera.md).
+- Dùng trình xem: [viewer.md](docs/viewer.md).
+- Chia sẻ album và cài Tailscale: [sharing.md](docs/sharing.md).
+- Khi có trục trặc: [troubleshooting.md](docs/troubleshooting.md).
+- Trang quản trị trên máy tính: [admin.md](docs/admin.md).
+- Cho người sửa mã nguồn: [architecture.md](docs/architecture.md) và [api.md](docs/api.md).

@@ -76,7 +76,9 @@ async function postSettings(form, url, body) {
     return null;
   }
   if (!r.ok) {
-    setNote(form, r.status === 409 ? "Đang áp dụng một thay đổi khác, thử lại sau giây lát." : `Không lưu được: ${await r.text()}`, "error");
+    const error = r.headers.get("Content-Type") === "application/json" ? (await r.json()).error : null;
+    const text = r.status === 409 ? "Đang áp dụng một thay đổi khác, thử lại sau giây lát." : ALBUM_ERROR[error] ?? `Không lưu được: ${error ?? (await r.text())}`;
+    setNote(form, text, "error");
     return null;
   }
   return r.json();

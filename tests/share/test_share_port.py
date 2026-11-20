@@ -124,7 +124,7 @@ class AlbumPortTests(ShareCase):
         self.act("on")
         new = free_ports(1)[0]
         with mock.patch.object(ConfigFile, "update", side_effect=PermissionError("read-only")):
-            self.assertEqual(self.move(new)[0], 500)
+            self.assertEqual(self.move(new), (500, {"error": "unsaved"}))
         self.assertTrue(refused(new))
         self.assertEqual(request(self.port, self.album_path())[0], 200)
 

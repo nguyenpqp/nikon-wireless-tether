@@ -80,7 +80,7 @@ class FunnelTests(ShareCase):
         self.assertEqual({c[1] for c in self.tailscale_calls() if c[0] == "funnel"}, {"status"}, "only read, never changed")
 
     def test_a_new_share_port_moves_its_own_funnel(self):
-        """--share-port is the card's advice when the port is taken; the Funnel this program made must follow it."""
+        """--share-port moves the album port between launches; the Funnel this program made must follow it."""
         album = self.add_album(self.a_dir)
         self.act("on")
         self.share.stop()

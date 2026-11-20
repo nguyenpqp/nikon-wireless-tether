@@ -58,7 +58,7 @@ class AdminApi:
             return
         except OSError:
             log.exception("cannot save the album port")
-            self._send(500, b"cannot save the album port, see the terminal", "text/plain")
+            self._send_json(500, {"error": "unsaved"})
             return
         self._send_json(200, self.server.share.state())
 

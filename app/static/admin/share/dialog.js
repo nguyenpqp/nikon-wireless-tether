@@ -95,6 +95,8 @@ $("share-port-form").onsubmit = async (e) => {
     const data = await postSettings(SHARE_PORT_FORM, "/api/admin/share/port", { port: portValue("f-share-port") });
     if (!data) return;
     SHARE_PORT_FORM.edited = false;
+    // A QR code left open follows its link to the new port.
+    shareView.qr = new Set([...shareView.qr].map((url) => url.replace(`:${before}/a/`, `:${data.port}/a/`)));
     renderShare(data);
     setNote(SHARE_PORT_FORM, data.port === before ? "Đã lưu." : "Đã đổi cổng. Gửi lại link Trong nhà mới cho người nhà.", "done");
   } finally {

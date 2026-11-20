@@ -126,6 +126,32 @@ class BuildTests(unittest.TestCase):
                 (self.static / name).unlink()
 
 
+class IconTests(unittest.TestCase):
+    def test_every_icon_link_decodes_to_an_image(self):
+        """A stray quote inside a data: href cuts the attribute short, and a browser that prefers that icon shows a blank tab."""
+        import base64, html.parser, urllib.parse, xml.dom.minidom
+
+        class Links(html.parser.HTMLParser):
+            hrefs: list[str] = []
+
+            def handle_starttag(self, tag, attrs):
+                a = dict(attrs)
+                if tag == "link" and a.get("rel") in ("icon", "apple-touch-icon"):
+                    self.hrefs.append(a["href"])
+
+        links = Links()
+        links.feed(source("index.html"))
+        self.assertEqual(len(links.hrefs), 3)
+        for href in links.hrefs:
+            head, data = href.split(",", 1)
+            if head.endswith(";base64"):
+                self.assertTrue(base64.b64decode(data).startswith(b"\x89PNG"), head)
+            else:
+                self.assertEqual(head, "data:image/svg+xml")
+                svg = xml.dom.minidom.parseString(urllib.parse.unquote(data)).documentElement
+                self.assertEqual(svg.getAttribute("viewBox"), "0 0 64 64")
+
+
 class AlbumPageTests(AlbumCase):
     def test_an_album_page_carries_no_admin_code(self):
         status, _, body = self.get(self.link(self.a))

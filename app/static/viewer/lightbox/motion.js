@@ -62,6 +62,7 @@ function dissolve(from) {
   cover(from);
   // Slower and even, since a blurred copy that mostly vanishes in its first frames reads as a jump to the sharp one.
   fadePeek({ duration: 2 * MOTION_MS, easing: "ease-in-out" });
+  moving.dissolve = true;
 }
 
 function fadePeek(timing = { duration: MOTION_MS, easing: EASE }) {

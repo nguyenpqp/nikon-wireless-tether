@@ -43,6 +43,7 @@ function apply() {
   view.y = clampAxis(view.y, dh * view.scale, scroller.clientHeight);
   // Turned, the photo's top goes to the screen's right edge, as a camera shows a shot held sideways: upright once the device turns counter-clockwise.
   img.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})${view.rotated ? ` translateX(${view.h}px) rotate(90deg)` : ""}`;
+  if (moving?.dissolve) peek.style.transform = img.style.transform;
   scroller.classList.toggle("zoomed", isZoomed());
   wantFull();
 }
@@ -57,7 +58,7 @@ function clampAxis(pos, size, room) {
 // Zooms to scale s so that the image point under (fromX, fromY) lands at (x, y), in scroller coordinates.
 function zoomTo(s, x, y, fromX = x, fromY = y) {
   if (state.current === null || !view.w) return;
-  cut();
+  if (!moving?.dissolve) cut();
   const target = clampScale(s);
   view.x = x - ((fromX - view.x) / view.scale) * target;
   view.y = y - ((fromY - view.y) / view.scale) * target;

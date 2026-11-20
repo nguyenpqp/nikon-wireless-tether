@@ -15,7 +15,8 @@ function dropTap() {
 
 scroller.addEventListener("pointerdown", (e) => {
   if (e.pointerType === "mouse" && e.button !== 0) return;
-  cut();
+  // apply() carries the fading copy along, so a dissolve outlives a press, a drag and a pinch.
+  if (!moving?.dissolve) cut();
   scroller.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, local(e));
   if (pointers.size === 1) press = { at: local(e), t: e.timeStamp, moved: false, pinched: false, zoomed: isZoomed(), dismissed: dismissing, axis: null, trail: [[...local(e), e.timeStamp]] };

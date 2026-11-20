@@ -31,7 +31,6 @@ function useLikes(id) {
 function rereadLikes() {
   const names = readLikes();
   if (!names) return;
-  // Names this page has not looked up yet.
   if ([...names].some((n) => !likes.names.has(n))) lookup = {};
   likes.names = names;
   likes.version++;

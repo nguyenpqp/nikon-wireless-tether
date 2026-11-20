@@ -28,7 +28,6 @@ function renderCameraStatus() {
 
 const hhmm = (seconds) => new Date(seconds * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 
-// Each state's label, and a shorter one for phones where it differs.
 const CAMERA_LABEL = {
   ftp_off: () => ["FTP tắt"],
   ftp_down: () => ["FTP tắt"],

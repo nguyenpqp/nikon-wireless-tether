@@ -85,9 +85,9 @@
   #note { transition: none !important; }
 }
 #ghost { position: fixed; left: 0; top: 0; z-index: 12; max-width: none; transform-origin: 0 0; pointer-events: none; }
-/* A long-press saves whatever src the image shows at that moment, so only the full photo offers that menu. */
-/* Only the original may be saved: no long-press menu or drag on thumbnails, stand-ins or the preview. */
+/* Only the original may be saved, so thumbnails, stand-ins and the preview get no long-press menu or drag. */
 img { -webkit-touch-callout: none; -webkit-user-drag: none; }
+/* A long-press saves whatever src the image shows at that moment, so only the full photo offers that menu. */
 #photo.full { -webkit-touch-callout: default; }
 #empty, #no-likes {
   position: absolute;
@@ -101,7 +101,6 @@ img { -webkit-touch-callout: none; -webkit-user-drag: none; }
   text-align: center;
   pointer-events: none;
 }
-/* Every control of the large photo lives in this bar, so nothing but the (i) panel and the save hint ever covers the photo. */
 #bar {
   position: relative;
   z-index: 1;

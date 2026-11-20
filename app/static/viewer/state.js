@@ -55,7 +55,7 @@ function effectiveMode() {
 const viewName = () => (state.mode !== "grid" ? "single" : state.openedFromGrid ? "opened" : "grid");
 
 // scale is CSS px per image px, x/y is the top-left corner of the image as drawn inside the scroller, w/h the image's size.
-// cw/ch is the scroller size the view was last fitted to, rotated whether the image is drawn turned a quarter clockwise.
+// cw/ch is the scroller size the view was last fitted to, and rotated is whether the image is drawn turned a quarter clockwise.
 const view = { scale: 1, fit: 1, x: 0, y: 0, w: 0, h: 0, cw: 0, ch: 0, rotated: false };
 const drawn = () => (view.rotated ? [view.h, view.w] : [view.w, view.h]);
 // Indexes in state.epoch, like state.current, so a delete renumbers them the same way.

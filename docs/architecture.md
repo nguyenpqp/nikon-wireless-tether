@@ -126,7 +126,7 @@ Mỗi loại là một `Rendition(dir, size, quality, cap, max_bytes)`:
 | `THUMB` | `.thumbs` | 320 | 82 | 128 MiB, đổi bằng `thumb_cache_mb` (32 đến 512) | 15.000 |
 | `PREVIEW` | `.previews` | 1500 | 85 | 256 MiB, đổi bằng `preview_cache_mb` (100 đến 1024) | 200.000 |
 
-Với ảnh Z5II thật, ảnh thu nhỏ trung bình khoảng 8,6 KB và ảnh xem trước khoảng 113 KB. Nên 128 MiB chứa khoảng 15.000 ảnh thu nhỏ và 256 MiB chứa khoảng 2.300 ảnh xem trước. Mức nhỏ nhất của mỗi loại vẫn chứa đủ 500 ảnh mới nhất mà `Prerenderer` làm sẵn, kể cả khi mọi file to tới `max_bytes`. `max_bytes` là giới hạn mỗi file, không phải số file, nên không đổi theo mức.
+Với ảnh Z5II thật, ảnh thu nhỏ trung bình khoảng 8,6 KB và ảnh xem trước khoảng 113 KB. Nên 128 MiB chứa khoảng 15.000 ảnh thu nhỏ và 256 MiB chứa khoảng 2.300 ảnh xem trước. Mức nhỏ nhất của ảnh thu nhỏ (32 MiB) vẫn giữ hơn 2.000 ảnh sau một lượt trim, kể cả khi mọi file to tới `max_bytes`, nên đủ cho 500 ảnh mới nhất mà `Prerenderer` làm sẵn. `max_bytes` là giới hạn mỗi file, không phải số file, nên không đổi theo mức.
 
 Cách làm một file (`PhotoLibrary._render`, `_encoded`):
 

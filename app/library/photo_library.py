@@ -409,7 +409,6 @@ class PhotoLibrary:
         raise KeyError(name)
 
     def set_caps(self, caps: dict[Rendition, int]) -> None:
-        """Caps changed together share one trim pass, which scans every cache folder."""
         with self._lock:
             self._caps |= caps
             self._trim_soon_locked()

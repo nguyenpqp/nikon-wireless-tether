@@ -89,15 +89,12 @@ def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
         saved = config.get(key)
         return DEFAULTS[key] if saved is None else saved
 
-    preview_cache_mb, top = pick(None, "preview_cache_mb"), PREVIEW_CACHE_MB[-1]
+    saved_preview, top = pick(None, "preview_cache_mb"), PREVIEW_CACHE_MB[-1]
     # Older versions allowed up to 1048576, and a cap brought down is no reason to stop the launch.
-    if isinstance(preview_cache_mb, int) and preview_cache_mb > top:
-        logging.warning("preview_cache_mb %d is above the new maximum, so it is lowered to %d", preview_cache_mb, top)
-        save_or_warn(config, preview_cache_mb=top)
-        preview_cache_mb = top
+    lowered = isinstance(saved_preview, int) and saved_preview > top
     raw = {
         "http_port": pick(args.http_port, "http_port"),
-        "preview_cache_mb": preview_cache_mb,
+        "preview_cache_mb": top if lowered else saved_preview,
         "thumb_cache_mb": pick(None, "thumb_cache_mb"),
         "ftp": None,
     }
@@ -109,7 +106,7 @@ def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
             "passive_ports": pick(args.passive_ports, "passive_ports"),
         }
     try:
-        return parse_settings(raw, ftp_enabled=not args.no_ftp)
+        settings = parse_settings(raw, ftp_enabled=not args.no_ftp)
     except InvalidSettings as err:
         lines = [f"Cài đặt không dùng được (từ dòng lệnh hoặc {config.path}):"]
         for field, code in err.errors.items():
@@ -117,6 +114,10 @@ def resolve_settings(args: argparse.Namespace, config: ConfigFile) -> Settings:
             reason = "trùng với một cổng khác" if code == CONFLICT else f"cần {rule}"
             lines.append(f"  {flag} ({key}): {reason}" if flag else f"  {key}: {reason}")
         sys.exit("\n".join(lines))
+    if lowered:
+        logging.warning("preview_cache_mb %d is above the new maximum, so it is lowered to %d", saved_preview, top)
+        save_or_warn(config, preview_cache_mb=top)
+    return settings
 
 
 def resolve_share_port(args: argparse.Namespace, config: ConfigFile) -> int:

@@ -122,6 +122,13 @@ class AdminLaunchTests(unittest.TestCase):
         self.assertEqual((saved["preview_cache_mb"], saved["thumb_cache_mb"]), (1024, 256), "the lowered cap is written back, so the next launch says nothing")
         self.assertTrue(any("preview_cache_mb 1048576" in line for line in logs.output), logs.output)
 
+    def test_a_launch_stopped_by_another_setting_leaves_the_old_preview_cap_saved(self):
+        """A launch that refuses to start must not have rewritten the config the user is about to fix."""
+        self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": 1048576, "thumb_cache_mb": 9999}))
+        with mock.patch("tether.CONFIG_PATH", self.config), self.assertRaises(SystemExit):
+            tether.main(["--http-port", str(free_port())])
+        self.assertEqual(json.loads(self.config.read_text())["preview_cache_mb"], 1048576)
+
 
 if __name__ == "__main__":
     unittest.main()

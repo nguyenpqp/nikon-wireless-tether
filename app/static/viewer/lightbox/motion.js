@@ -46,10 +46,10 @@ function slide(by, { quick = false } = {}) {
   cut();
   flashHint(Math.sign(by));
   const flipping = held || performance.now() - shownAt < MOTION_MS;
-  const animate = !quick && !flipping && !calm() && !img.hidden && view.w && state.photos[target(by)];
-  if (animate) cover(img.src);
+  const hold = !quick && !flipping && !img.hidden && view.w && state.photos[target(by)];
+  if (hold) cover(img.src);
   step(by);
-  if (animate && view.w) holdPeek();
+  if (hold && view.w) holdPeek();
   else hidePeek();
 }
 
@@ -73,7 +73,13 @@ function dissolve(from) {
 }
 
 // Firefox and Edge decode a large photo again, at its drawn size, inside the paint that first shows it, so a fade waits out that frame.
-const resumeAfterPaint = (fade) => requestAnimationFrame(() => requestAnimationFrame(() => (fade.playbackRate = 1)));
+const resumeAfterPaint = (fade) => requestAnimationFrame(() => requestAnimationFrame(() => resume(fade)));
+
+// Reduced motion cuts from the held photo instead of fading it.
+function resume(fade) {
+  fade.playbackRate = 1;
+  if (calm()) fade.finish();
+}
 
 function fadePeek(timing = { duration: MOTION_MS, easing: EASE }, done = hidePeek) {
   peek.style.opacity = "0";
@@ -98,7 +104,7 @@ function letGo({ swapped = false } = {}) {
   img.style.visibility = "";
   const [fade] = moving.anims;
   if (swapped) resumeAfterPaint(fade);
-  else fade.playbackRate = 1;
+  else resume(fade);
 }
 
 function flashHint(side) {

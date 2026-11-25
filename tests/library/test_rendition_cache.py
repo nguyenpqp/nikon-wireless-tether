@@ -212,6 +212,36 @@ class RenditionCacheTests(AppCase):
         self.library.cache.clear()
         self.assertTrue((elsewhere / "keep.jpg").exists())
 
+    def test_renditions_made_while_a_trim_counts_still_count_toward_the_cap(self):
+        """The trim's count is the total until the next trim, so a shoot rendered during it must not vanish from it and outgrow the cap."""
+        other = self.root / "other"
+        names = self.seed(other, [f"OTH_{i:04d}.JPG" for i in range(6)], seed=40)
+        library = self.other_library(other)
+        cache = library.cache
+
+        def render_all():
+            for name in names:
+                with library.rendition(library.path(name), THUMB):
+                    pass
+
+        render_all()
+        cap = cache.usage()[THUMB] - 1
+        cache.clear()
+        # The trims those renders started are done, so only the pass set_caps starts below runs.
+        self.assertTrue(wait_until(lambda: not cache._trimming))
+        listed, rendered = cache._listed, []
+
+        def rendering_while_listed(kind):
+            found = listed(kind)
+            if kind is THUMB and threading.current_thread().name == "rendition-trim" and not rendered:
+                render_all()
+                rendered.append(True)
+            return found
+
+        with mock.patch.object(cache, "_listed", rendering_while_listed):
+            cache.set_caps({THUMB: cap})
+            self.assertTrue(wait_until(lambda: rendered and cache.usage()[THUMB] <= cap), cache.usage())
+
     def test_renditions_are_found_again_after_a_restart(self):
         """A restart must not render a whole shoot again, which keeps a core busy for minutes."""
         names = self.seed(self.photos_dir, ["DSC_0001.JPG", "DSC_0002.JPG"])

@@ -88,12 +88,10 @@ class RenditionCache:
     def added(self, kind: Rendition, size: int) -> None:
         with self._lock:
             known = self._known[kind]
-            if known is None:
-                if not self._trimming:
-                    self._trim_soon_locked()
-                return
-            self._known[kind] = known + size
-            if known + size > self._caps[kind]:
+            if known is not None:
+                known = self._known[kind] = known + size
+            # A pass that is running may have listed this kind already, and its count would drop this file, so it counts again.
+            if known is None or known > self._caps[kind] or self._trimming:
                 self._trim_soon_locked()
 
     def set_caps(self, caps: dict[Rendition, int]) -> None:

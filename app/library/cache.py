@@ -153,8 +153,10 @@ class RenditionCache:
                 except BaseException:
                     with self._lock:
                         landed, self._landed[kind] = self._landed[kind], None
-                        self._known[kind] = None
-                        if landed:
+                        known = self._known[kind]
+                        if known is not None:
+                            known = self._known[kind] = known + landed
+                        if landed and (known is None or known > self._caps[kind]):
                             self._trim_soon_locked()
                     raise
                 with self._lock:

@@ -201,9 +201,9 @@ Route không đủ vai   403                                      404
 
 `ViewerServer.scope` kiểm tra `Host` trước (`host_allowed`), để một trang web lạ không tới được server qua DNS rebinding. Rồi request từ loopback (`127.0.0.0/8`, `::1`) không có `X-Forwarded-For` là `ADMIN`. Mọi request khác nhận `403` với `LAN_PAGE`, một trang báo xin link album, trước khi tới bảng route, nên máy khác không thấy ảnh hay API nào ở cổng này. Trang đó không chứa link album, vì ai trong mạng cũng mở được nó. Tailscale Funnel cũng đi vào từ loopback nhưng thêm `X-Forwarded-For`, nên dù có ai trỏ Funnel vào cổng trình xem thì request đó cũng chỉ nhận trang báo.
 
-### Album của thư mục đang chụp
+### Album của thư mục nhận ảnh
 
-Thư mục đang chụp là một `Album` thường. `Albums` không lưu album nào là album đang chụp; `Albums.shooting()` tìm album có `folder` trùng `camera.directory` mỗi lần được hỏi, ngoài khóa, vì một ổ mạng treo có thể làm việc đọc đĩa chờ vài giây. `same_dir` so hai thư mục bằng thiết bị và inode (`os.stat`), vì macOS giữ nguyên chữ hoa, chữ thường và dạng Unicode (NFC, NFD) của tên đã gõ, nên `CAMERA` và `camera` là một thư mục mà chuỗi khác nhau. Thư mục không còn (ổ đã rút), hoặc ổ báo inode 0 cho mọi thư mục (một số ổ mạng, FUSE), thì so `realpath`. Đổi thư mục vì vậy không phải sửa cờ nào: album cũ tự thành album thường, và quay lại một thư mục đã có album thì album đó tự thành album đang chụp.
+Thư mục nhận ảnh là một `Album` thường. `Albums` không lưu album nào là album của thư mục nhận ảnh; `Albums.shooting()` tìm album có `folder` trùng `camera.directory` mỗi lần được hỏi, ngoài khóa, vì một ổ mạng treo có thể làm việc đọc đĩa chờ vài giây. `same_dir` so hai thư mục bằng thiết bị và inode (`os.stat`), vì macOS giữ nguyên chữ hoa, chữ thường và dạng Unicode (NFC, NFD) của tên đã gõ, nên `CAMERA` và `camera` là một thư mục mà chuỗi khác nhau. Thư mục không còn (ổ đã rút), hoặc ổ báo inode 0 cho mọi thư mục (một số ổ mạng, FUSE), thì so `realpath`. Đổi thư mục vì vậy không phải sửa cờ nào: album cũ tự thành album thường, và quay lại một thư mục đã có album thì album đó tự thành album của thư mục nhận ảnh.
 
 Mỗi thư mục có tối đa một album, và chỉ `Albums` giữ quy tắc này, bằng `_for_folder`:
 
@@ -211,11 +211,11 @@ Mỗi thư mục có tối đa một album, và chỉ `Albums` giữ quy tắc n
 - `_keep_shooting_locked` thêm album cho `camera.directory` khi nó chưa có. `start` gọi nó lúc khởi động, `_camera_moved` gọi sau mỗi `FolderChanged`. Ghi file cấu hình lỗi thì album vẫn có cho lần chạy đó, để khởi động hay đổi thư mục không dừng.
 - Lúc đọc file cấu hình, album trùng thư mục với một album đứng trước bị bỏ, với một cảnh báo trong log. Album được lưu theo thứ tự thêm vào, nên album giữ lại là album có link cũ nhất. `start` ghi lại danh sách đã gộp.
 - Đổi tên, đổi link, bật tắt không đổi `folder`, nên không tạo được album trùng.
-- `remove` từ chối album đang chụp (`409 shooting`), vì máy ảnh vẫn gửi vào đó và `_camera_moved` sẽ chỉ tạo lại một album với link mới.
+- `remove` từ chối album của thư mục nhận ảnh (`409 shooting`), vì máy ảnh vẫn gửi vào đó và `_camera_moved` sẽ chỉ tạo lại một album với link mới.
 
 Album có `on`. Album tắt bị `Albums.find` bỏ qua, nên `serves()` trả `false` cho luồng đăng ký muộn. `AlbumServer` tìm bằng `Albums.find_any`, nên link của album tắt trả `OFF_PAGE`, trang báo album đang tạm tắt và tự tải lại sau 10 giây, chứ không phải `GONE_PAGE`. `switch(id, False)` còn gửi `EndStream` cho các luồng đang mở. Bật lại thì cùng mã dùng tiếp.
 
-Khóa `share_folder` của bản trước (công tắc riêng của thư mục đang chụp trong LAN) chỉ được đọc một lần ở `Albums.start`. `false` nghĩa là album tự thêm lúc đó bắt đầu tắt. Album đã có trên thư mục đó giữ nguyên. Khóa bị xóa trong cùng lần ghi `albums` (`ConfigFile.update(drop=...)`).
+Khóa `share_folder` của bản trước (công tắc riêng của thư mục nhận ảnh trong LAN) chỉ được đọc một lần ở `Albums.start`. `false` nghĩa là album tự thêm lúc đó bắt đầu tắt. Album đã có trên thư mục đó giữ nguyên. Khóa bị xóa trong cùng lần ghi `albums` (`ConfigFile.update(drop=...)`).
 
 Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kết nối từ loopback. Vì vậy mọi route ghi còn đòi header `Origin` là `http://localhost`, `http://127.0.0.1` hoặc `http://[::1]` với đúng cổng trình xem, và `Content-Type: application/json` (`_sent_by_this_viewer`).
 

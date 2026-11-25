@@ -65,8 +65,8 @@ Trên điện thoại hoặc máy khác (không phải máy chạy chương trì
 Đầu trình xem hiện tên thư mục đang dùng, hoặc tên album. Chỉ có tên, không có đường dẫn.
 
 - Trên chính máy tính chạy chương trình (mở bằng `http://localhost:8080`), bấm vào tên thì thư mục mở trong Explorer (Mac: Finder), kể cả ở chế độ `--no-ftp`. Rê chuột vào tên để xem đường dẫn đầy đủ.
-- Đường dẫn đầy đủ và **Đổi thư mục** nằm trong menu bánh răng ở cuối đầu trang (xem [admin.md](admin.md)).
-- Bấm **Đổi thư mục** thì hộp thoại chọn thư mục hiện trên máy tính đó. Menu vẫn mở và ghi **Đang chờ chọn thư mục…** cho tới khi chọn xong. Chọn xong, mọi trình xem đang mở chuyển sang ảnh của thư mục mới mà không cần tải lại trang, ảnh tiếp theo từ máy ảnh vào thư mục mới (kể cả khi máy ảnh vẫn giữ kết nối FTP cũ), và thư mục này được nhớ cho lần khởi động sau.
+- Đường dẫn đầy đủ và **Đổi thư mục** nằm ở đầu cửa sổ **Cài máy ảnh**, mở từ menu bánh răng ở cuối đầu trang (xem [admin.md](admin.md)).
+- Bấm **Đổi thư mục** thì hộp thoại chọn thư mục hiện trên máy tính đó. Cửa sổ vẫn mở và nút ghi **Đang chờ chọn thư mục…** cho tới khi chọn xong. Chọn xong, mọi trình xem đang mở chuyển sang ảnh của thư mục mới mà không cần tải lại trang, ảnh tiếp theo từ máy ảnh vào thư mục mới (kể cả khi máy ảnh vẫn giữ kết nối FTP cũ), và thư mục này được nhớ cho lần khởi động sau.
 - Người xem qua link album chỉ thấy tên album. Tên không bấm được, và trang không có nút bánh răng. Điện thoại hay máy khác mở thẳng cổng trình xem chỉ nhận trang báo xin link album, xem [docs/sharing.md](sharing.md).
 - Chế độ `--no-ftp` không cho đổi thư mục, vì FTP server bên ngoài vẫn ghi vào thư mục cũ.
 

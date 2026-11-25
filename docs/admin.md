@@ -2,20 +2,20 @@
 
 Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Máy khác mở cổng này chỉ nhận trang báo xin link album, và xem ảnh qua link album (xem [Bật chia sẻ](sharing.md#bật-chia-sẻ)). Người xem album không thấy nút, không thấy mật khẩu. Không cần đăng nhập.
 
-Trang quản trị trông giống trang album. Nó thêm chấm trạng thái máy ảnh, tên thư mục bấm được để mở thư mục, nút thùng rác khi xem ảnh to, và một nút bánh răng (**Quản trị**) ở cuối đầu trang. Bấm nút bánh răng thì hiện một menu nhỏ, gồm:
+Trang quản trị trông giống trang album. Nó thêm chấm trạng thái máy ảnh, tên thư mục bấm được để mở thư mục, nút thùng rác khi xem ảnh to, và một nút bánh răng (**Quản trị**) ở cuối đầu trang. Bấm nút bánh răng thì hiện một menu nhỏ, chia theo ba việc của chương trình, rồi tới **Cài đặt khác**:
 
-- Đường dẫn đầy đủ của thư mục ảnh, và **Đổi thư mục** (không có ở chế độ `--no-ftp`).
-- **Chọn ảnh để xóa**, chỉ có ở Lưới ảnh.
-- **Cài máy ảnh**.
-- **Chia sẻ album**.
-- **Cài đặt khác**.
+- **Nhận ảnh**: **Cài máy ảnh**.
+- **Xem ảnh**: **Chọn ảnh để xóa**, chỉ có ở Lưới ảnh (ở kiểu xem khác thì cả nhóm ẩn).
+- **Chia sẻ**: **Chia sẻ album**.
+- **Cài đặt khác**, tách bằng một đường kẻ.
 
-Phím mũi tên lên, xuống đi qua các mục, Home và End tới mục đầu và cuối. Esc, Tab hoặc bấm ra ngoài thì menu đóng. Lần bấm ra ngoài đó chỉ đóng menu, không mở ảnh hay bấm nút bên dưới.
+Tên nhóm chỉ là nhãn, không phải mục menu. Phím mũi tên lên, xuống đi qua các mục và bỏ qua tên nhóm, Home và End tới mục đầu và cuối. Esc, Tab hoặc bấm ra ngoài thì menu đóng. Lần bấm ra ngoài đó chỉ đóng menu, không mở ảnh hay bấm nút bên dưới.
 
 **Cài máy ảnh**, **Chia sẻ album** và **Cài đặt khác** mở thành cửa sổ nổi đè lên trình xem, có nền tối phía sau (trên điện thoại thì phủ cả màn hình). Trình xem bên dưới vẫn nhận ảnh mới. Đóng bằng nút ×, Esc, hoặc bấm vào nền tối. Riêng khi đang sửa cài đặt mà chưa lưu, bấm vào nền tối không đóng, để không mất phần đang gõ. Đóng cửa sổ thì con trỏ bàn phím về lại nút bánh răng.
 
 Cửa sổ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở hoặc đã gõ vào phần sửa cài đặt). Khi đã có ảnh, mục **Cài máy ảnh** trong menu bánh răng mở lại cửa sổ. Cửa sổ có:
 
+- **Thư mục nhận ảnh** ở đầu cửa sổ: đường dẫn đầy đủ của thư mục máy ảnh gửi ảnh vào, và nút **Đổi thư mục** (không có ở chế độ `--no-ftp`, nhưng đường dẫn vẫn hiện).
 - Các bước trong menu của máy ảnh, với ba tab: **Cùng router Wi-Fi** (mặc định), **Máy ảnh phát Wi-Fi (Access point)** và **Máy này phát Wi-Fi** (máy tính bật Mobile hotspot trên Windows hoặc Internet Sharing trên macOS, máy ảnh nối vào đó). Trình duyệt nhớ tab đã chọn.
 - Các giá trị cần nhập vào profile FTP, chung cho mọi tab: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi cửa sổ đang mở, danh sách IPv4 tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
 - Trạng thái máy ảnh, cập nhật ngay khi đổi: chưa kết nối, đang kết nối hay đã ngắt (kèm IP và giờ đăng nhập), hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.
@@ -50,7 +50,7 @@ Mỗi cửa sổ có nút **Lưu và áp dụng** riêng và chỉ đổi các �
 
 Khi đổi cổng trang quản trị, cổng mới được mở trước, rồi trang tự chuyển sang `http://localhost:<cổng mới>` và mở lại cửa sổ **Cài đặt khác**. Cổng cũ được đóng. Link album nằm ở cổng album riêng, nên không đổi.
 
-Ở chế độ `--no-ftp`, cửa sổ **Cài máy ảnh** chỉ nói rằng FTP đang tắt. Link và mã QR cho điện thoại là link album, trong cửa sổ **Chia sẻ album**.
+Ở chế độ `--no-ftp`, cửa sổ **Cài máy ảnh** chỉ nói rằng FTP đang tắt, và **Thư mục nhận ảnh** chỉ hiện đường dẫn. Link và mã QR cho điện thoại là link album, trong cửa sổ **Chia sẻ album**.
 
 Giới hạn đã biết:
 

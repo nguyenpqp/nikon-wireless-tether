@@ -8,12 +8,12 @@ Ai có link chỉ xem, phóng to và tải ảnh gốc của đúng album đó, 
 
 Trên trang quản trị, bấm nút bánh răng ở cuối đầu trang, rồi chọn **Chia sẻ album**.
 
-Thư mục đang chụp, tức thư mục máy ảnh đang gửi vào, tự có một album. Album này nằm đầu danh sách, có nhãn **Thư mục đang chụp**, và dùng y như mọi album khác. Điểm khác duy nhất là nó không có nút **Xóa album**.
+Thư mục nhận ảnh, tức thư mục máy ảnh đang gửi vào, tự có một album. Album này nằm đầu danh sách, có nhãn **Thư mục nhận ảnh**, và dùng y như mọi album khác. Điểm khác duy nhất là nó không có nút **Xóa album**.
 
-- Lần chạy đầu tiên, chương trình tự thêm thư mục đang chụp làm album, tên là tên thư mục.
+- Lần chạy đầu tiên, chương trình tự thêm thư mục nhận ảnh làm album, tên là tên thư mục.
 - Đổi thư mục chụp thì album cũ ở lại thành album thường (có nút **Xóa album**, link không đổi), và thư mục mới được thêm làm album mới với link mới. Người đang xem một album có thư mục không đổi ảnh vẫn ở nguyên ảnh đang mở và chỗ đang cuộn.
-- Mỗi thư mục chỉ có tối đa một album. Thư mục mới đã là album thì album đó thành album đang chụp, không thêm gì. Thêm album cho thư mục đã có album thì cửa sổ báo "Thư mục này đã là một album".
-- Bản trước có nút **Tắt chia sẻ** riêng cho thư mục đang chụp (`share_folder` trong `~/.nikon-tether.json`). Nếu nút đó đang tắt, album tự thêm lúc nâng cấp bắt đầu ở trạng thái tắt, và khóa `share_folder` được xóa. Album đã có sẵn trên thư mục đó giữ nguyên.
+- Mỗi thư mục chỉ có tối đa một album. Thư mục mới đã là album thì album đó thành album của thư mục nhận ảnh, không thêm gì. Thêm album cho thư mục đã có album thì cửa sổ báo "Thư mục này đã là một album".
+- Bản trước có nút **Tắt chia sẻ** riêng cho thư mục nhận ảnh (`share_folder` trong `~/.nikon-tether.json`). Nếu nút đó đang tắt, album tự thêm lúc nâng cấp bắt đầu ở trạng thái tắt, và khóa `share_folder` được xóa. Album đã có sẵn trên thư mục đó giữ nguyên.
 
 Chia sẻ một thư mục khác:
 
@@ -31,7 +31,7 @@ Các nút của từng album và của cả cửa sổ:
 
 - **Tắt album**: link của album trả trang báo "Album đang tạm tắt", và trang đang mở chuyển sang trang đó trong vài giây. Tên và mã vẫn giữ, nên **Bật album** cho link cũ dùng tiếp; trang báo tự thử lại mỗi 10 giây, nên người đang mở thấy lại album mà không phải làm gì.
 - **Đổi link**: album có mã mới. Link cũ, kể cả trang đang mở, chỉ còn trang báo "Link này không dùng được nữa" trong vòng vài giây. Dùng khi link lỡ gửi nhầm người.
-- **Xóa album**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên. Ảnh thu nhỏ và ảnh xem trước của nó ở lại trong thư mục `cache` của chương trình và bị xóa dần khi cache vượt mức, trước ảnh của thư mục đang chụp. Album của thư mục đang chụp không xóa được, vì máy ảnh vẫn gửi vào đó.
+- **Xóa album**: album và link của nó không còn; ảnh trong thư mục vẫn giữ nguyên. Ảnh thu nhỏ và ảnh xem trước của nó ở lại trong thư mục `cache` của chương trình và bị xóa dần khi cache vượt mức, trước ảnh của thư mục nhận ảnh. Album của thư mục nhận ảnh không xóa được, vì máy ảnh vẫn gửi vào đó.
 - **Tắt chia sẻ** của cả cửa sổ: đóng cổng 8090 và tắt Funnel của chương trình. Mọi link ngừng hoạt động cho tới khi bật lại, rồi lại dùng được như cũ.
 
 ## Cài Tailscale cho link ở xa
@@ -73,6 +73,6 @@ Link là chìa khóa duy nhất (mã ngẫu nhiên 144 bit), nên chỉ gửi ch
 
 ## Ảnh mới trong album
 
-Album của thư mục đang chụp thì ảnh mới hiện cho người xem cùng lúc với trình xem trên máy này, và ảnh xóa trên trang quản trị cũng biến mất ở họ. Album trên thư mục khác thấy ảnh chép vào bằng tay sau khoảng một đến hai giây (chương trình kiểm tra thư mục mỗi giây).
+Album của thư mục nhận ảnh thì ảnh mới hiện cho người xem cùng lúc với trình xem trên máy này, và ảnh xóa trên trang quản trị cũng biến mất ở họ. Album trên thư mục khác thấy ảnh chép vào bằng tay sau khoảng một đến hai giây (chương trình kiểm tra thư mục mỗi giây).
 
 Album trên ổ đã rút (hoặc thư mục máy này không được đọc) trả trang `503` báo album tạm thời chưa mở được và tự thử lại. Trang đang mở giữ ảnh cũ và tự cập nhật khi ổ được cắm lại.

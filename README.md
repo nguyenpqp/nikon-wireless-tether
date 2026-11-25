@@ -12,7 +12,7 @@ Người nhà xem cùng lúc qua một link album, trên điện thoại hay má
 - Thả tim ảnh, kể cả bấm tim ngay trên ảnh thu nhỏ bằng chuột. Lọc để chỉ xem ảnh đã thích. Mỗi người xem có danh sách riêng.
 - Tải ảnh gốc về máy tính hoặc điện thoại.
 - Chia sẻ bất kỳ thư mục nào thành album, mỗi album một link riêng. Link **Trong nhà** cho người cùng Wi-Fi, link **Ở xa** đi qua Tailscale Funnel. Người xem không cần cài gì. Album tắt tạm, đổi link hay xóa được bất cứ lúc nào.
-- Trên máy tính chạy chương trình, nút bánh răng gom các việc quản trị. Xem và đổi thư mục lưu ảnh, cài máy ảnh và sửa cài đặt FTP, chia sẻ album, chọn ảnh để xóa vào Thùng rác.
+- Trên máy tính chạy chương trình, nút bánh răng gom các việc quản trị. Cài máy ảnh, đổi thư mục nhận ảnh và sửa cài đặt FTP, chia sẻ album, chọn ảnh để xóa vào Thùng rác.
 - Ảnh chép vào hay xóa khỏi thư mục bằng tay cũng hiện hay mất khỏi trình xem sau khoảng 1 đến 2 giây.
 - Chạy với `--no-ftp` để chỉ xem ảnh, khi một FTP server khác ghi vào thư mục.
 

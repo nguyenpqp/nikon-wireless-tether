@@ -7,11 +7,9 @@ document.addEventListener("keydown", (e) => {
     if (GRID_MOVES[e.key] && plain && seq.count()) {
       e.preventDefault();
       moveGridFocus(GRID_MOVES[e.key]);
-    } else if (sel.on && e.key === "Escape") setSelecting(false);
-    else if (sel.on && DELETE_KEYS.has(e.key)) $("select-delete").click();
+    }
     return;
   }
-  if (admin.on && DELETE_KEYS.has(e.key)) return $("delete").click();
   if (e.key === "Escape") {
     if (!$("details").hidden) setDetails(false);
     else if (viewName() === "opened" && !isZoomed()) closeOpened();

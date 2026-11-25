@@ -13,7 +13,7 @@ const UNSAVED_TEXT = "Đã áp dụng nhưng chưa ghi được vào file cài �
 
 function startAdmin() {
   admin.on = true;
-  $("admin").hidden = $("delete").hidden = false;
+  $("admin").hidden = false;
   // An admin port change moves the page to the new port with this hash.
   if (location.hash === "#other") {
     history.replaceState(history.state, "", location.pathname);
@@ -70,36 +70,15 @@ function closeOnBackdrop(dialog, close) {
   dialog.addEventListener("click", (e) => pressStartedOnBackdrop && onBackdrop(e) && close());
 }
 
-let discarding = null;
-
-// The delete popup rewrites all of its own parts each time it opens, so only the parts this ask changes are set here.
 function askDiscard(discard) {
-  discarding = discard;
-  $("confirm-title").textContent = "Bỏ thay đổi chưa lưu?";
-  $("confirm-text").textContent = "Các ô đã sửa trở về giá trị đã lưu.";
-  $("confirm-warn").hidden = true;
-  const ok = $("confirm-ok");
-  ok.hidden = ok.disabled = false;
-  ok.textContent = "Bỏ thay đổi";
-  ok.classList.remove("permanent");
-  $("confirm-cancel").textContent = "Tiếp tục sửa";
-  $("confirm-cancel").disabled = false;
+  $("confirm-ok").onclick = () => {
+    $("confirm").close();
+    discard();
+  };
   $("confirm").showModal();
 }
 
-// In the capture phase so that the delete popup's own OK handler, which expects a photo delete to be pending, never runs.
-$("confirm").addEventListener(
-  "click",
-  (e) => {
-    if (!discarding || e.target !== $("confirm-ok")) return;
-    e.stopPropagation();
-    const discard = discarding;
-    $("confirm").close();
-    discard();
-  },
-  true,
-);
-$("confirm").addEventListener("close", () => (discarding = null));
+$("confirm-cancel").onclick = () => $("confirm").close();
 
 // Whichever way the dialog closes, its boxes go back to the saved values; with edits, ×, Esc and the backdrop ask first.
 function guardClose(dialog, form, closeButton) {

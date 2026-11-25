@@ -73,7 +73,7 @@ function lowerBound(list, i) {
 }
 
 // The photos on screen as places 0..count-1, oldest first: every photo, or only the liked ones. Places lay out the lists and step
-// the lightbox; everything else, from state.current to the delete request, keeps the server's index.
+// the lightbox; everything else, from state.current to the likes, keeps the server's index.
 const seq = {
   count: () => (likes.filter ? likedList().length : state.total),
   at: (k) => (likes.filter ? likedList()[k] : k),
@@ -98,14 +98,13 @@ const seq = {
   },
 };
 
-// The lists keep the photo at their top edge in place, picks stay among the shown photos, and every tile repaints its heart.
+// The lists keep the photo at their top edge in place, and every tile repaints its heart.
 function reshow(change) {
   const anchors = lists.map((list) => list.anchor());
   change();
   likes.version++;
-  for (const i of sel.picked) if (!seq.has(i)) sel.picked.delete(i);
   lists.forEach((list, k) => list.restore(anchors[k]));
-  renderSel();
+  for (const list of lists) list.mark();
   renderChrome();
 }
 
@@ -116,8 +115,6 @@ function toggleLike(p) {
 
 function setFilter(on) {
   if (on === likes.filter) return;
-  // A pick the other order hides would still be deleted.
-  if (sel.on) setSelecting(false);
   if (on) rereadLikes();
   likes.filter = on;
   // A failed lookup gets a fresh try when the viewer turns the filter on again.

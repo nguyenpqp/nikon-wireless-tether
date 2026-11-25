@@ -58,8 +58,6 @@ const viewName = () => (state.mode !== "grid" ? "single" : state.openedFromGrid 
 // cw/ch is the scroller size the view was last fitted to, and rotated is whether the image is drawn turned a quarter clockwise.
 const view = { scale: 1, fit: 1, x: 0, y: 0, w: 0, h: 0, cw: 0, ch: 0, rotated: false };
 const drawn = () => (view.rotated ? [view.h, view.w] : [view.w, view.h]);
-// Indexes in state.epoch, like state.current, so a delete renumbers them the same way.
-const sel = { on: false, picked: new Set(), last: null };
 // 100% means one image pixel per device pixel, as the camera's own 1:1 view does.
 const oneToOne = () => 1 / (window.devicePixelRatio || 1);
 const isZoomed = () => view.scale > view.fit;

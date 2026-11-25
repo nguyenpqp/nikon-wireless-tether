@@ -63,10 +63,7 @@ function tileList(el, pick) {
 
   function paint(b, i) {
     b.classList.toggle("sel", i === state.current);
-    b.classList.toggle("picked", sel.picked.has(i));
     b.classList.toggle("liked", isLiked(state.photos[i]));
-    if (sel.on) b.setAttribute("aria-pressed", String(sel.picked.has(i)));
-    else b.removeAttribute("aria-pressed");
   }
 
   function drop(b) {
@@ -260,7 +257,7 @@ function spacer() {
 
 // The tile is itself a button, so its heart is a span in it; the keyboard likes from the opened photo's bar instead.
 const onHeart = (e) => e.target.closest(".thumb-heart");
-const gridList = tileList(grid, (i, e) => (onHeart(e) ? toggleLike(state.photos[i]) : sel.on ? pickTile(i, e.shiftKey) : openFromGrid(i)));
+const gridList = tileList(grid, (i, e) => (onHeart(e) ? toggleLike(state.photos[i]) : openFromGrid(i)));
 const stripList = tileList($("strip"), (i, e) => (onHeart(e) ? toggleLike(state.photos[i]) : flipTo(i)));
 // A mouse down would focus the tile, and the arrow keys start from the focused tile.
 for (const el of [grid, $("strip")]) el.addEventListener("mousedown", (e) => onHeart(e) && e.preventDefault());

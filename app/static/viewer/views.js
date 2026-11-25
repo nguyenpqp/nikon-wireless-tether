@@ -40,7 +40,6 @@ function applyMode() {
   const mode = effectiveMode();
   const changed = mode !== state.mode;
   if (changed && state.openedFromGrid) dropOpened();
-  if (changed && sel.on) setSelecting(false);
   state.mode = mode;
   renderView();
   if (!changed) return;

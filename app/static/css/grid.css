@@ -60,11 +60,11 @@ body:not([data-view="single"]) #strip { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-:where(body:not(.selecting)) .thumb.sel, :where(body.selecting #grid) .thumb.picked { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.22); }
+.thumb.sel { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(125, 211, 252, 0.22); }
 /* One marker per tile: the keyboard focus takes the accent border instead of adding an outline around it, and hides the current-photo border elsewhere. */
 .thumb:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .thumb:focus-visible .name { color: var(--text); }
-:where(body:not(.selecting)) #grid:has(.thumb:focus-visible) .thumb.sel:not(:focus-visible) { border-color: transparent; box-shadow: none; }
+#grid:has(.thumb:focus-visible) .thumb.sel:not(:focus-visible) { border-color: transparent; box-shadow: none; }
 body.client .thumb.got::after {
   content: "✓";
   position: absolute;
@@ -80,7 +80,6 @@ body.client .thumb.got::after {
   font-size: 12px;
   font-weight: 700;
 }
-/* Top left, where the selection circle sits, so the heart steps aside while picking photos. */
 .thumb-heart {
   display: none;
   position: absolute;
@@ -92,13 +91,13 @@ body.client .thumb.got::after {
   background: center / contain no-repeat;
   pointer-events: none;
 }
-body:not(.selecting) .thumb.liked .thumb-heart {
+.thumb.liked .thumb-heart {
   display: block;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20.3l-1.3-1.2C6 14.9 3 12.2 3 8.8 3 6.1 5.1 4 7.8 4c1.5 0 3 .7 4.2 1.8C13.2 4.7 14.7 4 16.2 4 18.9 4 21 6.1 21 8.8c0 3.4-3 6.1-7.7 10.3L12 20.3z' fill='%23e5193a'/%3E%3C/svg%3E");
 }
 /* A touch screen has no hover to show the outline first, so there the heart is only a badge. */
 @media (hover: hover) and (pointer: fine) {
-  body:not(.selecting) :is(#grid, #strip) .thumb:hover .thumb-heart { display: block; pointer-events: auto; }
+  :is(#grid, #strip) .thumb:hover .thumb-heart { display: block; pointer-events: auto; }
   :is(#grid, #strip) .thumb:hover:not(.liked) .thumb-heart {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 20.3l-1.3-1.2C6 14.9 3 12.2 3 8.8 3 6.1 5.1 4 7.8 4c1.5 0 3 .7 4.2 1.8C13.2 4.7 14.7 4 16.2 4 18.9 4 21 6.1 21 8.8c0 3.4-3 6.1-7.7 10.3L12 20.3z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
@@ -106,39 +105,3 @@ body:not(.selecting) .thumb.liked .thumb-heart {
 }
 .thumb.sel .name { color: var(--text); }
 #grid:has(.thumb:focus-visible) .thumb.sel:not(:focus-visible) .name { color: var(--dim); }
-#selbar {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: var(--bar);
-  padding: 0 8px;
-  background: var(--panel);
-  box-shadow: inset 0 -1px var(--line);
-}
-#sel-count { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#select-delete { display: flex; gap: 6px; padding: 0 14px 0 12px; }
-#select-delete:disabled { opacity: 0.35; box-shadow: none; cursor: default; }
-body:is(:not([data-view="grid"]), .selecting) :is(#select-open, #view-group) { display: none; }
-body.selecting #grid { top: var(--bar); }
-body.selecting #grid .thumb::before {
-  content: "";
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 2px solid rgba(255, 255, 255, 0.85);
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.35);
-  color: var(--on-accent);
-  font-size: 13px;
-  font-weight: 700;
-}
-body.selecting #grid .thumb.picked::before { content: "✓"; border-color: var(--accent); background: var(--accent); }
-body.selecting #grid .thumb.picked img { opacity: 0.7; }

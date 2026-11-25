@@ -34,9 +34,6 @@ function resetPhotos(open = null) {
   state.unseenNew = false;
   pages.clear();
   for (const list of lists) list.reset();
-  sel.picked.clear();
-  sel.last = null;
-  renderSel();
   if (open) {
     state.photos[open.index] = open;
     state.current = wanted = open.index;
@@ -65,7 +62,6 @@ function removePhotos({ indexes, next_epoch, total }) {
   };
   const anchors = lists.map((list) => list.anchor());
   forgetLikes(indexes);
-  const focused = document.activeElement?.closest(".thumb");
   if (gone.has(state.total - 1)) state.unseenNew = false;
   const photos = [];
   state.photos.forEach((p, i) => {
@@ -81,8 +77,6 @@ function removePhotos({ indexes, next_epoch, total }) {
   pages.clear();
   state.current = shown === null ? null : moved(shown);
   wanted = state.current;
-  sel.picked = new Set([...sel.picked].map(moved).filter((j) => j !== null));
-  sel.last = sel.last === null ? null : near(sel.last);
   lists.forEach((list, k) => {
     // An empty list never renders, so remapped spacers would keep the old height.
     if (total === 0) return list.reset();
@@ -90,7 +84,6 @@ function removePhotos({ indexes, next_epoch, total }) {
     const a = anchors[k];
     list.restore(a && !a.top ? { ...a, index: near(a.index) } : null);
   });
-  if (focused && !focused.isConnected) keepFocus();
   if (shown !== null && gone.has(shown)) {
     const next = seq.count() > 0 ? seq.step(near(shown), 0) : null;
     if (state.photos[next]) dropShowing();
@@ -98,7 +91,7 @@ function removePhotos({ indexes, next_epoch, total }) {
     if (next !== null) flipTo(next);
     else closeOpened();
   }
-  renderSel();
+  for (const list of lists) list.mark();
   renderChrome();
 }
 

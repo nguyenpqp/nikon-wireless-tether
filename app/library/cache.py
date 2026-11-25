@@ -152,7 +152,10 @@ class RenditionCache:
                     total = self._trim_kind(kind, cap, favoured)
                 except BaseException:
                     with self._lock:
-                        self._landed[kind] = self._known[kind] = None
+                        landed, self._landed[kind] = self._landed[kind], None
+                        self._known[kind] = None
+                        if landed:
+                            self._trim_soon_locked()
                     raise
                 with self._lock:
                     landed, self._landed[kind] = self._landed[kind], None

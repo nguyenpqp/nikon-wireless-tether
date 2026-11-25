@@ -2,10 +2,9 @@
 
 Trình duyệt trên chính máy tính chạy `tether.py` (mở bằng `http://localhost:8080`) là trang quản trị. Máy khác mở cổng này chỉ nhận trang báo xin link album, và xem ảnh qua link album (xem [Bật chia sẻ](sharing.md#bật-chia-sẻ)). Người xem album không thấy nút, không thấy mật khẩu. Không cần đăng nhập.
 
-Trang quản trị trông giống trang album. Nó thêm chấm trạng thái máy ảnh, tên thư mục bấm được để mở thư mục, nút thùng rác khi xem ảnh to, và một nút bánh răng (**Quản trị**) ở cuối đầu trang. Bấm nút bánh răng thì hiện một menu nhỏ, chia theo ba việc của chương trình, rồi tới **Cài đặt khác**:
+Trang quản trị trông giống trang album. Nó thêm chấm trạng thái máy ảnh, tên thư mục bấm được để mở thư mục, và một nút bánh răng (**Quản trị**) ở cuối đầu trang. Bấm nút bánh răng thì hiện một menu nhỏ, chia theo hai việc của chương trình, rồi tới **Cài đặt khác**:
 
 - **Nhận ảnh**: **Cài máy ảnh**.
-- **Xem ảnh**: **Chọn ảnh để xóa**, chỉ có ở Lưới ảnh (ở kiểu xem khác thì cả nhóm ẩn).
 - **Chia sẻ**: **Chia sẻ album**.
 - **Cài đặt khác**, tách bằng một đường kẻ.
 
@@ -66,18 +65,4 @@ Giới hạn đã biết:
 
 ## Xóa ảnh
 
-Chỉ trang quản trị xóa được ảnh.
-
-- Xóa một ảnh bằng nút thùng rác trên thanh ảnh khi đang xem từng ảnh, hoặc phím Delete (⌫ trên Mac).
-- Xóa nhiều ảnh ở lưới ảnh. Bấm nút bánh răng, chọn **Chọn ảnh để xóa**, rồi bấm từng ảnh để chọn hoặc bỏ chọn, giữ Shift khi bấm để chọn cả dãy từ ảnh bấm trước, rồi bấm **Xóa** (hoặc phím Delete). Esc thoát chế độ chọn.
-
-Trước khi xóa, trang hỏi lại bằng một hộp thoại nói số ảnh và nơi chúng sẽ tới.
-
-- Ảnh vào Thùng rác của máy tính (Thùng rác trên macOS, Recycle Bin trên Windows, thùng rác freedesktop trên Linux), lấy lại được bằng **Put Back** / **Restore**.
-- Ảnh lấy lại hiện ngay trong trình xem, như một ảnh mới tới.
-- Ảnh thu nhỏ và ảnh xem trước của chúng bị xóa hẳn (sẽ được làm lại khi cần).
-- Nếu thư mục nằm trên ổ không có Thùng rác (ổ mạng, ổ chỉ đọc; trên Windows là mọi ổ không phải ổ cứng gắn trong, kể cả USB), hộp thoại nói trước rằng ảnh sẽ bị xóa vĩnh viễn.
-- Mọi máy đang xem bỏ các ảnh đó ngay, giữ nguyên chỗ đang cuộn. Ảnh đang mở bị xóa thì chuyển sang ảnh cũ hơn kế bên.
-- Ảnh còn đang được ghi vào (khi một FTP server khác ghi tiếp) và ảnh mà máy tính không cho xóa được báo riêng từng ảnh, các ảnh khác vẫn được xóa.
-
-Việc xóa không cần cài thêm gì và không cần quyền điều khiển Finder.
+Chương trình không xóa ảnh. Muốn bỏ ảnh nào thì xóa file đó trong thư mục (bằng Finder hay File Explorer), và mọi trang đang xem tự bỏ ảnh đó sau khoảng 1 đến 2 giây.

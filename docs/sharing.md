@@ -73,6 +73,6 @@ Link là chìa khóa duy nhất (mã ngẫu nhiên 144 bit), nên chỉ gửi ch
 
 ## Ảnh mới trong album
 
-Album của thư mục nhận ảnh thì ảnh mới hiện cho người xem cùng lúc với trình xem trên máy này, và ảnh xóa trên trang quản trị cũng biến mất ở họ. Album trên thư mục khác thấy ảnh chép vào bằng tay sau khoảng một đến hai giây (chương trình kiểm tra thư mục mỗi giây).
+Album của thư mục nhận ảnh thì ảnh mới hiện cho người xem cùng lúc với trình xem trên máy này, và ảnh xóa khỏi thư mục cũng biến mất ở họ cùng lúc. Album trên thư mục khác thấy ảnh chép vào bằng tay sau khoảng một đến hai giây (chương trình kiểm tra thư mục mỗi giây).
 
 Album trên ổ đã rút (hoặc thư mục máy này không được đọc) trả trang `503` báo album tạm thời chưa mở được và tự thử lại. Trang đang mở giữ ảnh cũ và tự cập nhật khi ổ được cắm lại.

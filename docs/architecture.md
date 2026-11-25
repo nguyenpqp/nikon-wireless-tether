@@ -10,11 +10,10 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | --- | --- |
 | `tether.py` | Điểm vào. Đọc cờ dòng lệnh, ghép chúng với `~/.nikon-tether.json` (`resolve_settings`, `resolve_password`, `resolve_photo_dir`, `resolve_share_port`), nâng giới hạn file mở (`raise_open_file_limit`), dựng các service, in hướng dẫn rồi chờ Ctrl+C. |
 | `app/system/config.py` | `ConfigFile`, nơi duy nhất ghi file cấu hình. |
-| `app/system/trash.py` | Chuyển file vào Thùng rác bằng thư viện chuẩn: `NSFileManager trashItemAtURL` trên macOS, `SHFileOperationW` với `FOF_ALLOWUNDO` trên Windows (cả hai qua ctypes), thùng rác freedesktop trên Linux. |
 | `app/system/netaddr.py` | `local_ipv4_addresses()` đọc danh sách card mạng (qua ctypes, `getifaddrs` hoặc `GetAdaptersAddresses`), nên IP trong Wi-Fi của máy ảnh hiện ra dù mạng đó không có gateway. |
 | `app/system/folder_dialog.py` | Hộp thoại chọn thư mục (`osascript` trên macOS, tkinter ở nơi khác) và mở thư mục trong Finder hoặc Explorer. |
-| `app/library/model.py` | Các kiểu dữ liệu: `Photo`, `Details`, `Exif`, `Rendition` cùng `THUMB` và `PREVIEW`, các sự kiện (`Added`, `Deleted`, `FolderChanged`, `FellBehind`), các lỗi (`IncompleteJpeg`, `Unreadable`, `Abandoned`, `Refused`) và `Deletion` (ảnh đã xóa và ảnh không xóa được của một lần xóa). |
-| `app/library/photo_library.py` | `PhotoLibrary`: danh sách ảnh của một thư mục, epoch, sự kiện, xóa ảnh, làm ảnh thu nhỏ và ảnh xem trước. |
+| `app/library/model.py` | Các kiểu dữ liệu: `Photo`, `Details`, `Exif`, `Rendition` cùng `THUMB` và `PREVIEW`, các sự kiện (`Added`, `Deleted`, `FolderChanged`, `FellBehind`), các lỗi (`IncompleteJpeg`, `Unreadable`, `Abandoned`). |
+| `app/library/photo_library.py` | `PhotoLibrary`: danh sách ảnh của một thư mục, epoch, sự kiện, bỏ ảnh đã mất file khỏi danh sách, làm ảnh thu nhỏ và ảnh xem trước. |
 | `app/library/cache.py` | `RenditionCache`: thư mục `cache` mà mọi thư viện dùng chung, khóa của từng file trong đó, mức dung lượng, trim, dung lượng đang dùng và nút xóa. |
 | `app/library/render.py` | Mã hóa một rendition cho vừa mức byte (`_encoded`), file `.tmp` và các khóa có thể bỏ giữa chừng. |
 | `app/library/exif.py` | Đọc EXIF và kích thước ảnh (`read_exif`, `describe`). |
@@ -27,8 +26,8 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/server/servers.py` | `ViewerServer` (trang quản trị trên máy này, trang báo `LAN_PAGE` cho máy khác), `AlbumServer` (cổng album), `RateLimit`, các giới hạn kết nối và trang báo lỗi của album. |
 | `app/server/handler.py` | `_Handler`, phần chung của mọi request (gửi trả lời, phân quyền, `_sent_by_this_viewer`), và bảng route `_GET_ROUTES`, `_POST_ROUTES`. |
 | `app/server/access.py` | `Role`, `Scope`, `Reply`, các kiểm tra `host_allowed`, `is_loopback`, `same_machine_origin`, và `visitor_address` (người xem album là ai). |
-| `app/server/photo_api.py` | Route ảnh của `_Handler`: danh sách, chi tiết, file ảnh và rendition, xóa ảnh. |
-| `app/server/folder_api.py` | Route thư mục của `_Handler`: thư mục nào, có Thùng rác không, chọn thư mục khác, mở thư mục. |
+| `app/server/photo_api.py` | Route ảnh của `_Handler`: danh sách, chi tiết, file ảnh và rendition. |
+| `app/server/folder_api.py` | Route thư mục của `_Handler`: thư mục nào, chọn thư mục khác, mở thư mục. |
 | `app/server/admin_api.py` | Route quản trị của `_Handler`: cài đặt, trạng thái máy ảnh, chia sẻ. |
 | `app/server/events.py` | Route `/events` của `_Handler` và các tin đi trong luồng (`CameraChanged`, `ShareChanged`, `EndStream`, `AlbumRenamed`). |
 | `app/share/albums.py` | `Albums`, album đã lưu và thư viện ảnh của từng album. |
@@ -58,8 +57,7 @@ Mọi thread mà chương trình tạo ra đều là daemon thread của `thread
 Những thứ được dùng chung giữa các thread:
 
 - **`PhotoLibrary._lock`** giữ danh sách ảnh (`_photos`, `_by_name`), `epoch`, thư mục hiện tại, bộ nhớ EXIF `_details`, các ảnh Pillow không đọc được `_unreadable` và danh sách người nghe sự kiện. Mọi lần ghi các trường này đều đi qua lock. `directory` thì có chỗ đọc không qua lock (log của `FolderWatcher._run`, `_LibraryAuthorizer.get_home_dir`, `_folder_info`, `Albums._built`), vì nó chỉ được thay bằng một `Path` mới. `add` đọc file (`has_jpeg_end_marker`, `describe`) trước khi lấy lock, để request khác không phải chờ việc đọc ảnh.
-- **`PhotoLibrary._deleting`** cho phép mỗi lúc chỉ một lần xóa ảnh. `_unlist_if_lost` và `unlist_gone` cũng lấy nó trước `_lock`, vì epoch mới từ chúng giữa một lần xóa sẽ làm lần bỏ khỏi danh sách cuối của lần xóa đó bị bỏ qua.
-- **`RenditionCache._claims`** là lock theo từng file cache, chung cho mọi thư viện. Một request và `Prerenderer` cùng muốn một ảnh thu nhỏ thì chỉ một bên làm, bên kia chờ đúng file đó, không chờ ảnh khác. Xóa ảnh giữ claim của các file cache của nó, và trim hay nút xóa cache bỏ qua mọi file đang có claim.
+- **`RenditionCache._claims`** là lock theo từng file cache, chung cho mọi thư viện. Một request và `Prerenderer` cùng muốn một ảnh thu nhỏ thì chỉ một bên làm, bên kia chờ đúng file đó, không chờ ảnh khác. Trim hay nút xóa cache bỏ qua mọi file đang có claim.
 - **`RenditionCache._lock`** giữ mức dung lượng, tổng đã biết của mỗi loại và cờ của thread trim. **`RenditionCache._sweeping`** cho mỗi lúc chỉ một lượt trim hay một lần xóa cache chạy. Mỗi lượt trim đếm lại từ đĩa. Một file làm xong trong lúc lượt đó đang đếm loại của nó được cộng vào `RenditionCache._landed_during_count`, và lượt đó lưu tổng đã biết bằng số nó đếm được cộng phần này, vì nó có thể đã đếm qua chỗ của file. Nếu lượt đếm cũng thấy file thì tổng dư, nhưng dư chỉ làm lượt trim sau đến sớm hơn, và lượt đó đếm lại từ đầu. Nhờ vậy một buổi chụp còn xa mức không làm các lượt trim chạy nối nhau. Một lượt lỗi thì không có số đếm, nên nó cộng phần này vào tổng đã biết từ trước, và gọi thêm một lượt khi có file làm xong trong lúc nó chạy và tổng đó vượt mức hay chưa có. Cache không bao giờ gọi ngược vào thư viện, nên không có thứ tự lock nào giữa hai bên.
 - **`PhotoLibrary._render_slots`** giới hạn số ảnh làm cùng lúc cho mỗi loại ở `RENDER_SLOTS_PER_KIND`, bằng nửa số CPU (ít nhất 1).
 - **`Station.camera`** là một `Camera` bất biến, luôn được thay cả object chứ không sửa tại chỗ. Thread `ftp` thay nó bằng `after(camera, event)`. Một lần lưu cài đặt (trên thread của request) đặt lại nó thành `Camera()` khi dừng FTP server. Các luồng `/events` chỉ đọc.
@@ -112,12 +110,10 @@ Mọi lần Pillow đọc một ảnh đều đi qua `exif.decoded`. Mọi lỗi
 
 - `PhotoLibrary._decode` nhớ `(mtime_ns, size)` của file lúc nó lỗi trong `_unreadable`, riêng cho phần đầu file (kích thước, EXIF) và phần ảnh, vì ảnh hỏng phần ảnh vẫn có thể đọc được phần đầu. `MemoryError` không được nhớ, vì lần sau có thể đủ bộ nhớ. Lần hỏi sau lỗi ngay mà không giải nén lại, cho tới khi file đổi. Lỗi được ghi log một lần.
 - Ảnh thu nhỏ và ảnh xem trước của ảnh đó trả `500`, chi tiết của nó rỗng, file gốc vẫn tải về được. File `.tmp` chỉ được tạo sau khi giải nén xong, nên không còn file làm dở nào bị bỏ lại.
-- Nếu file đó đã cũ hơn `STILL_ARRIVING_SECONDS` mà thiếu dấu kết thúc JPEG thì nó không bao giờ thành ảnh được. `_unlist_if_lost` bỏ nó khỏi danh sách như khi xóa, nên mọi trang nhận `photos-deleted`, và request trả `404`. File vẫn nằm trên đĩa.
+- Nếu file đó đã cũ hơn `STILL_ARRIVING_SECONDS` mà thiếu dấu kết thúc JPEG thì nó không bao giờ thành ảnh được. `_unlist_if_lost` bỏ nó khỏi danh sách như khi file mất, nên mọi trang nhận `photos-deleted`, và request trả `404`. File vẫn nằm trên đĩa.
 - Ảnh bị xóa hay đổi tên ngoài chương trình thường được `FolderWatcher` bỏ khỏi danh sách trong vòng một giây. Trang hỏi tới nó trước lần quét đó thì đi đường này. Gặp `FileNotFoundError` khi đọc file gốc, khi làm ảnh thu nhỏ hay khi đọc chi tiết thì ảnh rời danh sách, ảnh thu nhỏ và ảnh xem trước của nó bị xóa, và request trả `404`. Riêng khi cả thư mục không còn (như ổ đã rút) thì ảnh vẫn ở lại, vì ổ có thể được cắm lại.
 
-`epoch` là một chuỗi ngẫu nhiên đặt tên cho một danh sách. Trong một epoch, index của một ảnh không đổi. Epoch đổi khi danh sách được lập lại (`scan`, `switch`) và khi xóa ảnh (`_unlist` đánh số lại liền từ 0). Trang dùng epoch để biết index nó đang giữ còn đúng không, xem [api.md](api.md).
-
-Xóa ảnh (`PhotoLibrary.delete`) từ chối bằng `Refused("stale")` khi epoch trang gửi lên không còn là epoch hiện tại, vì index lúc đó có thể trỏ tới ảnh khác. Nó từ chối bằng `Refused("trash")` khi `permanent` không khớp với việc ổ có Thùng rác hay không, vì người dùng đã được báo khác. Ảnh có kích thước khác danh sách mà mtime còn trong 60 giây thì bị coi là đang được ghi và không bị xóa.
+`epoch` là một chuỗi ngẫu nhiên đặt tên cho một danh sách. Trong một epoch, index của một ảnh không đổi. Epoch đổi khi danh sách được lập lại (`scan`, `switch`) và khi ảnh rời thư mục (`_unlist` đánh số lại liền từ 0). Trang dùng epoch để biết index nó đang giữ còn đúng không, xem [api.md](api.md).
 
 ## Ảnh thu nhỏ và ảnh xem trước
 
@@ -146,7 +142,7 @@ Mọi rendition nằm ở `cache/<dir>/<khóa>/<tên ảnh>` (`RenditionCache.ta
 - `_is_fresh` giữ nguyên, nên ảnh gốc bị thay hay sửa vẫn được làm lại. Đổi tên thư mục ảnh thì khóa đổi theo, các file cũ thành file của thư mục không ai mở và bị trim trước.
 - Thư mục `cache` cạnh chương trình không được đánh dấu ẩn trên Windows, vì nó không nằm giữa ảnh của người dùng.
 - Ổ chứa `cache` có thể phân biệt chữ hoa khác với ổ chứa ảnh. Một thư mục ảnh trên ổ phân biệt chữ hoa có cả `a.JPG` và `A.JPG`, mà `cache` nằm trên ổ không phân biệt, thì hai ảnh đó dùng chung một file cache và lần lượt làm lại nhau. Claim vì vậy được khóa theo đường dẫn đã bỏ chữ hoa (`_claim_key`), nên hai lần làm không bao giờ đổi chỗ nửa file của nhau. Ảnh máy Nikon không đặt tên như vậy.
-- Xóa ảnh qua một cách viết thư mục chỉ xóa rendition dưới khóa của cách viết đó. Rendition dưới khóa kia ở lại tới khi trim hay nút xóa cache dọn nó. Người xem không lấy được nó, vì chỉ tên có trong danh sách mới được gửi.
+- Ảnh rời danh sách thì chỉ rendition dưới khóa của cách viết thư mục đang mở bị xóa. Rendition dưới khóa kia ở lại tới khi trim hay nút xóa cache dọn nó. Người xem không lấy được nó, vì chỉ tên có trong danh sách mới được gửi.
 - Thư mục `.thumbs` và `.previews` mà bản cũ để trong thư mục ảnh không được đọc, sửa hay xóa. `list_jpegs` chỉ liệt kê file nên chúng không vào danh sách. Người dùng xóa tay khi muốn.
 
 Ảnh mới tới được `Prerenderer` làm ngay. Hàng đợi của nó giữ nhiều nhất `PRERENDER_KEPT_PHOTOS` (500) ảnh mới nhất, ảnh mới nhất làm trước, ảnh thu nhỏ trước ảnh xem trước. Ảnh cũ hơn, và mọi ảnh có sẵn trong thư mục, chỉ được làm khi một trình xem hỏi.
@@ -161,7 +157,7 @@ Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào
 
 - Trim chạy trên thread `rendition-trim`, nên không request nào phải chờ. Mọi mức đổi cùng một lần gọi `set_caps` dùng chung một lượt trim. Nó chạy lúc khởi động (`Station.start` đặt mức qua `RenditionCache.set_caps`), khi `set_caps` đổi mức, khi một file mới đẩy tổng đã biết (`RenditionCache._known`) qua mức, và khi có file làm xong trong lúc một lượt đếm mà tổng lượt đó lưu, gồm cả các file này, vượt mức. `PhotoLibrary._render` báo mỗi file mới qua `RenditionCache.added`. Đổi thư mục không cần trim, vì mức không tính theo thư mục.
 - Trim xóa luôn các file `.tmp` bị bỏ lại sau một lần tắt đột ngột, khi mtime của chúng cũ hơn `PARTIAL_STALE_SECONDS` (60 giây). Claim chỉ có trong một process, nên một bản thứ hai của chương trình chạy cùng lúc (với cổng khác) dùng chung `cache` mà không có claim nào ở đây. File `.tmp` mang mtime lúc nó được tạo cho tới khi `os.replace` xong, nên chờ 60 giây giữ cho file bản kia đang ghi không bị xóa. File nó đang gửi thì trên macOS và Linux vẫn gửi được sau khi bị xóa, còn Windows từ chối xóa file đang mở. Mỗi bản tự trim theo cùng mức trên cùng danh sách file, nên tổng vẫn có trần.
-- Trim bỏ qua file đang có claim, tức file đang được làm, đang được gửi cho một trình xem hoặc đang bị xóa cùng ảnh gốc.
+- Trim bỏ qua file đang có claim, tức file đang được làm, hoặc đang được gửi cho một trình xem.
 - Trim chỉ liệt kê thư mục có tên đúng dạng khóa (16 ký tự hex), bỏ qua `cache/thumbs` hay `cache/previews` là symlink, không đi theo symlink nào bên dưới `cache` (bản thân `cache` có thể là symlink sang ổ khác), và không đụng tới gì ngoài `cache`. Ảnh gốc không bao giờ bị xóa hay tính vào mức.
 - Thư viện riêng của từng album dùng chung `RenditionCache` của thư viện máy ảnh (`Albums._build`), nên mức có hiệu lực cho mọi album mà không phải báo cho từng cái.
 
@@ -265,7 +261,7 @@ Mỗi giới hạn dưới đây áp dụng cho từng server riêng, nên trìn
 | Request mỗi người xem album | `RATE_PER_SECOND` = 200, `RATE_BURST` = 2000 | `429` với `Retry-After: 1`. Chỉ trên cổng album. |
 | Luồng `/events` mỗi người xem album | `STREAMS_PER_CLIENT` = 16 | `429`, không có `Retry-After`. Chỉ trên cổng album. |
 | Request đang chạy mỗi người xem album | `REQUESTS_PER_CLIENT` = 32, tính cả luồng `/events` | `429` với `Retry-After: 1`. Chỉ trên cổng album. |
-| Body của POST | `BODY_MAX` = 64 KiB, `DELETE_BODY_MAX` = 1 MiB cho `/api/photos/delete` | Phần thừa không được đọc. |
+| Body của POST | `BODY_MAX` = 64 KiB | Phần thừa không được đọc. |
 | Socket FTP | `FTP_CONNECTIONS` = 64, tính cả cổng nghe và kết nối dữ liệu | pyftpdlib trả `421`. |
 | Phiên FTP mỗi IP | `FTP_CONNECTIONS_PER_IP` = 8 | `handle_max_cons_per_ip` đóng phiên cũ nhất của IP đó, vì máy ảnh rớt Wi-Fi để lại phiên trông như còn mở. |
 | Thời gian để đăng nhập FTP | `LOGIN_SECONDS` = 30 | `421`, phiên bị đóng ngay, kể cả khi còn câu trả lời chưa gửi được cho client không đọc. Máy ảnh đăng nhập ngay sau khi kết nối. |
@@ -354,11 +350,11 @@ Test nằm trong `tests/<phần>/test_*.py`, mỗi file một mảng:
 - `tests/camera/` giả lập máy ảnh gửi ảnh bằng ftplib (PASV) và kiểm tra FTP server.
 - `tests/library/` kiểm tra thư mục lớn, bộ nhớ có giới hạn và `FolderWatcher`.
 - `tests/server/` kiểm tra giới hạn kết nối và luồng sự kiện, `Host`, loopback và client ngắt giữa chừng, và cách ghép trang (gzip, 304, trang album không có `admin/`, máy khác ở cổng trình xem chỉ nhận trang báo).
-- `tests/folder/` kiểm tra mở thư mục, đổi thư mục và xóa ảnh.
+- `tests/folder/` kiểm tra mở thư mục và đổi thư mục.
 - `tests/admin/` kiểm tra trang quản trị: cài đặt FTP, trạng thái máy ảnh, đổi cổng, quyền.
 - `tests/launch/` kiểm tra `tether.py` lúc khởi động: mật khẩu, chọn thư mục, `--open`, giới hạn file mở, các IP in ra cho máy ảnh.
 - `tests/share/` kiểm tra cổng album với một `tailscale` giả (`tests/fake_tailscale.py`), không chạm mạng thật hay tailnet của máy chạy test.
-- `tests/system/` kiểm tra thùng rác freedesktop, cách đọc danh sách IPv4 và hộp thoại chọn thư mục (với `osascript` và tkinter giả).
+- `tests/system/` kiểm tra cách đọc danh sách IPv4 và hộp thoại chọn thư mục (với `osascript` và tkinter giả).
 
 Hàm và lớp dùng chung giữa các phần nằm trong `tests/support.py`. Lớp nền riêng của một phần nằm trong `case.py` của phần đó (`tests/admin/case.py`, `tests/share/case.py`).
 

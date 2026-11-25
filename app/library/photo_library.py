@@ -46,6 +46,8 @@ class PhotoLibrary:
         self._unreadable: dict[tuple[str, Read], tuple[int, int]] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
+        # Two unlisters that read the same epoch would otherwise leave the second one's photos listed, since the first renumbers them.
+        self._unlisting = threading.Lock()
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
 
     def scan(self) -> None:
@@ -306,40 +308,42 @@ class PhotoLibrary:
             return
         if not lost:
             return
-        with self._lock:
-            photo, epoch = self._by_name.get(name), self.epoch
-            moved = not same_dir(path.parent, self.directory)
-        if moved:
-            return
-        if photo is not None:
-            log.info("unlisting %s: %s", name, "its file is gone" if isinstance(failure, FileNotFoundError) else "not a whole JPEG")
-            self._unlist(epoch, [photo])
-            _remove_renditions(self.cache.targets(path))
+        with self._unlisting:
+            with self._lock:
+                photo, epoch = self._by_name.get(name), self.epoch
+                moved = not same_dir(path.parent, self.directory)
+            if moved:
+                return
+            if photo is not None:
+                log.info("unlisting %s: %s", name, "its file is gone" if isinstance(failure, FileNotFoundError) else "not a whole JPEG")
+                self._unlist(epoch, [photo])
+                _remove_renditions(self.cache.targets(path))
         raise KeyError(name)
 
     def unlist_gone(self, epoch: str, directory: Path, photos: list[Photo]) -> None:
         if not photos:
             return
-        with self._lock:
-            current, device = self.epoch == epoch, self._device
-        if not current:
-            return
-        try:
-            # A share that drops can leave its mount point behind as an empty folder on another disk.
-            if _device(directory) != device:
+        with self._unlisting:
+            with self._lock:
+                current, device = self.epoch == epoch, self._device
+            if not current:
                 return
-            # Read again by exact name: a file put back since the poll stays, and one renamed only in case leaves.
-            names = {entry.name for entry in list_jpegs(directory)}
-            if _device(directory) != device:
+            try:
+                # A share that drops can leave its mount point behind as an empty folder on another disk.
+                if _device(directory) != device:
+                    return
+                # Read again by exact name: a file put back since the poll stays, and one renamed only in case leaves.
+                names = {entry.name for entry in list_jpegs(directory)}
+                if _device(directory) != device:
+                    return
+            except OSError:
+                # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
                 return
-        except OSError:
-            # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
-            return
-        gone = [p for p in photos if p.name not in names]
-        if not gone:
-            return
-        log.info("unlisting %d photos whose files are gone", len(gone))
-        self._unlist(epoch, gone)
+            gone = [p for p in photos if p.name not in names]
+            if not gone:
+                return
+            log.info("unlisting %d photos whose files are gone", len(gone))
+            self._unlist(epoch, gone)
         for p in gone:
             _remove_renditions(self.cache.targets(directory / p.name))
 

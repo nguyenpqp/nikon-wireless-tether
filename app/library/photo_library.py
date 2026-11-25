@@ -329,7 +329,7 @@ class PhotoLibrary:
         try:
             out = _created(partial)
         except OSError:
-            # macOS may fail this open with EINVAL rather than ENOENT when the folder is removed under it.
+            # Any error, since macOS may report the folder removed under this open as EINVAL, and another thread may have made it again before a check.
             out = _created(partial)
         try:
             with out:

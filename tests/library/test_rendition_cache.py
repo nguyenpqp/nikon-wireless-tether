@@ -242,6 +242,41 @@ class RenditionCacheTests(AppCase):
             cache.set_caps({THUMB: cap})
             self.assertTrue(wait_until(lambda: rendered and cache.usage()[THUMB] <= cap), cache.usage())
 
+    def test_a_rendition_made_during_a_trim_is_in_the_total_the_next_render_adds_to(self):
+        """A render outside any trim adds to the total the last trim stored, so that total must already hold what landed while it counted."""
+        other = self.root / "other"
+        names = self.seed(other, [f"OTH_{i:04d}.JPG" for i in range(5)], seed=40)
+        library = self.other_library(other)
+        cache = library.cache
+
+        def render(name):
+            with library.rendition(library.path(name), THUMB) as path:
+                return path.stat().st_size
+
+        sizes = [render(name) for name in names]
+        late_sizes = sizes[3:]
+        for name in names[3:]:
+            self.rendition_path(THUMB, name, other).unlink()
+        cap = sum(sizes[:3]) + max(late_sizes) + min(late_sizes) // 2
+        cache.set_caps({THUMB: cap})
+        self.assertTrue(wait_until(lambda: not cache._trimming))
+        listed, armed = cache._listed, threading.Event()
+
+        def rendering_once_listed(kind):
+            found = listed(kind)
+            if kind is THUMB and threading.current_thread().name == "rendition-trim" and armed.is_set():
+                armed.clear()
+                render(names[3])
+            return found
+
+        with mock.patch.object(cache, "_listed", rendering_once_listed):
+            armed.set()
+            cache.set_caps({THUMB: cap})
+            self.assertTrue(wait_until(lambda: not armed.is_set() and not cache._trimming))
+        render(names[4])
+        self.assertTrue(wait_until(lambda: cache.usage()[THUMB] <= cap, timeout=2), (cache.usage()[THUMB], cap))
+
+
     def test_renditions_made_while_a_trim_counts_a_known_total_still_count_toward_the_cap(self):
         """A pass that has already listed a kind overwrites its total, so a rendition finished then must still count, or the next ones outgrow the cap unseen."""
         other = self.root / "other"

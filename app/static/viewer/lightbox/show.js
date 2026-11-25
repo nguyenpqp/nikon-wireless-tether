@@ -59,6 +59,7 @@ function dropShowing() {
 function showImage(p, enter) {
   enter ??= held?.enter;
   if (viewName() === "grid" && !enter) return;
+  cut();
   const now = performance.now();
   // The open flight and fast flips pass a photo faster than its original decodes, so they start from its preview at most.
   const motion = !!enter || now - shownAt < STEP_PAUSE_MS;

@@ -53,6 +53,7 @@ function clearPhoto() {
   img.hidden = true;
   if (!holdPhoto) img.removeAttribute("src");
   view.w = view.h = 0;
+  view.scale = view.fit;
 }
 
 // indexes is ascending and in state.epoch; the photos left keep their order, renumbered from 0.

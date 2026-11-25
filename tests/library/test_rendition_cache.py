@@ -285,7 +285,7 @@ class RenditionCacheTests(AppCase):
         cache = library.cache
         cache.set_caps({THUMB: 10**9})
         self.assertTrue(wait_until(lambda: not cache._trimming), "the trim set_caps started is still running")
-        listed, trim, passes, rendered = cache._listed, cache.trim, [], []
+        listed, rendered = cache._listed, []
 
         def rendering_while_listed(kind):
             found = listed(kind)
@@ -296,14 +296,10 @@ class RenditionCacheTests(AppCase):
                         pass
             return found
 
-        def counted_trim():
-            passes.append(True)
-            trim()
-
-        with mock.patch.object(cache, "_listed", rendering_while_listed), mock.patch.object(cache, "trim", counted_trim):
+        with mock.patch.object(cache, "_listed", rendering_while_listed), mock.patch.object(cache, "trim", wraps=cache.trim) as trim:
             cache.set_caps({THUMB: 10**9})
             self.assertTrue(wait_until(lambda: rendered and not cache._trimming))
-        self.assertEqual(len(passes), 1)
+        self.assertEqual(trim.call_count, 1)
 
     def test_a_render_that_cannot_be_written_leaves_no_partial_file(self):
         """A full disk fails a write halfway, and a partial file is in no count, so it would hold space past the cap."""

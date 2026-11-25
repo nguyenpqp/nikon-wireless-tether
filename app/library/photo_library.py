@@ -9,7 +9,7 @@ import time
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import replace
 from pathlib import Path
 from typing import BinaryIO, Literal, TypeVar
@@ -325,15 +325,19 @@ class PhotoLibrary:
                 return _rendered(source, kind)
 
         data = self._decode(name, "pixels", signature, render)
-        target.parent.mkdir(parents=True, exist_ok=True)
         partial = _partial(target)
-        # A new file, never one already there: a symlink in its place would be written through, onto a file elsewhere.
-        partial.unlink(missing_ok=True)
-        with partial.open("xb") as out:
-            out.write(data)
-        os.utime(partial, ns=(time.time_ns(), signature[0]))
-        os.replace(partial, target)
+        out = _created(partial)
+        try:
+            with out:
+                out.write(data)
+            os.replace(partial, target)
+        except OSError:
+            with suppress(OSError):
+                partial.unlink(missing_ok=True)
+            raise
         self.cache.added(kind, len(data))
+        # Only now, since a partial with the photo's older mtime looks abandoned to another copy's sweep.
+        os.utime(target, ns=(time.time_ns(), signature[0]))
 
     def _decode(self, name: str, what: Read, signature: tuple[int, int], read: Callable[[], T]) -> T:
         """A file that failed once fails at once, before waiting for a render slot, until its signature changes."""
@@ -408,6 +412,13 @@ def _device(directory: Path) -> int:
 
 def _signature(stat: os.stat_result) -> tuple[int, int]:
     return stat.st_mtime_ns, stat.st_size
+
+
+def _created(partial: Path) -> BinaryIO:
+    partial.parent.mkdir(parents=True, exist_ok=True)
+    # A new file, never one already there: a symlink in its place would be written through, onto a file elsewhere.
+    partial.unlink(missing_ok=True)
+    return partial.open("xb")
 
 
 def _remove_renditions(targets: list[Path]) -> None:

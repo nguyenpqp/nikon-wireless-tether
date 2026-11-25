@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import os
 import sys
 import threading
@@ -241,6 +242,33 @@ class RenditionCacheTests(AppCase):
         with mock.patch.object(cache, "_listed", rendering_while_listed):
             cache.set_caps({THUMB: cap})
             self.assertTrue(wait_until(lambda: rendered and cache.usage()[THUMB] <= cap), cache.usage())
+
+    def test_a_render_that_cannot_be_written_leaves_no_partial_file(self):
+        """A full disk fails a write halfway, and a partial file is in no count, so it would hold space past the cap."""
+        other = self.root / "other"
+        names = self.seed(other, ["OTH_0001.JPG"])
+        library = self.other_library(other)
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch("app.library.photo_library.os.replace", side_effect=full), self.assertRaises(OSError):
+            with library.rendition(library.path(names[0]), THUMB):
+                pass
+        self.assertEqual([p for p in self.cached_files() if p.name.endswith(".tmp")], [])
+
+    def test_a_second_copy_of_the_program_never_deletes_a_render_being_written(self):
+        """Two copies may share the cache with no claims between them, and a sweep there must not take a file this one is still writing."""
+        other = self.root / "other"
+        names = self.seed(other, ["OTH_0001.JPG"])
+        library = self.other_library(other)
+        second = RenditionCache(library.cache.root)
+        real_replace = os.replace
+
+        def swept_then_replaced(src, dst):
+            second.clear()
+            return real_replace(src, dst)
+
+        with mock.patch("app.library.photo_library.os.replace", swept_then_replaced):
+            with library.rendition(library.path(names[0]), THUMB) as path:
+                self.assertTrue(path.exists())
 
     def test_renditions_are_found_again_after_a_restart(self):
         """A restart must not render a whole shoot again, which keeps a core busy for minutes."""

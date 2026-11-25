@@ -31,10 +31,6 @@ const canStep = (by) => {
   return to !== null && to !== wanted;
 };
 
-function step(by) {
-  if (canStep(by)) select(target(by));
-}
-
 // The side column lays the strip out as a grid of two per row, where Up and Down move a whole row.
 const stripRow = () => (getComputedStyle($("strip")).display === "grid" ? 2 : 1);
 
@@ -60,10 +56,11 @@ function showImage(p) {
   const flipping = now - shownAt < STEP_PAUSE_MS;
   shownAt = now;
   dropShowing();
-  const shown = (showing = { p, sharpness: 0, next: null, loaders: [], pending: 0, full: false, whenFull: null, dwell: 0, pause: 0 });
+  const ready = decoded.has(previewUrl(p));
+  const shown = (showing = { p, sharpness: ready ? 1 : 0, next: null, loaders: [], pending: 0, full: false, whenFull: null, dwell: 0, pause: 0 });
   img.hidden = false;
   img.alt = p.name;
-  img.src = thumbUrl(p);
+  img.src = ready ? previewUrl(p) : thumbUrl(p);
   // Sizing from the photo's own dimensions keeps the thumbnail placeholder and the full image on the same layout.
   const thumb = lists.map((list) => list.tile(p.index)?.firstChild).find((t) => t?.naturalWidth);
   if (p.details?.width) setSize(p.details.width, p.details.height);
@@ -88,6 +85,7 @@ function showImage(p) {
     letGo();
     sharpen(shown, previewUrl(p), 1, (ok) => {
       shown.previewDone = true;
+      if (ok) keepDecoded(previewUrl(p));
       if (shown.fullWanted) loadFull(shown);
       fullIfQuick(shown);
       if (!ok) return;
@@ -107,9 +105,21 @@ function warmNeighbours(p) {
     const q = state.photos[j];
     if (q) {
       loadDetails(q);
-      new Image().src = previewUrl(q);
+      keepDecoded(previewUrl(q));
     } else if (j >= 0 && j < state.total) need(j);
   }
+}
+
+// Painted before it is decoded, Firefox shows nothing there for a frame, so only a preview decoded ahead replaces the thumbnail as the first copy.
+const decoded = new Map();
+function keepDecoded(url) {
+  if (decoded.has(url)) return;
+  const copy = new Image();
+  copy.src = url;
+  copy.decode().then(() => {
+    decoded.set(url, copy);
+    if (decoded.size > 8) decoded.delete(decoded.keys().next().value);
+  }, () => {});
 }
 
 function dwell() {

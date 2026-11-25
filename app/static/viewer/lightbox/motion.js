@@ -38,17 +38,21 @@ function hidePeek() {
   peek.style.opacity = "";
 }
 
-// Only the leaving photo fades, on top, so the grid under the lightbox never shows through both.
 function slide(by, { quick = false } = {}) {
   if (!canStep(by)) return;
+  flashHint(Math.sign(by));
+  flipTo(target(by), { quick });
+}
+
+// Only the leaving photo fades, on top, so the grid under the lightbox never shows through both.
+function flipTo(i, { quick = false } = {}) {
   // A photo still held behind the one leaving was never on screen, so a step from it does not slide.
   const held = moving?.held;
   cut();
-  flashHint(Math.sign(by));
   const flipping = held || performance.now() - shownAt < MOTION_MS;
-  const hold = !quick && !flipping && !img.hidden && view.w && state.photos[target(by)];
+  const hold = !quick && !flipping && !img.hidden && view.w && state.photos[i] && (i !== state.current || !showing);
   if (hold) cover(img.src);
-  step(by);
+  select(i);
   if (hold && view.w) holdPeek();
   else hidePeek();
 }
@@ -217,10 +221,11 @@ function outOfTile(from) {
   if (calm() || !to) return;
   if (!from) return run([tween(frame, { opacity: [0, 1] })]);
   img.style.visibility = "hidden";
-  // The photo lands as the tile's thumbnail, and a sharper copy that arrived in flight dissolves in after.
-  run([...fly(from, to, from.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
+  // The photo lands as the copy it opened with, and a sharper copy that arrived in flight dissolves in after.
+  run([...fly(from, to, img.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
     img.style.visibility = "";
-    hideGhost();
+    // Firefox decodes a preview again at its drawn size in the paint that first shows the photo, so the landed ghost covers that paint.
+    requestAnimationFrame(() => requestAnimationFrame(() => ghost.getAnimations().length || hideGhost()));
   });
 }
 

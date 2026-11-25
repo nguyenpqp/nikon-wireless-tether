@@ -96,7 +96,7 @@ function grow(total, entries) {
   state.total = total;
   lists.forEach((list, i) => list.restore(anchors[i]));
   if (before > 0) for (let i = before; i < total; i++) gridList.tile(i)?.classList.add("fresh");
-  if (follow) select(total - 1);
+  if (follow) flipTo(total - 1);
   else if (before > 0 && !(viewName() === "grid" && anchors[0]?.top)) state.unseenNew = true;
   forgetFar();
   renderChrome();

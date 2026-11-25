@@ -261,7 +261,7 @@ function spacer() {
 // The tile is itself a button, so its heart is a span in it; the keyboard likes from the opened photo's bar instead.
 const onHeart = (e) => e.target.closest(".thumb-heart");
 const gridList = tileList(grid, (i, e) => (onHeart(e) ? toggleLike(state.photos[i]) : sel.on ? pickTile(i, e.shiftKey) : openFromGrid(i)));
-const stripList = tileList($("strip"), (i, e) => (onHeart(e) ? toggleLike(state.photos[i]) : select(i)));
+const stripList = tileList($("strip"), (i, e) => (onHeart(e) ? toggleLike(state.photos[i]) : flipTo(i)));
 // A mouse down would focus the tile, and the arrow keys start from the focused tile.
 for (const el of [grid, $("strip")]) el.addEventListener("mousedown", (e) => onHeart(e) && e.preventDefault());
 const lists = [gridList, stripList];

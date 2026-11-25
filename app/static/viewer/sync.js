@@ -92,8 +92,10 @@ function removePhotos({ indexes, next_epoch, total }) {
   });
   if (focused && !focused.isConnected) keepFocus();
   if (shown !== null && gone.has(shown)) {
-    clearPhoto();
-    if (seq.count() > 0) select(seq.step(near(shown), 0));
+    const next = seq.count() > 0 ? seq.step(near(shown), 0) : null;
+    if (state.photos[next]) dropShowing();
+    else clearPhoto();
+    if (next !== null) flipTo(next);
     else closeOpened();
   }
   renderSel();

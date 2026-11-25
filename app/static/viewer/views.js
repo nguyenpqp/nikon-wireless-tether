@@ -1,6 +1,6 @@
 function goLive() {
   const i = seq.newest();
-  if (i !== null) select(i);
+  if (i !== null) flipTo(i);
 }
 
 for (const b of [$("live"), $("live-lb")]) b.onclick = () => (viewName() === "grid" ? grid.scrollTo({ top: 0, behavior: "smooth" }) : goLive());
@@ -46,7 +46,7 @@ function applyMode() {
   if (!changed) return;
   if (mode === "single") {
     const i = state.current !== null && seq.has(state.current) ? state.current : seq.newest();
-    if (i !== null) select(i);
+    if (i !== null) flipTo(i);
   } else if (mode === "grid") revealTile();
   renderChrome();
 }

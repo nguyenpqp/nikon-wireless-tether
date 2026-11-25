@@ -6,6 +6,7 @@ import os
 import re
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
@@ -36,6 +37,7 @@ class _Cached:
     served_ns: int
     path: Path
     size: int
+    folder: Path
 
 
 def _key(directory: Path) -> str:
@@ -164,17 +166,16 @@ class RenditionCache:
         for path in partials:
             self._evict(path, path.with_name(path.name.removesuffix(_PARTIAL)))
         total = sum(f.size for f in found)
-        evicted = set()
+        left = Counter(f.folder for f in found)
         if total > cap:
             for cached in _eviction_order(found, favoured, cap * CAMERA_FOLDER_SHARE):
                 if total <= cap * TRIM_TO_FRACTION:
                     break
                 if self._evict(cached.path):
                     total -= cached.size
-                    evicted.add(cached.path)
-        occupied = {f.path.parent for f in found if f.path not in evicted}
+                    left[cached.folder] -= 1
         for folder in _key_folders(self.root / kind.dir):
-            if folder not in occupied:
+            if not left[folder]:
                 self._remove_if_empty_and_unclaimed(folder)
         return total
 
@@ -195,7 +196,7 @@ class RenditionCache:
                             if stat.st_mtime < time.time() - PARTIAL_STALE_SECONDS:
                                 partials.append(path)
                             continue
-                        found.append(_Cached(stat.st_atime_ns, path, stat.st_size))
+                        found.append(_Cached(stat.st_atime_ns, path, stat.st_size, folder))
             except FileNotFoundError:
                 pass
             except OSError as err:

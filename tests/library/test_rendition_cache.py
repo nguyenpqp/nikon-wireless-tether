@@ -242,6 +242,38 @@ class RenditionCacheTests(AppCase):
             cache.set_caps({THUMB: cap})
             self.assertTrue(wait_until(lambda: rendered and cache.usage()[THUMB] <= cap), cache.usage())
 
+    def test_renditions_made_while_a_trim_counts_a_known_total_still_count_toward_the_cap(self):
+        """A pass that has already listed a kind overwrites its total, so a rendition finished then must still count, or the next ones outgrow the cap unseen."""
+        other = self.root / "other"
+        names = self.seed(other, [f"OTH_{i:04d}.JPG" for i in range(5)], seed=40)
+        library = self.other_library(other)
+        cache = library.cache
+
+        def render(name):
+            with library.rendition(library.path(name), THUMB) as path:
+                return path.stat().st_size
+
+        sizes = [render(name) for name in names[:3]]
+        # Room for four and a half: the two rendered during passes below push it over only if they are counted.
+        cap = sum(sizes) + sizes[0] + sizes[0] // 2
+        cache.set_caps({THUMB: cap})
+        self.assertTrue(wait_until(lambda: not cache._trimming), "the trims those renders started are still running")
+        listed, late, armed = cache._listed, names[3:], threading.Event()
+
+        def rendering_once_listed(kind):
+            found = listed(kind)
+            if kind is THUMB and threading.current_thread().name == "rendition-trim" and armed.is_set():
+                armed.clear()
+                render(late.pop(0))
+            return found
+
+        with mock.patch.object(cache, "_listed", rendering_once_listed):
+            for _ in range(2):
+                armed.set()
+                cache.set_caps({THUMB: cap})
+                self.assertTrue(wait_until(lambda: not armed.is_set() and not cache._trimming))
+        self.assertLessEqual(cache.usage()[THUMB], cap)
+
     def test_a_render_that_cannot_be_written_leaves_no_partial_file(self):
         """A full disk fails a write halfway, and a partial file is in no count, so it would hold space past the cap."""
         other = self.root / "other"

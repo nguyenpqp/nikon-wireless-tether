@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.camera.ftp import _TetherHandler  # noqa: E402
+from app.library import photo_library as library_module  # noqa: E402
 from app.library import watcher as watcher_module  # noqa: E402
 from app.library.model import RENDITIONS, Added, Deleted  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
@@ -132,6 +133,51 @@ class FolderWatcherTests(unittest.TestCase):
             FolderWatcher(self.library).poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
 
+    def test_mount_point_left_empty_by_a_dropped_share_keeps_the_listing(self):
+        """An SMB share that drops leaves its mount point as an empty folder on another disk, and the share comes back."""
+        self.put("DSC_0001.JPG", seed=31)
+        self.library.scan()
+        renditions = self.rendered("DSC_0001.JPG")
+        moved = self.dir.parent / f"{self.dir.name}-share"
+        moved.mkdir()
+        self.addCleanup(shutil.rmtree, moved)
+        shutil.move(self.dir / "DSC_0001.JPG", moved / "DSC_0001.JPG")
+        device = library_module._device
+        watcher = FolderWatcher(self.library)
+
+        with mock.patch.object(library_module, "_device", lambda directory: device(directory) + 1):
+            watcher.poll()
+        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
+        self.assertTrue(all(r.exists() for r in renditions), "its thumbnail and preview wait for the share too")
+
+        self.put("DSC_0101.JPG", seed=32)
+        with mock.patch.object(library_module, "_device", lambda directory: device(directory) + 1):
+            watcher.poll()
+            watcher.poll()
+        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG", "DSC_0101.JPG"], "the next shot lands in the mount point")
+
+    def test_share_that_drops_or_returns_while_the_poll_reads_it_keeps_the_listing(self):
+        self.put("DSC_0001.JPG", seed=31)
+        self.library.scan()
+        (self.dir / "DSC_0001.JPG").unlink()
+        device = library_module._device(self.dir)
+        for disks in ([device, device + 1], [device + 1, device]):
+            with self.subTest(disks=disks), mock.patch.object(library_module, "_device", lambda directory, d=iter(disks): next(d)):
+                FolderWatcher(self.library).poll()
+            self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
+
+    def test_photo_renamed_only_in_case_is_listed_once_under_its_new_name(self):
+        """On a disk that ignores case the old name still opens the file, and the viewer showed the photo twice for good."""
+        self.put("DSC_0001.JPG", seed=31)
+        if not (self.dir / "dsc_0001.jpg").exists():
+            self.skipTest("only a disk that ignores case keeps the old name working")
+        self.library.scan()
+        (self.dir / "DSC_0001.JPG").rename(self.dir / "dsc_0001.jpg")
+        watcher = FolderWatcher(self.library)
+        watcher.poll()
+        watcher.poll()
+        self.assertEqual([p.name for p in self.library.list()], ["dsc_0001.jpg"])
+
     def test_folder_switch_mid_poll_moves_no_file_and_keeps_the_new_listing(self):
         """The poll read the old folder; a photo copied there stays the user's, and nothing in it speaks for the new folder."""
         self.put("DSC_0001.JPG", seed=31)
@@ -184,10 +230,22 @@ class FolderWatcherTests(unittest.TestCase):
         deleting.start()
         self.addCleanup(deleting.join)
         self.assertTrue(moved.wait(5))
-        polling = threading.Thread(target=FolderWatcher(self.library).poll)
-        polling.start()
-        time.sleep(0.3)
-        release.set()
+        scanned = threading.Event()
+        listing = watcher_module.list_jpegs
+
+        def list_then_tell(directory):
+            found = listing(directory)
+            scanned.set()
+            return found
+
+        with mock.patch.object(watcher_module, "list_jpegs", list_then_tell):
+            polling = threading.Thread(target=FolderWatcher(self.library).poll)
+            polling.start()
+            self.assertTrue(scanned.wait(5))
+            time.sleep(0.2)
+            release.set()
+            deleting.join(10)
+            polling.join(10)
         deleting.join(10)
         polling.join(10)
 

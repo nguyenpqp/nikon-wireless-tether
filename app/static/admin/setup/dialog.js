@@ -63,11 +63,55 @@ const within = (el, e) => {
   return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
 };
 
-function closeOnBackdrop(dialog, keep = () => false) {
+function closeOnBackdrop(dialog, close) {
   let pressStartedOnBackdrop = false;
   const onBackdrop = (e) => e.target === dialog && !within(dialog, e);
   dialog.addEventListener("pointerdown", (e) => (pressStartedOnBackdrop = onBackdrop(e)));
-  dialog.addEventListener("click", (e) => pressStartedOnBackdrop && onBackdrop(e) && !keep(e) && dialog.close());
+  dialog.addEventListener("click", (e) => pressStartedOnBackdrop && onBackdrop(e) && close());
+}
+
+let discarding = null;
+
+// The delete popup rewrites all of its own parts each time it opens, so only the parts this ask changes are set here.
+function askDiscard(discard) {
+  discarding = discard;
+  $("confirm-title").textContent = "Bỏ thay đổi chưa lưu?";
+  $("confirm-text").textContent = "Các ô đã sửa trở về giá trị đã lưu.";
+  $("confirm-warn").hidden = true;
+  const ok = $("confirm-ok");
+  ok.hidden = ok.disabled = false;
+  ok.textContent = "Bỏ thay đổi";
+  ok.classList.remove("permanent");
+  $("confirm-cancel").textContent = "Tiếp tục sửa";
+  $("confirm-cancel").disabled = false;
+  $("confirm").showModal();
+}
+
+// In the capture phase so that the delete popup's own OK handler, which expects a photo delete to be pending, never runs.
+$("confirm").addEventListener(
+  "click",
+  (e) => {
+    if (!discarding || e.target !== $("confirm-ok")) return;
+    e.stopPropagation();
+    const discard = discarding;
+    $("confirm").close();
+    discard();
+  },
+  true,
+);
+$("confirm").addEventListener("close", () => (discarding = null));
+
+// Whichever way the dialog closes, its boxes go back to the saved values; with edits, ×, Esc and the backdrop ask first.
+function guardClose(dialog, form, closeButton) {
+  const close = () => (dirty(form) ? askDiscard(() => dialog.close()) : dialog.close());
+  closeButton.onclick = close;
+  closeOnBackdrop(dialog, close);
+  dialog.addEventListener("cancel", (e) => {
+    if (!dirty(form)) return;
+    e.preventDefault();
+    close();
+  });
+  dialog.addEventListener("close", () => discardEdits(form));
 }
 
 function onClosed(dialog, cleanup) {
@@ -80,8 +124,6 @@ function onClosed(dialog, cleanup) {
 }
 
 $("setup-open").onclick = () => openSetup(false);
-$("setup-close").onclick = closeSetup;
-closeOnBackdrop($("setup"), () => admin.edited);
 onClosed($("setup"), () => {
   admin.autoOpened = false;
 });

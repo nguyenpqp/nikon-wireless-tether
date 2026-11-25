@@ -1,4 +1,7 @@
-const SETUP_FORM = {
+// saved holds each box's value as last saved, so typing the saved value back makes the form clean again.
+const newForm = (form) => ({ saved: {}, retry: false, busy: false, ...form });
+
+const SETUP_FORM = newForm({
   fields: {
     "ftp.user": ["f-user"],
     "ftp.password": ["f-password"],
@@ -7,25 +10,71 @@ const SETUP_FORM = {
   },
   note: $("settings-note"),
   save: $("settings-save"),
-};
+});
+
+// Reads the viewer's auto-close check, which only needs to know whether the form holds edits.
+Object.defineProperty(admin, "edited", { get: () => dirty(SETUP_FORM) });
+
+const DIRTY_TEXT = "Có thay đổi chưa lưu";
+
+const dirty = (form) => Object.entries(form.saved).some(([id, value]) => $(id).value !== value);
+
+// A disk write still pending (form.retry) keeps Save available on a clean form, since saving again is what retries it.
+function syncSave(form) {
+  form.save.disabled = form.busy || !(form.retry || dirty(form));
+}
+
+// After an edit the note states the form's state and replaces whatever the last save said.
+function syncForm(form) {
+  if (dirty(form)) setNote(form, DIRTY_TEXT);
+  else {
+    showErrors(form, {});
+    if (form.retry) setNote(form, UNSAVED_TEXT, "error");
+    else setNote(form, "");
+  }
+  syncSave(form);
+}
+
+function fillForm(form, values) {
+  form.saved = {};
+  for (const [id, value] of Object.entries(values)) {
+    $(id).value = value;
+    form.saved[id] = $(id).value;
+  }
+  showErrors(form, {});
+  syncSave(form);
+}
+
+function showUnsaved(form) {
+  form.retry = true;
+  syncForm(form);
+}
+
+function showSaved(form, saved, text) {
+  if (saved === false) return showUnsaved(form);
+  form.retry = false;
+  setNote(form, text, "done");
+  syncSave(form);
+}
+
+function discardEdits(form) {
+  for (const [id, value] of Object.entries(form.saved)) $(id).value = value;
+  form.retry = false;
+  syncForm(form);
+}
 
 function fillSettingsForm() {
   const { ftp } = admin.settings;
   if (ftp) {
-    $("f-user").value = ftp.user;
-    $("f-password").value = ftp.password;
-    $("f-ftp-port").value = ftp.port;
-    [$("f-passive-low").value, $("f-passive-high").value] = ftp.passive_ports;
+    fillForm(SETUP_FORM, { "f-user": ftp.user, "f-password": ftp.password, "f-ftp-port": ftp.port, "f-passive-low": ftp.passive_ports[0], "f-passive-high": ftp.passive_ports[1] });
   }
-  admin.edited = false;
-  showErrors(SETUP_FORM, {});
 }
 
 function fillSetup(saved) {
-  if (!admin.edited) fillSettingsForm();
+  if (!dirty(SETUP_FORM)) fillSettingsForm();
   if (saved === false) {
     $("edit").open = true;
-    setNote(SETUP_FORM, UNSAVED_TEXT, "error");
+    showUnsaved(SETUP_FORM);
   }
 }
 
@@ -39,7 +88,8 @@ function showErrors(form, errors) {
 }
 
 function setNote(form, text, kind = "") {
-  form.note.textContent = text;
+  // Rewriting the same text would have a screen reader read it again on every keystroke.
+  if (form.note.textContent !== text) form.note.textContent = text;
   form.note.classList.toggle("error", kind === "error");
   form.note.classList.toggle("done", kind === "done");
 }
@@ -57,7 +107,8 @@ const settingsBody = (change) => ({ ...admin.settings, ...change });
 async function postSettings(form, url, body) {
   showErrors(form, {});
   setNote(form, "Đang áp dụng…");
-  form.save.disabled = true;
+  form.busy = true;
+  syncSave(form);
   let r;
   try {
     r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -65,7 +116,8 @@ async function postSettings(form, url, body) {
     setNote(form, "Mất kết nối tới máy chủ.", "error");
     return null;
   } finally {
-    form.save.disabled = false;
+    form.busy = false;
+    syncSave(form);
   }
   if (r.status === 400) {
     const { errors } = await r.json();
@@ -88,7 +140,7 @@ async function postSettings(form, url, body) {
   return r.json();
 }
 
-$("settings-form").oninput = () => (admin.edited = true);
+$("settings-form").oninput = () => syncForm(SETUP_FORM);
 $("settings-form").onsubmit = async (e) => {
   e.preventDefault();
   const before = admin.settings;
@@ -110,6 +162,6 @@ $("settings-form").onsubmit = async (e) => {
   admin.addresses = data.addresses;
   renderSetup();
   fillSettingsForm();
-  if (data.saved === false) setNote(SETUP_FORM, UNSAVED_TEXT, "error");
-  else setNote(SETUP_FORM, ftpChanged ? "Đã áp dụng. Sửa profile FTP trong máy ảnh cho khớp các giá trị mới ở bảng Address, Port, User, Password." : "Đã lưu.", "done");
+  showSaved(SETUP_FORM, data.saved, ftpChanged ? "Đã áp dụng. Sửa profile FTP trong máy ảnh cho khớp các giá trị mới ở bảng Address, Port, User, Password." : "Đã lưu.");
 };
+guardClose($("setup"), SETUP_FORM, $("setup-close"));

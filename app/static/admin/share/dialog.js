@@ -41,21 +41,22 @@ function richText(parts) {
   return p;
 }
 
-const SHARE_PORT_FORM = { fields: { share_port: ["f-share-port"] }, note: $("share-port-note"), save: $("share-port-save"), edited: false };
+const fillSharePort = (port) => fillForm(SHARE_PORT_FORM, { "f-share-port": port });
+const SHARE_PORT_FORM = newForm({
+  fields: { share_port: ["f-share-port"] },
+  note: $("share-port-note"),
+  save: $("share-port-save"),
+});
 
 function openShare() {
   closeSetup();
-  SHARE_PORT_FORM.edited = false;
-  setNote(SHARE_PORT_FORM, "");
-  showErrors(SHARE_PORT_FORM, {});
   $("share").showModal();
   refreshSettings();
   refreshShare();
 }
 
 $("share-open").onclick = openShare;
-$("share-close").onclick = () => $("share").close();
-closeOnBackdrop($("share"), () => SHARE_PORT_FORM.edited);
+guardClose($("share"), SHARE_PORT_FORM, $("share-close"));
 onClosed($("share"));
 
 async function refreshShare() {
@@ -86,7 +87,7 @@ $("album-add").onclick = (e) => shareAction("albums/add", {}, e.currentTarget);
 $("share-toggle").onclick = (e) => shareAction(shareView.data?.on ? "off" : "on", {}, e.currentTarget);
 $("share-check").onclick = (e) => shareAction("on", {}, e.currentTarget);
 
-$("share-port-form").oninput = () => (SHARE_PORT_FORM.edited = true);
+$("share-port-form").oninput = () => syncForm(SHARE_PORT_FORM);
 $("share-port-form").onsubmit = async (e) => {
   e.preventDefault();
   const before = shareView.data?.port;
@@ -94,7 +95,7 @@ $("share-port-form").onsubmit = async (e) => {
   try {
     const data = await postSettings(SHARE_PORT_FORM, "/api/admin/share/port", { port: portValue("f-share-port") });
     if (!data) return;
-    SHARE_PORT_FORM.edited = false;
+    fillSharePort(data.port);
     // A QR code left open follows its link to the new port.
     shareView.qr = new Set([...shareView.qr].map((url) => url.replace(`:${before}/a/`, `:${data.port}/a/`)));
     renderShare(data);
@@ -120,7 +121,7 @@ function renderShare(data) {
   box.dataset.state = remote?.state ?? "";
   box.replaceChildren(...(on && remote ? [richText(REMOTE_TEXT[remote.state](remote, data.platform))] : []));
   $("share-check").hidden = !on || remote?.state === "on";
-  if (!SHARE_PORT_FORM.edited) $("f-share-port").value = data.port;
+  if (!dirty(SHARE_PORT_FORM)) fillSharePort(data.port);
   // Typing a new name must not be undone by a refresh that another change set off.
   if (!document.activeElement.matches("#album-list input")) renderAlbums(data);
 }

@@ -1,18 +1,13 @@
-const OTHER_FORM = {
+const OTHER_FORM = newForm({
   fields: { http_port: ["f-http-port"], preview_cache_mb: ["f-preview-cache"], thumb_cache_mb: ["f-thumb-cache"] },
   note: $("other-note"),
   save: $("other-save"),
-  edited: false,
-};
+});
 
 function fillOtherForm() {
   const { http_port, preview_cache_mb, thumb_cache_mb } = admin.settings;
   $("v-admin-url").textContent = `http://localhost:${http_port}`;
-  $("f-http-port").value = http_port;
-  $("f-preview-cache").value = preview_cache_mb;
-  $("f-thumb-cache").value = thumb_cache_mb;
-  OTHER_FORM.edited = false;
-  showErrors(OTHER_FORM, {});
+  fillForm(OTHER_FORM, { "f-http-port": http_port, "f-preview-cache": preview_cache_mb, "f-thumb-cache": thumb_cache_mb });
 }
 
 const CACHE_BOX = { note: $("cache-note") };
@@ -55,23 +50,21 @@ $("cache-clear").onclick = async () => {
 };
 
 function openOther() {
-  setNote(OTHER_FORM, "");
   setNote(CACHE_BOX, "");
   $("cache-usage").textContent = "Đang đọc dung lượng đang dùng…";
   refreshCacheUsage();
   $("other").showModal();
   refreshSettings((saved) => {
-    if (!OTHER_FORM.edited) fillOtherForm();
-    if (saved === false) setNote(OTHER_FORM, UNSAVED_TEXT, "error");
+    if (!dirty(OTHER_FORM)) fillOtherForm();
+    if (saved === false) showUnsaved(OTHER_FORM);
   });
 }
 
 $("other-open").onclick = openOther;
-$("other-close").onclick = () => $("other").close();
-closeOnBackdrop($("other"), () => OTHER_FORM.edited);
+guardClose($("other"), OTHER_FORM, $("other-close"));
 onClosed($("other"));
 
-$("other-form").oninput = () => (OTHER_FORM.edited = true);
+$("other-form").oninput = () => syncForm(OTHER_FORM);
 $("other-form").onsubmit = async (e) => {
   e.preventDefault();
   const before = admin.settings;
@@ -98,6 +91,5 @@ $("other-form").onsubmit = async (e) => {
   admin.settings = data.settings;
   admin.addresses = data.addresses;
   fillOtherForm();
-  if (data.saved === false) setNote(OTHER_FORM, UNSAVED_TEXT, "error");
-  else setNote(OTHER_FORM, "Đã lưu.", "done");
+  showSaved(OTHER_FORM, data.saved, "Đã lưu.");
 };

@@ -109,7 +109,8 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 #settings-save, #other-save, #select-delete, #confirm-ok, #share-toggle:not(.on), .live[data-state="unseen"], #download[data-state="armed"] { border-color: transparent; background: var(--grad); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4); }
 #settings-save, #other-save, #select-delete, #confirm-ok, #share-toggle:not(.on) { font-weight: 700; }
 #settings-save, #other-save, #confirm-ok { box-shadow: 0 8px 24px -8px rgba(79, 163, 255, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
-#settings-save:disabled, #other-save:disabled, #confirm-ok:disabled, #confirm-cancel:disabled { opacity: 0.5; cursor: wait; }
+#confirm-ok:disabled, #confirm-cancel:disabled { opacity: 0.5; cursor: wait; }
+#settings-save:disabled, #other-save:disabled, #share-port-save:disabled { opacity: 0.5; cursor: default; }
 .note { color: var(--dim); font-size: 13px; }
 .pill { min-height: 32px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
 .pill:hover { background: rgba(255, 255, 255, 0.08); }

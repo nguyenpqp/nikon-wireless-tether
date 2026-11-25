@@ -58,7 +58,7 @@ function cover(src) {
 
 let held = null;
 function hold(enter) {
-  if (!held) coverShown();
+  if (!held && !enter) coverShown();
   held = { enter };
   img.style.visibility = "hidden";
   img.removeAttribute("src");

@@ -1,7 +1,7 @@
 let wanted = null;
 function pickOnceKnown(i, show) {
   wanted = i;
-  if (held) held.enter = null;
+  if (held?.enter) clearPhoto();
   need(i).then(() => {
     // A newer pick, or resetPhotos clearing wanted, drops this one.
     if (wanted !== i) return;
@@ -12,14 +12,14 @@ function pickOnceKnown(i, show) {
 
 function select(i, enter) {
   cut();
-  if (held) held.enter = enter;
+  if (held?.enter && !enter) clearPhoto();
   wanted = i;
   const p = state.photos[i];
   if (!p) return pickOnceKnown(i, select);
   const changed = state.current !== i;
   state.current = i;
   if (i === state.total - 1) state.unseenNew = false;
-  if (changed || !showing || (viewName() === "grid" && !held)) showImage(p, enter);
+  if (changed || !showing) showImage(p, enter);
   for (const list of lists) list.mark();
   stripList.reveal(i, false);
   renderChrome();
@@ -58,7 +58,7 @@ function dropShowing() {
 
 function showImage(p, enter) {
   enter ??= held?.enter;
-  if (viewName() === "grid" && !enter) return void (showing && clearPhoto());
+  if (viewName() === "grid" && !enter) return;
   const now = performance.now();
   // The open flight and fast flips pass a photo faster than its original decodes, so they start from its preview at most.
   const motion = !!enter || now - shownAt < STEP_PAUSE_MS;

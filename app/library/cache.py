@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -148,13 +148,14 @@ class RenditionCache:
         for path in partials:
             self._evict(path, path.with_name(path.name.removesuffix(_PARTIAL)))
         total = sum(f.size for f in found)
-        if total <= cap:
-            return total
-        for cached in _eviction_order(found, favoured, cap * CAMERA_FOLDER_SHARE):
-            if total <= cap * TRIM_TO_FRACTION:
-                break
-            if self._evict(cached.path):
-                total -= cached.size
+        if total > cap:
+            for cached in _eviction_order(found, favoured, cap * CAMERA_FOLDER_SHARE):
+                if total <= cap * TRIM_TO_FRACTION:
+                    break
+                if self._evict(cached.path):
+                    total -= cached.size
+        for folder in _key_folders(self.root / kind.dir):
+            self._remove_if_empty(folder)
         return total
 
     def _listed(self, kind: Rendition) -> tuple[list[_Cached], list[Path]]:
@@ -180,6 +181,15 @@ class RenditionCache:
             except OSError as err:
                 log.warning("cannot list %s: %s", folder, err)
         return found, partials
+
+    def _remove_if_empty(self, folder: Path) -> None:
+        # A render claims its file before it makes the folder, so a claimed folder may be about to hold it.
+        inside = _claim_key(folder) + os.sep
+        with self._claims_lock:
+            if any(key.startswith(inside) for key in self._claims):
+                return
+            with suppress(OSError):
+                folder.rmdir()
 
     def _evict(self, path: Path, partial_of: Path | None = None) -> bool:
         with self._claims_lock:

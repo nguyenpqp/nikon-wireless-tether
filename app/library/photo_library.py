@@ -326,7 +326,12 @@ class PhotoLibrary:
 
         data = self._decode(name, "pixels", signature, render)
         partial = _partial(target)
-        out = _created(partial)
+        try:
+            out = _created(partial)
+        except OSError:
+            # Another copy of the program holds none of this one's claims, so its trim may take the empty folder between mkdir and open.
+            # macOS may fail that open with EINVAL rather than ENOENT, so any OSError gets the second try.
+            out = _created(partial)
         try:
             with out:
                 out.write(data)

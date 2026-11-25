@@ -254,6 +254,32 @@ class RenditionCacheTests(AppCase):
                 pass
         self.assertEqual([p for p in self.cached_files() if p.name.endswith(".tmp")], [])
 
+    def test_clearing_leaves_no_empty_folders_behind(self):
+        """Every folder ever opened gets its own folder in the cache, and those must go with their files or the cache never empties."""
+        other = self.root / "other"
+        names = self.seed(other, ["OTH_0001.JPG"])
+        library = self.other_library(other)
+        cache = library.cache
+        for kind in RENDITIONS:
+            with library.rendition(library.path(names[0]), kind):
+                pass
+        cache.clear()
+        self.assertEqual([p for p in cache.root.rglob("*") if p.parent != cache.root], [])
+
+        real_unlink, swept = Path.unlink, []
+
+        def swept_before_written(path, missing_ok=False):
+            # A trim in another copy of the program, which holds none of this one's claims, takes the folder the render just made.
+            if path.name.endswith(".tmp") and not swept:
+                swept.append(path)
+                path.parent.rmdir()
+            return real_unlink(path, missing_ok=missing_ok)
+
+        with mock.patch.object(Path, "unlink", swept_before_written):
+            with library.rendition(library.path(names[0]), THUMB) as path:
+                self.assertTrue(path.exists())
+        self.assertTrue(swept)
+
     def test_a_second_copy_of_the_program_never_deletes_a_render_being_written(self):
         """Two copies may share the cache with no claims between them, and a sweep there must not take a file this one is still writing."""
         other = self.root / "other"

@@ -253,9 +253,12 @@ class RenditionCacheTests(AppCase):
             with library.rendition(library.path(name), THUMB) as path:
                 return path.stat().st_size
 
-        sizes = [render(name) for name in names[:3]]
-        # Room for four and a half: the two rendered during passes below push it over only if they are counted.
-        cap = sum(sizes) + sizes[0] + sizes[0] // 2
+        sizes = [render(name) for name in names]
+        late_sizes = sizes[3:]
+        for name in names[3:]:
+            self.rendition_path(THUMB, name, other).unlink()
+        # Either late rendition fits, and both only overflow if both are counted.
+        cap = sum(sizes[:3]) + max(late_sizes) + min(late_sizes) // 2
         cache.set_caps({THUMB: cap})
         self.assertTrue(wait_until(lambda: not cache._trimming), "the trims those renders started are still running")
         listed, late, armed = cache._listed, names[3:], threading.Event()

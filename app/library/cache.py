@@ -90,7 +90,6 @@ class RenditionCache:
             known = self._known[kind]
             if known is not None:
                 known = self._known[kind] = known + size
-            # A pass that is running may have listed this kind already, and its count would drop this file, so it counts again.
             if known is None or known > self._caps[kind] or self._trimming:
                 self._trim_soon_locked()
 
@@ -155,7 +154,7 @@ class RenditionCache:
                 if self._evict(cached.path):
                     total -= cached.size
         for folder in _key_folders(self.root / kind.dir):
-            self._remove_if_empty(folder)
+            self._remove_if_empty_and_unclaimed(folder)
         return total
 
     def _listed(self, kind: Rendition) -> tuple[list[_Cached], list[Path]]:
@@ -182,8 +181,7 @@ class RenditionCache:
                 log.warning("cannot list %s: %s", folder, err)
         return found, partials
 
-    def _remove_if_empty(self, folder: Path) -> None:
-        # A render claims its file before it makes the folder, so a claimed folder may be about to hold it.
+    def _remove_if_empty_and_unclaimed(self, folder: Path) -> None:
         inside = _claim_key(folder) + os.sep
         with self._claims_lock:
             if any(key.startswith(inside) for key in self._claims):

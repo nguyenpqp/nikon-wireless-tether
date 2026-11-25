@@ -92,7 +92,6 @@ class BoundedMemoryTests(AppCase):
         names = self.seed(4)
         for name in names:
             self.assertEqual(self.http_get(f"/previews/{name}")[0], 200)
-        # A file inside, since a trim removes a key folder left empty.
         self.assertEqual(self.http_get(f"/thumbs/{names[0]}")[0], 200)
         thumbs = self.rendition_path(THUMB, names[0]).parent
         thumbs.chmod(0)

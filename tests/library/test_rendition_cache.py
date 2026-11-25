@@ -228,8 +228,7 @@ class RenditionCacheTests(AppCase):
         render_all()
         cap = cache.usage()[THUMB] - 1
         cache.clear()
-        # The trims those renders started are done, so only the pass set_caps starts below runs.
-        self.assertTrue(wait_until(lambda: not cache._trimming))
+        self.assertTrue(wait_until(lambda: not cache._trimming), "the trims those renders started are still running")
         listed, rendered = cache._listed, []
 
         def rendering_while_listed(kind):
@@ -266,10 +265,14 @@ class RenditionCacheTests(AppCase):
         cache.clear()
         self.assertEqual([p for p in cache.root.rglob("*") if p.parent != cache.root], [])
 
+    def test_a_render_makes_its_folder_again_when_another_copy_removes_it(self):
+        """Another copy of the program sharing the cache holds none of this one's claims, so its trim may take a folder a render has just made."""
+        other = self.root / "other"
+        names = self.seed(other, ["OTH_0001.JPG"])
+        library = self.other_library(other)
         real_unlink, swept = Path.unlink, []
 
         def swept_before_written(path, missing_ok=False):
-            # A trim in another copy of the program, which holds none of this one's claims, takes the folder the render just made.
             if path.name.endswith(".tmp") and not swept:
                 swept.append(path)
                 path.parent.rmdir()

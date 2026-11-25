@@ -329,8 +329,7 @@ class PhotoLibrary:
         try:
             out = _created(partial)
         except OSError:
-            # Another copy of the program holds none of this one's claims, so its trim may take the empty folder between mkdir and open.
-            # macOS may fail that open with EINVAL rather than ENOENT, so any OSError gets the second try.
+            # macOS fails this open with EINVAL, not ENOENT, when the folder is removed under it.
             out = _created(partial)
         try:
             with out:
@@ -341,7 +340,6 @@ class PhotoLibrary:
                 partial.unlink(missing_ok=True)
             raise
         self.cache.added(kind, len(data))
-        # Only now, since a partial with the photo's older mtime looks abandoned to another copy's sweep.
         os.utime(target, ns=(time.time_ns(), signature[0]))
 
     def _decode(self, name: str, what: Read, signature: tuple[int, int], read: Callable[[], T]) -> T:

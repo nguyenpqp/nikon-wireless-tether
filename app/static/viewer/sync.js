@@ -48,6 +48,8 @@ function resetPhotos(open = null) {
 
 function clearPhoto() {
   dropShowing();
+  unhold();
+  hidePeek();
   img.hidden = true;
   if (!holdPhoto) img.removeAttribute("src");
   view.w = view.h = 0;
@@ -92,9 +94,11 @@ function removePhotos({ indexes, next_epoch, total }) {
   });
   if (focused && !focused.isConnected) keepFocus();
   if (shown !== null && gone.has(shown)) {
-    clearPhoto();
     if (seq.count() > 0) select(seq.step(near(shown), 0));
-    else closeOpened();
+    else {
+      clearPhoto();
+      closeOpened();
+    }
   }
   renderSel();
   renderChrome();

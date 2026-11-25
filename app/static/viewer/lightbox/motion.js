@@ -1,8 +1,10 @@
 const MOTION_MS = 220;
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 const DOUBLE_TAP_MS = 300;
-// A cached original not on screen by then is likely downloading again, which its thumbnail and preview cover better than a frozen photo.
+// A first copy not decoded by then is still downloading, which its thumbnail covers better than a frozen photo.
 const HOLD_MS = 700;
+// Slower and even, since a blurred copy that mostly vanishes in its first frames reads as a jump to the sharp one.
+const DISSOLVE = { duration: 2 * MOTION_MS, easing: "ease-in-out" };
 const peek = $("peek");
 const ghost = $("ghost");
 const hints = { [-1]: $("hint-prev"), [1]: $("hint-next") };
@@ -25,7 +27,6 @@ function cut() {
   const m = moving;
   if (!m) return;
   moving = null;
-  clearTimeout(m.held);
   for (const a of m.anims) a.cancel();
   m.done?.();
   // After the caller has had its chance to start the next effect, which the swap would then wait for.
@@ -38,19 +39,14 @@ function hidePeek() {
   peek.style.opacity = "";
 }
 
-// Only the leaving photo fades, on top, so the grid under the lightbox never shows through both.
-function slide(by, { quick = false } = {}) {
+function slide(by) {
   if (!canStep(by)) return;
-  // A photo still held behind the one leaving was never on screen, so a step from it does not slide.
-  const held = moving?.held;
-  cut();
   flashHint(Math.sign(by));
-  const flipping = held || performance.now() - shownAt < MOTION_MS;
-  const hold = !quick && !flipping && !img.hidden && view.w && state.photos[target(by)];
-  if (hold) cover(img.src);
   step(by);
-  if (hold && view.w) holdPeek();
-  else hidePeek();
+}
+
+function coverShown() {
+  if (!img.hidden && !img.style.visibility && view.w && img.getAttribute("src")) cover(img.src);
 }
 
 function cover(src) {
@@ -61,13 +57,38 @@ function cover(src) {
   peek.hidden = false;
 }
 
-// The copy on screen fades out on top of the sharper one, which never moves.
-function dissolve(from) {
-  if (calm() || img.hidden || img.style.visibility || !view.w || !from) return;
-  cover(from);
-  // Slower and even, since a blurred copy that mostly vanishes in its first frames reads as a jump to the sharp one.
-  fadePeek({ duration: 2 * MOTION_MS, easing: "ease-in-out" });
-  moving.dissolve = true;
+// What was on screen stays, on the peek or as the grid tile an open starts from, until the next photo's first copy is decoded.
+let held = null;
+function hold(enter) {
+  if (!held) {
+    coverShown();
+    held = { enter: null, timer: setTimeout(() => showThumb(showing), HOLD_MS) };
+  }
+  held.enter = enter;
+  img.style.visibility = "hidden";
+  img.removeAttribute("src");
+}
+
+function reveal() {
+  const { enter } = held;
+  unhold();
+  if (enter) enter();
+  else dissolve(false);
+}
+
+function unhold() {
+  if (!held) return;
+  clearTimeout(held.timer);
+  held = null;
+  img.style.visibility = "";
+}
+
+// The copy on the peek fades out on top of the new one, which never moves. Only a copy of the same photo follows a zoom or pan.
+function dissolve(samePhoto) {
+  if (peek.hidden) return;
+  peek.style.opacity = "0";
+  run([peek.animate({ opacity: [1, 0] }, DISSOLVE)], hidePeek);
+  moving.dissolve = samePhoto;
   moving.anims[0].playbackRate = 0;
   resumeAfterPaint(moving.anims[0]);
 }
@@ -78,34 +99,8 @@ const resumeAfterPaint = (fade) => requestAnimationFrame(() => requestAnimationF
 function release(fade) {
   if (moving?.anims[0] !== fade) return;
   fade.playbackRate = 1;
-  // Reduced motion asks for no fade, so the held photo goes at once.
+  // Reduced motion asks for no fade, so the copy before goes at once.
   if (calm()) fade.finish();
-}
-
-function fadePeek(timing = { duration: MOTION_MS, easing: EASE }, done = hidePeek) {
-  peek.style.opacity = "0";
-  run([peek.animate({ opacity: [1, 0] }, timing)], done);
-}
-
-// The leaving photo holds until the cache answers, so a cached original replaces it directly, never after its thumbnail.
-function holdPeek() {
-  img.style.visibility = "hidden";
-  fadePeek(undefined, () => {
-    img.style.visibility = "";
-    hidePeek();
-  });
-  moving.anims[0].playbackRate = 0;
-  moving.held = setTimeout(letGo, HOLD_MS);
-}
-
-function letGo({ swapped = false } = {}) {
-  if (!moving?.held) return;
-  clearTimeout(moving.held);
-  moving.held = 0;
-  img.style.visibility = "";
-  const [fade] = moving.anims;
-  if (swapped) resumeAfterPaint(fade);
-  else release(fade);
 }
 
 function flashHint(side) {
@@ -168,7 +163,7 @@ function releaseY(dy, v) {
 
 // Where a photo is drawn on screen: its centre, its width along its own x-axis and its turn.
 function photoBox() {
-  if (img.hidden || !view.w || viewName() === "grid") return null;
+  if (img.hidden || !view.w || viewName() === "grid" || held) return null;
   const r = img.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: view.w * view.scale, deg: view.rotated ? 90 : 0, round: 0, size: [view.w * view.fit, view.h * view.fit], src: img.src };
 }
@@ -217,8 +212,8 @@ function outOfTile(from) {
   if (calm() || !to) return;
   if (!from) return run([tween(frame, { opacity: [0, 1] })]);
   img.style.visibility = "hidden";
-  // The photo lands as the tile's thumbnail, and a sharper copy that arrived in flight dissolves in after.
-  run([...fly(from, to, from.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
+  // The photo flies as its first copy, and a sharper copy that arrived in flight dissolves in after it lands.
+  run([...fly(from, to, img.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
     img.style.visibility = "";
     hideGhost();
   });

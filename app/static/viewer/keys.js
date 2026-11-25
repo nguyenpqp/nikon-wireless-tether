@@ -18,10 +18,10 @@ document.addEventListener("keydown", (e) => {
     else zoomAtCenter(view.fit);
   }
   // The list shows newest first, so Left and Up move toward newer photos.
-  else if (e.key === "ArrowLeft") slide(-1, { quick: e.repeat });
-  else if (e.key === "ArrowRight") slide(1, { quick: e.repeat });
-  else if (e.key === "ArrowUp") slide(-stripRow(), { quick: e.repeat });
-  else if (e.key === "ArrowDown") slide(stripRow(), { quick: e.repeat });
+  else if (e.key === "ArrowLeft") slide(-1);
+  else if (e.key === "ArrowRight") slide(1);
+  else if (e.key === "ArrowUp") slide(-stripRow());
+  else if (e.key === "ArrowDown") slide(stripRow());
   else if (e.key === "End") goLive();
   else if (!plain) return;
   else if (e.key === "+" || e.key === "=") zoomAtCenter(view.scale * 1.25);

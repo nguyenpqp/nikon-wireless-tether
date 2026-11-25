@@ -33,10 +33,11 @@ function albumRow(album, data) {
   if (album.shooting) {
     const badge = document.createElement("div");
     badge.className = "album-badge";
-    badge.textContent = "Thư mục đang chụp";
+    badge.textContent = "Thư mục nhận ảnh";
     row.append(badge);
   }
   row.append(name, path);
+  if (album.shooting) row.append(hint("Máy ảnh gửi ảnh vào thư mục này."));
   if (!album.on) row.append(hint("Đang tắt: người mở link thấy album đang tạm tắt. Bật lại thì link cũ dùng tiếp, và trang đang mở tự hiện lại ảnh."));
   else for (const [label, url] of albumLinks(album, data)) row.append(albumLink(label, url));
   if (album.on && !data.on) row.append(hint("Chưa có link vì chia sẻ đang tắt, xem phần Bật chia sẻ."));

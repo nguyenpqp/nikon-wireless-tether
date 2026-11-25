@@ -6,7 +6,7 @@ const ERROR_TEXT = {
   reserved: "Tên anonymous là đăng nhập ẩn danh, máy chủ FTP không hỏi mật khẩu. Chọn tên khác.",
 };
 const SAVE_ERROR_TEXT = {
-  folder_missing: "Chưa lưu: thư mục ảnh không còn nữa (bị xóa hoặc đổi tên). Đóng cửa sổ này, bấm nút bánh răng ở đầu trang, chọn Đổi thư mục, rồi lưu lại.",
+  folder_missing: "Chưa lưu: thư mục ảnh không còn nữa (bị xóa hoặc đổi tên). Bấm Đổi thư mục ở đầu cửa sổ này, rồi lưu lại.",
   ftp_down: "Máy chủ FTP đã dừng và không mở lại được, nên máy ảnh chưa gửi ảnh được. Sửa ô báo lỗi nếu có rồi bấm Lưu để thử lại, hoặc khởi động lại tether.",
 };
 const UNSAVED_TEXT = "Đã áp dụng nhưng chưa ghi được vào file cài đặt (xem log ở Terminal), nên lần chạy sau sẽ dùng giá trị cũ. Bấm Lưu và áp dụng để ghi lại.";

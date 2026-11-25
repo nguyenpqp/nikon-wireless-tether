@@ -82,14 +82,13 @@ button { font: inherit; color: inherit; }
   background: rgba(24, 28, 40, 0.97);
   box-shadow: var(--edge), 0 24px 48px -16px rgba(0, 0, 0, 0.9);
 }
-#admin-folder { display: grid; gap: 2px; padding: 6px 10px; color: var(--dim); font-size: 12px; }
-#admin-folder bdi { color: var(--text); font-size: 13px; overflow-wrap: anywhere; }
+.menu-group { padding: 8px 10px 2px; color: var(--dim); font-size: 12px; }
+.menu-group:first-child { padding-top: 4px; }
 #admin-menu hr { margin: 6px 4px; border: 0; border-top: 1px solid var(--line); }
 #admin-menu [role="menuitem"] { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; white-space: nowrap; cursor: pointer; }
 #admin-menu [role="menuitem"]:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
 #admin-menu [role="menuitem"]:focus-visible { outline-offset: -2px; }
 #admin-menu svg { flex: none; color: var(--dim); }
-#change-folder:disabled { color: var(--warn); cursor: wait; }
 .heart[aria-pressed="true"] path { fill: currentColor; }
 #modes { display: flex; flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--glass); box-shadow: var(--edge); overflow: hidden; }
 #modes button {

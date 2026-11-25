@@ -10,10 +10,7 @@ function setMenu(open) {
 
 $("admin-open").onclick = () => setMenu(adminMenu.hidden);
 adminMenu.addEventListener("click", (e) => {
-  const item = e.target.closest('[role="menuitem"]');
-  // The menu stays open while the folder picker is up, so its waiting label and then the new path show.
-  if (item?.id === "change-folder") adminMenu.focus({ preventScroll: true });
-  else if (item) setMenu(false);
+  if (e.target.closest('[role="menuitem"]')) setMenu(false);
 });
 window.addEventListener("resize", () => adminMenu.hidden || setMenu(false));
 

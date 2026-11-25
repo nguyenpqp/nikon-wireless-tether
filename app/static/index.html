@@ -27,12 +27,13 @@
   <div id="admin" hidden>
     <button id="admin-open" class="barbtn" type="button" title="Quản trị" aria-label="Quản trị" aria-haspopup="menu" aria-expanded="false" aria-controls="admin-menu"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="2.25"/><path d="M6.9 1.75h2.2l.35 1.7 1.25.7 1.65-.55 1.1 1.9-1.3 1.15v1.4l1.3 1.15-1.1 1.9-1.65-.55-1.25.7-.35 1.7H6.9l-.35-1.7-1.25-.7-1.65.55-1.1-1.9L3.85 8.7V7.3L2.55 6.15l1.1-1.9 1.65.55 1.25-.7z"/></svg></button>
     <div id="admin-menu" role="menu" aria-label="Quản trị" tabindex="-1" hidden>
-      <div id="admin-folder"><span>Thư mục ảnh</span><bdi id="folder-path-text"></bdi></div>
-      <button id="change-folder" type="button" role="menuitem" aria-describedby="folder-path-text" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10.5 2.25l3.25 3.25L6 13.25H2.75V10z"/><path d="M8.75 4l3.25 3.25"/></svg><span>Đổi thư mục</span></button>
-      <hr>
-      <button id="select-open" type="button" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="12.5" height="12.5" rx="2.5"/><path d="M4.75 8.25l2.25 2.25 4.25-4.5"/></svg><span>Chọn ảnh để xóa</span></button>
+      <div class="menu-group" role="presentation">Nhận ảnh</div>
       <button id="setup-open" type="button" role="menuitem"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1.75 5.25a1 1 0 0 1 1-1h2l1.25-1.75h4l1.25 1.75h2a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H2.75a1 1 0 0 1-1-1z"/><circle cx="8" cy="8.75" r="2.6"/></svg><span>Cài máy ảnh</span></button>
+      <div class="menu-group" id="view-group" role="presentation">Xem ảnh</div>
+      <button id="select-open" type="button" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.75" y="1.75" width="12.5" height="12.5" rx="2.5"/><path d="M4.75 8.25l2.25 2.25 4.25-4.5"/></svg><span>Chọn ảnh để xóa</span></button>
+      <div class="menu-group" role="presentation">Chia sẻ</div>
       <button id="share-open" type="button" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="3.5" r="1.75"/><circle cx="4" cy="8" r="1.75"/><circle cx="12" cy="12.5" r="1.75"/><path d="M5.55 7.15l4.9-2.8M5.55 8.85l4.9 2.8"/></svg><span>Chia sẻ album</span></button>
+      <hr>
       <button id="other-open" type="button" role="menuitem"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h7M12.5 4.5H14M2 11.5h1.5M7 11.5h7"/><circle cx="10.75" cy="4.5" r="1.75"/><circle cx="5.25" cy="11.5" r="1.75"/></svg><span>Cài đặt khác</span></button>
     </div>
   </div>
@@ -51,6 +52,11 @@
       <div class="setup-head">
         <h2 id="setup-title">Cài máy ảnh</h2>
         <button id="setup-close" class="barbtn" type="button" autofocus title="Đóng" aria-label="Đóng phần cài máy ảnh"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+      </div>
+      <div class="setup-folder" id="setup-folder">
+        <span class="setup-folder-label">Thư mục nhận ảnh</span>
+        <bdi id="folder-path-text"></bdi>
+        <button id="change-folder" class="pill" type="button" aria-describedby="folder-path-text" hidden><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10.5 2.25l3.25 3.25L6 13.25H2.75V10z"/><path d="M8.75 4l3.25 3.25"/></svg><span>Đổi thư mục</span></button>
       </div>
       <div class="setup-cols">
         <div class="setup-col">
@@ -89,7 +95,7 @@
               <li>Lưu profile và kết nối. Rồi <span class="menu">Options › Auto upload: ON</span> và <span class="menu">Upload RAW + JPEG as: JPEG only</span>.</li>
               <li>Chụp thử. Ảnh hiện ở đây khoảng một giây sau khi máy ảnh gửi xong.</li>
               <li data-mode="ap">Điện thoại hoặc iPad muốn xem ảnh cũng phải nối vào Wi-Fi của máy ảnh. Mã QR Trong nhà của album trong cửa sổ Chia sẻ album đã dùng địa chỉ mới.</li>
-              <li data-mode="hotspot">Điện thoại hoặc iPad xem ảnh qua Wi-Fi máy này phát, hoặc qua mạng máy này đang nối: quét mã QR Trong nhà có IP cùng mạng của album Thư mục đang chụp trong cửa sổ Chia sẻ album.</li>
+              <li data-mode="hotspot">Điện thoại hoặc iPad xem ảnh qua Wi-Fi máy này phát, hoặc qua mạng máy này đang nối: quét mã QR Trong nhà có IP cùng mạng của album Thư mục nhận ảnh trong cửa sổ Chia sẻ album.</li>
             </ol>
             <p class="setup-note">Tên menu theo sách hướng dẫn của Nikon, có thể khác nhẹ theo dòng máy và firmware.<span data-mode="hotspot"> Tên mục trên máy tính theo Windows 10, 11 và macOS 13 trở lên.</span></p>
             <div id="camera-status" data-state="none" aria-live="polite"><span class="dot"></span><span id="camera-text">Chưa thấy máy ảnh kết nối.</span><span id="camera-photo" hidden></span></div>
@@ -149,7 +155,7 @@
         <div class="setup-col">
           <div class="setup-card">
             <h3>Album</h3>
-            <p>Mỗi album là một thư mục trên máy này và có link riêng. Ai có link chỉ xem và tải ảnh của đúng album đó, không xóa hay sửa được gì. Thư mục đang chụp tự có album, ảnh mới hiện ngay trên link của nó.</p>
+            <p>Mỗi album là một thư mục trên máy này và có link riêng. Ai có link chỉ xem và tải ảnh của đúng album đó, không xóa hay sửa được gì. Thư mục nhận ảnh tự có album, ảnh mới hiện ngay trên link của nó.</p>
             <div id="album-list"></div>
             <div class="form-end"><button id="album-add" class="pill" type="button">Thêm album…</button><span id="album-note" aria-live="polite"></span></div>
           </div>

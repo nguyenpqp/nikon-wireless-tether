@@ -71,7 +71,8 @@ class PhotoLibrary:
             if announce:
                 self._publish_locked(FolderChanged(folder_name(directory), self.epoch))
 
-    def add(self, path: Path) -> Photo:
+    def add(self, path: Path, move_in: bool = True) -> Photo | None:
+        """None when move_in is False and the folder was switched away from the photo's."""
         path = Path(path)
         if not has_jpeg_end_marker(path):
             raise IncompleteJpeg(path.name)
@@ -84,6 +85,8 @@ class PhotoLibrary:
         size = stat.st_size
         with self._lock:
             if not same_dir(path.parent, self.directory):
+                if not move_in:
+                    return None
                 # An FTP session that logged in before a folder switch still writes under the old folder.
                 target = unused_path(self.directory / path.name)
                 shutil.move(path, target)
@@ -228,6 +231,10 @@ class PhotoLibrary:
         with self._lock:
             return list(self._photos)
 
+    def snapshot(self) -> tuple[str, Path, list[Photo]]:
+        with self._lock:
+            return self.epoch, self.directory, list(self._photos)
+
     def page(self, before: int | None, limit: int) -> tuple[str, int, list[Photo]]:
         with self._lock:
             total = len(self._photos)
@@ -360,6 +367,24 @@ class PhotoLibrary:
                 self._unlist(epoch, [photo])
                 _remove_renditions(self.cache.targets(path))
         raise KeyError(name)
+
+    def unlist_gone(self, epoch: str, directory: Path, photos: list[Photo]) -> None:
+        if not photos:
+            return
+        # Taken first, as in _unlist_if_lost, so this new epoch cannot cancel the final unlist of a delete under way.
+        with self._deleting:
+            with self._lock:
+                current = self.epoch == epoch
+            # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
+            if not current or not directory.is_dir():
+                return
+            gone = [p for p in photos if not (directory / p.name).exists()]
+            if not gone:
+                return
+            log.info("unlisting %d photos whose files are gone", len(gone))
+            self._unlist(epoch, gone)
+        for p in gone:
+            _remove_renditions(self.cache.targets(directory / p.name))
 
 
 def _signature(stat: os.stat_result) -> tuple[int, int]:

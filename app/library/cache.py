@@ -147,14 +147,18 @@ class RenditionCache:
         for path in partials:
             self._evict(path, path.with_name(path.name.removesuffix(_PARTIAL)))
         total = sum(f.size for f in found)
+        evicted = set()
         if total > cap:
             for cached in _eviction_order(found, favoured, cap * CAMERA_FOLDER_SHARE):
                 if total <= cap * TRIM_TO_FRACTION:
                     break
                 if self._evict(cached.path):
                     total -= cached.size
+                    evicted.add(cached.path)
+        occupied = {f.path.parent for f in found if f.path not in evicted}
         for folder in _key_folders(self.root / kind.dir):
-            self._remove_if_empty_and_unclaimed(folder)
+            if folder not in occupied:
+                self._remove_if_empty_and_unclaimed(folder)
         return total
 
     def _listed(self, kind: Rendition) -> tuple[list[_Cached], list[Path]]:

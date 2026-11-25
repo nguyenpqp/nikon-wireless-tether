@@ -277,6 +277,34 @@ class RenditionCacheTests(AppCase):
                 self.assertTrue(wait_until(lambda: not armed.is_set() and not cache._trimming))
         self.assertLessEqual(cache.usage()[THUMB], cap)
 
+    def test_a_shoot_rendered_during_a_trim_under_the_cap_starts_no_second_one(self):
+        """A pass after every pass would trim back to back for the whole shoot and slow the renders it competes with."""
+        other = self.root / "other"
+        names = self.seed(other, [f"OTH_{i:04d}.JPG" for i in range(6)], seed=40)
+        library = self.other_library(other)
+        cache = library.cache
+        cache.set_caps({THUMB: 10**9})
+        self.assertTrue(wait_until(lambda: not cache._trimming), "the trim set_caps started is still running")
+        listed, trim, passes, rendered = cache._listed, cache.trim, [], []
+
+        def rendering_while_listed(kind):
+            found = listed(kind)
+            if kind is THUMB and not rendered:
+                rendered.append(True)
+                for name in names:
+                    with library.rendition(library.path(name), THUMB):
+                        pass
+            return found
+
+        def counted_trim():
+            passes.append(True)
+            trim()
+
+        with mock.patch.object(cache, "_listed", rendering_while_listed), mock.patch.object(cache, "trim", counted_trim):
+            cache.set_caps({THUMB: 10**9})
+            self.assertTrue(wait_until(lambda: rendered and not cache._trimming))
+        self.assertEqual(len(passes), 1)
+
     def test_a_render_that_cannot_be_written_leaves_no_partial_file(self):
         """A full disk fails a write halfway, and a partial file is in no count, so it would hold space past the cap."""
         other = self.root / "other"

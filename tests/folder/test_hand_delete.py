@@ -53,7 +53,15 @@ class HandDeleteTests(AppCase):
         (self.photos_dir / "DSC_0000.JPG").unlink()
         (self.photos_dir / "DSC_0001.JPG").unlink()
         unlist = self.library._unlist
-        second = threading.Thread(target=lambda: self.assertRaises(KeyError, self.library.details, "DSC_0001.JPG"))
+        outcome = []
+
+        def second_viewer():
+            try:
+                self.library.details("DSC_0001.JPG")
+            except KeyError:
+                outcome.append("404")
+
+        second = threading.Thread(target=second_viewer)
 
         def first_waits_for_the_second(epoch, photos):
             if not second.is_alive():
@@ -65,6 +73,7 @@ class HandDeleteTests(AppCase):
             with self.assertRaises(KeyError):
                 self.library.details("DSC_0000.JPG")
             second.join(5)
+        self.assertEqual(outcome, ["404"])
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0002.JPG", "DSC_0003.JPG"])
 
 

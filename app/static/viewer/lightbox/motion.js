@@ -57,7 +57,6 @@ function cover(src) {
   peek.hidden = false;
 }
 
-// What was on screen stays, on the peek or as the grid tile an open starts from, until the next photo's first copy is decoded.
 let held = null;
 function hold(enter) {
   if (!held) {
@@ -83,7 +82,7 @@ function unhold() {
   img.style.visibility = "";
 }
 
-// The copy on the peek fades out on top of the new one, which never moves. Only a copy of the same photo follows a zoom or pan.
+// Only a copy of the same photo follows a zoom or pan.
 function dissolve(samePhoto) {
   if (peek.hidden) return;
   peek.style.opacity = "0";
@@ -99,7 +98,7 @@ const resumeAfterPaint = (fade) => requestAnimationFrame(() => requestAnimationF
 function release(fade) {
   if (moving?.anims[0] !== fade) return;
   fade.playbackRate = 1;
-  // Reduced motion asks for no fade, so the copy before goes at once.
+  // Reduced motion asks for no fade, so the previous copy goes at once.
   if (calm()) fade.finish();
 }
 
@@ -212,7 +211,6 @@ function outOfTile(from) {
   if (calm() || !to) return;
   if (!from) return run([tween(frame, { opacity: [0, 1] })]);
   img.style.visibility = "hidden";
-  // The photo flies as its first copy, and a sharper copy that arrived in flight dissolves in after it lands.
   run([...fly(from, to, img.src, to.size, false), tween($("bar"), { opacity: [0, 1] })], () => {
     img.style.visibility = "";
     hideGhost();

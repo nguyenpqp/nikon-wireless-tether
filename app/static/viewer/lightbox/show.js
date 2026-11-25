@@ -9,7 +9,6 @@ function pickOnceKnown(i, show) {
   });
 }
 
-// enter, given by an open from the grid, puts the lightbox on screen once the photo's first copy is decoded.
 function select(i, enter) {
   cut();
   wanted = i;
@@ -188,7 +187,6 @@ function swapWhenStill() {
   if (next.sharpness === 2) fullSettled(s);
 }
 
-// A first copy still on its way shows as its thumbnail arrives, rather than behind a frozen photo.
 function showThumb(s) {
   if (showing !== s || s.sharpness >= 0) return;
   s.next ??= { src: thumbUrl(s.p), sharpness: 0 };

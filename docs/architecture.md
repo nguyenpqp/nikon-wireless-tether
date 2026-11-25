@@ -19,7 +19,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/library/render.py` | Mã hóa một rendition cho vừa mức byte (`_encoded`), file `.tmp` và các khóa có thể bỏ giữa chừng. |
 | `app/library/exif.py` | Đọc EXIF và kích thước ảnh (`read_exif`, `describe`). |
 | `app/library/files.py` | Liệt kê JPEG, kiểm tra JPEG đã tới đủ, so sánh thư mục (`same_dir`), tên file chưa dùng. |
-| `app/library/watcher.py` | `FolderWatcher`, thêm ảnh xuất hiện trong thư mục mà không qua FTP. |
+| `app/library/watcher.py` | `FolderWatcher`, thêm ảnh xuất hiện trong thư mục và bỏ ảnh biến mất khỏi đó mà không qua chương trình. |
 | `app/library/prerender.py` | `Prerenderer`, làm trước rendition cho ảnh mới tới. |
 | `app/camera/settings.py` | `Settings`, `FtpSettings` và `parse_settings`, cổng kiểm tra duy nhất cho cài đặt từ dòng lệnh, file cấu hình và trang quản trị. `port_clashes` là nơi duy nhất so các cổng với nhau, cả cổng album (`parse_share_port` khi đổi cổng album, `Station.apply` khi lưu cài đặt). Các mã lỗi (`INVALID`, `CONFLICT`, `HELD`, `IN_USE`, `FTP_DOWN`...) cũng ở đây. |
 | `app/camera/ftp.py` | `FtpService` bọc pyftpdlib. `_TetherHandler` chặn ghi đè, chặn ghi vào `.thumbs` và `.previews` mà bản cũ để lại, và báo các sự kiện máy ảnh (`LoggedIn`, `LoginFailed`, `Disconnected`, `Uploaded`). |
@@ -50,15 +50,15 @@ Mọi thread mà chương trình tạo ra đều là daemon thread của `thread
 | `ftp` | `FtpService` | Chạy IOLoop riêng của pyftpdlib (không dùng IOLoop chung của cả process). Mọi callback của `_TetherHandler`, kể cả `PhotoLibrary.add` và `Station._record`, chạy trên thread này. |
 | `http` | `ViewerServer`, `AlbumServer` | `serve_forever` của `ThreadingHTTPServer`. Mỗi kết nối có một thread riêng, kể cả mỗi luồng `/events` đang mở. |
 | `prerender` | `Prerenderer` | Làm ảnh thu nhỏ rồi ảnh xem trước cho ảnh mới tới, ảnh mới nhất trước. |
-| `folder-watcher` | `FolderWatcher` | Quét thư mục mỗi giây. Chạy khi có `--no-ftp`, và một cái cho mỗi album nằm ngoài thư mục máy ảnh. |
+| `folder-watcher` | `FolderWatcher` | Quét thư mục mỗi giây. Luôn chạy cho thư mục máy ảnh, có FTP hay `--no-ftp`, và một cái cho mỗi album nằm ngoài thư mục máy ảnh. |
 | `rendition-trim` | `RenditionCache._trim_soon_locked` | Xóa bớt ảnh thu nhỏ và ảnh xem trước trong `cache` khi vượt mức. Cả chương trình có nhiều nhất một thread này cùng lúc, vì mọi thư viện dùng chung một `RenditionCache`. |
 | `albums` | `Albums` | Nghe `FolderChanged` của thư viện máy ảnh để đổi album nào dùng chung thư viện đó. |
 | `funnel` | `Share.start` | Chỉ chạy lúc khởi động, khi Funnel cần chỉnh lại cho khớp cổng album. |
 
 Những thứ được dùng chung giữa các thread:
 
-- **`PhotoLibrary._lock`** giữ danh sách ảnh (`_photos`, `_by_name`), `epoch`, thư mục hiện tại, bộ nhớ EXIF `_details`, các ảnh Pillow không đọc được `_unreadable` và danh sách người nghe sự kiện. Mọi lần ghi các trường này đều đi qua lock. `directory` thì có chỗ đọc không qua lock (`FolderWatcher.poll`, `_LibraryAuthorizer.get_home_dir`, `_folder_info`, `Albums._built`), vì nó chỉ được thay bằng một `Path` mới. `add` đọc file (`has_jpeg_end_marker`, `describe`) trước khi lấy lock, để request khác không phải chờ việc đọc ảnh.
-- **`PhotoLibrary._deleting`** cho phép mỗi lúc chỉ một lần xóa ảnh.
+- **`PhotoLibrary._lock`** giữ danh sách ảnh (`_photos`, `_by_name`), `epoch`, thư mục hiện tại, bộ nhớ EXIF `_details`, các ảnh Pillow không đọc được `_unreadable` và danh sách người nghe sự kiện. Mọi lần ghi các trường này đều đi qua lock. `directory` thì có chỗ đọc không qua lock (`_LibraryAuthorizer.get_home_dir`, `_folder_info`, `Albums._built`), vì nó chỉ được thay bằng một `Path` mới. `add` đọc file (`has_jpeg_end_marker`, `describe`) trước khi lấy lock, để request khác không phải chờ việc đọc ảnh.
+- **`PhotoLibrary._deleting`** cho phép mỗi lúc chỉ một lần xóa ảnh. `_unlist_if_lost` và `unlist_gone` cũng lấy nó trước `_lock`, vì epoch mới từ chúng giữa một lần xóa sẽ làm lần bỏ khỏi danh sách cuối của lần xóa đó bị bỏ qua.
 - **`RenditionCache._claims`** là lock theo từng file cache, chung cho mọi thư viện. Một request và `Prerenderer` cùng muốn một ảnh thu nhỏ thì chỉ một bên làm, bên kia chờ đúng file đó, không chờ ảnh khác. Xóa ảnh giữ claim của các file cache của nó, và trim hay nút xóa cache bỏ qua mọi file đang có claim.
 - **`RenditionCache._lock`** giữ mức dung lượng, tổng đã biết của mỗi loại và cờ của thread trim. **`RenditionCache._sweeping`** cho mỗi lúc chỉ một lượt trim hay một lần xóa cache chạy, nên tổng đã biết luôn đến từ một lượt đếm trọn. Cache không bao giờ gọi ngược vào thư viện, nên không có thứ tự lock nào giữa hai bên.
 - **`PhotoLibrary._render_slots`** giới hạn số ảnh làm cùng lúc cho mỗi loại ở `RENDER_SLOTS_PER_KIND`, bằng nửa số CPU (ít nhất 1).
@@ -100,7 +100,7 @@ Từng bước:
 5. Mỗi luồng `/events` ghi `photo-added`. Trang thêm ô vào danh sách và chỉ tải ảnh thu nhỏ khi ô hiện trên màn hình.
 6. `Prerenderer` làm ảnh thu nhỏ và ảnh xem trước ngay, nên khi trang hỏi thì file đã có.
 
-Với `--no-ftp` không có bước 1 và 2. `FolderWatcher.poll` quét thư mục mỗi giây và gọi `add` khi một file có cùng kích thước qua hai lần quét và có dấu kết thúc JPEG. File không đọc được (như bị khóa quyền) chỉ được ghi log một lần, không phải mỗi giây. Lỗi bất ngờ trong một lần quét được ghi log và lần quét sau vẫn chạy, nên thread không bao giờ chết.
+Ảnh chép vào thư mục bằng tay, hay do FTP server khác ghi khi có `--no-ftp`, không qua bước 1 và 2. `FolderWatcher` luôn chạy, có FTP hay không. `FolderWatcher.poll` lấy epoch, thư mục và danh sách ảnh trong một lần giữ lock (`PhotoLibrary.snapshot`), rồi quét đúng thư mục đó, nên một lần đổi thư mục giữa lần quét không ghép file của thư mục này với danh sách của thư mục kia. Nó gọi `add(path, move_in=False)` khi một file có cùng kích thước qua hai lần quét và có dấu kết thúc JPEG. `move_in=False` làm `add` bỏ qua file nếu thư mục đã đổi, thay vì chuyển file của người dùng ra khỏi thư mục cũ như bước 4. Một ảnh FTP đang tải cũng được watcher thấy lớn dần dưới tên cuối của nó, nhưng `add` thiếu dấu kết thúc thì không thêm, và `add` cùng kích thước với ảnh đã có thì trả ảnh đó, nên mỗi ảnh tải lên chỉ có một `Added`. Ảnh trong danh sách mà file không còn trong lần quét được `PhotoLibrary.unlist_gone` bỏ khỏi danh sách cùng một lần, với một `Deleted`, và ảnh thu nhỏ, ảnh xem trước của chúng bị xóa. Nó kiểm tra lại từng file, và giữ ảnh khi cả thư mục không còn (như ổ đã rút). Epoch của lần chụp đã cũ (thư mục đã đổi hay vừa xóa ảnh) thì nó không bỏ gì, lần quét sau làm lại. File không đọc được (như bị khóa quyền) chỉ được ghi log một lần, không phải mỗi giây. Lỗi bất ngờ trong một lần quét được ghi log và lần quét sau vẫn chạy, nên thread không bao giờ chết.
 
 ### Danh sách ảnh, index và epoch
 
@@ -113,7 +113,7 @@ Mọi lần Pillow đọc một ảnh đều đi qua `exif.decoded`. Mọi lỗi
 - `PhotoLibrary._decode` nhớ `(mtime_ns, size)` của file lúc nó lỗi trong `_unreadable`, riêng cho phần đầu file (kích thước, EXIF) và phần ảnh, vì ảnh hỏng phần ảnh vẫn có thể đọc được phần đầu. `MemoryError` không được nhớ, vì lần sau có thể đủ bộ nhớ. Lần hỏi sau lỗi ngay mà không giải nén lại, cho tới khi file đổi. Lỗi được ghi log một lần.
 - Ảnh thu nhỏ và ảnh xem trước của ảnh đó trả `500`, chi tiết của nó rỗng, file gốc vẫn tải về được. File `.tmp` chỉ được tạo sau khi giải nén xong, nên không còn file làm dở nào bị bỏ lại.
 - Nếu file đó đã cũ hơn `STILL_ARRIVING_SECONDS` mà thiếu dấu kết thúc JPEG thì nó không bao giờ thành ảnh được. `_unlist_if_lost` bỏ nó khỏi danh sách như khi xóa, nên mọi trang nhận `photos-deleted`, và request trả `404`. File vẫn nằm trên đĩa.
-- Ảnh bị xóa hay đổi tên ngoài chương trình (chế độ FTP không có `FolderWatcher`) cũng đi đường đó. Gặp `FileNotFoundError` khi đọc file gốc, khi làm ảnh thu nhỏ hay khi đọc chi tiết thì ảnh rời danh sách, ảnh thu nhỏ và ảnh xem trước của nó bị xóa, và request trả `404`. Riêng khi cả thư mục không còn (như ổ đã rút) thì ảnh vẫn ở lại, vì ổ có thể được cắm lại.
+- Ảnh bị xóa hay đổi tên ngoài chương trình thường được `FolderWatcher` bỏ khỏi danh sách trong vòng một giây. Trang hỏi tới nó trước lần quét đó thì đi đường này. Gặp `FileNotFoundError` khi đọc file gốc, khi làm ảnh thu nhỏ hay khi đọc chi tiết thì ảnh rời danh sách, ảnh thu nhỏ và ảnh xem trước của nó bị xóa, và request trả `404`. Riêng khi cả thư mục không còn (như ổ đã rút) thì ảnh vẫn ở lại, vì ổ có thể được cắm lại.
 
 `epoch` là một chuỗi ngẫu nhiên đặt tên cho một danh sách. Trong một epoch, index của một ảnh không đổi. Epoch đổi khi danh sách được lập lại (`scan`, `switch`) và khi xóa ảnh (`_unlist` đánh số lại liền từ 0). Trang dùng epoch để biết index nó đang giữ còn đúng không, xem [api.md](api.md).
 
@@ -234,7 +234,7 @@ Mã album là `secrets.token_urlsafe(18)`, 144 bit. Album có `id` 8 ký tự he
 
 ### Thư viện của từng album
 
-Album nằm đúng thư mục máy ảnh đang dùng thì dùng chung `PhotoLibrary` của máy ảnh, nên ảnh mới và ảnh xóa tới người xem cùng lúc. Album khác có `PhotoLibrary` và `FolderWatcher` riêng (`WATCH_SECONDS`, 1 giây), chỉ được dựng lần đầu có người mở (`Albums._build`), để thẻ chia sẻ không chạy watcher cho album chưa ai xem.
+Album nằm đúng thư mục máy ảnh đang dùng thì dùng chung `PhotoLibrary` của máy ảnh, nên ảnh mới và ảnh xóa tới người xem cùng lúc. Album khác có `PhotoLibrary` và `FolderWatcher` riêng (`WATCH_SECONDS`, 1 giây), nên ảnh chép vào hay xóa khỏi thư mục album cũng tới người xem, chỉ được dựng lần đầu có người mở (`Albums._build`), để thẻ chia sẻ không chạy watcher cho album chưa ai xem.
 
 Khi thư mục máy ảnh đổi sang thư mục của một album, `Albums._camera_moved` dừng thư viện riêng của album đó và gửi `EndStream`. Trang đang mở kết nối lại và nhận thư viện của máy ảnh. Hai thư viện trên một thư mục sẽ cùng liệt kê, báo và xóa các ảnh đó, nên mã tránh điều đó. Đổi mã hay bỏ album cũng gửi `EndStream` để luồng đang mở đóng lại. Thư viện mới lập lại danh sách với `epoch` mới, nên `syncNow` trong `sync.js` hỏi lại theo tên (`GET api/photos?name=`) ảnh đang mở và ảnh ở đầu lưới, danh sách ảnh, khi `id` của thư mục không đổi. Tìm thấy thì trang giữ ảnh đang mở và chỗ cuộn theo index mới; ảnh đang mở không còn thì trang bắt đầu lại từ đầu như trước.
 

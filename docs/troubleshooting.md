@@ -43,4 +43,4 @@ Nếu máy ảnh không chịu kết nối, có hai phương án dự phòng:
    python tether.py --no-ftp --dir <cùng thư mục>
    ```
 
-   Chế độ này quét thư mục mỗi giây và chỉ thêm file JPEG khi kích thước ổn định qua hai lần quét liên tiếp và có đủ dấu kết thúc JPEG, nên file đang copy dở sẽ không hiện. Độ trễ khoảng 1 đến 2 giây.
+   Chương trình luôn quét thư mục mỗi giây, có FTP hay không, và chỉ thêm file JPEG khi kích thước ổn định qua hai lần quét liên tiếp và có đủ dấu kết thúc JPEG, nên file đang copy dở sẽ không hiện. File bị xóa khỏi thư mục cũng rời trình xem. Độ trễ khoảng 1 đến 2 giây.

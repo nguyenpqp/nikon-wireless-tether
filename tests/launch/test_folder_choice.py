@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tests.support import make_read_only, setUpModule  # noqa: E402
+from tests.support import make_jpeg, make_read_only, setUpModule, wait_until  # noqa: E402
 import tether  # noqa: E402
 
 
@@ -209,6 +209,23 @@ class FolderSwitchLaunchTests(unittest.TestCase):
         status, body = results[0][0], json.loads(results[0][1])
         self.assertEqual((status, body["changed"], body["saved"], body["path"]), (200, True, False, str(self.other)))
         self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678"})
+
+    def test_default_launch_follows_photos_copied_into_and_removed_from_the_folder(self):
+        """With FTP on nothing watched the folder, so photos copied in by hand never reached the viewer."""
+        photo = self.root / "photos" / "DSC_0001.JPG"
+
+        def listed() -> list[str]:
+            return [p["name"] for p in json.loads(self.request("GET", "/api/photos")[1])["photos"]]
+
+        def copy_then_remove():
+            photo.write_bytes(make_jpeg(seed=1, size=(120, 80)))
+            seen.append(wait_until(lambda: listed() == ["DSC_0001.JPG"], timeout=10))
+            photo.unlink()
+            seen.append(wait_until(lambda: listed() == [], timeout=10))
+
+        seen = []
+        self.run_main("--ftp-port", str(self.free_port()), while_running=copy_then_remove)
+        self.assertEqual(seen, [True, True])
 
     def test_no_ftp_mode_cannot_switch_because_the_external_server_keeps_its_folder(self):
         """IIS keeps writing to the folder it was set up with, so a switch would split the shoot in two."""

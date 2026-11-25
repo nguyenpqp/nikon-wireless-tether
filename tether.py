@@ -265,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     # Created now so they see every photo from here on, started once the station has put the saved cache caps in force.
-    services = [Prerenderer(library)] + ([FolderWatcher(library)] if args.no_ftp else [])
+    services = [Prerenderer(library), FolderWatcher(library)]
 
     def applied(new: Settings) -> None:
         print("\nĐã áp dụng cài đặt mới từ trang quản trị.")

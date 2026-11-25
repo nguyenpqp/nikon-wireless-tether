@@ -67,7 +67,7 @@ Chỉ trang quản trị xóa được ảnh.
 Trước khi xóa, trang hỏi lại bằng một hộp thoại nói số ảnh và nơi chúng sẽ tới.
 
 - Ảnh vào Thùng rác của máy tính (Thùng rác trên macOS, Recycle Bin trên Windows, thùng rác freedesktop trên Linux), lấy lại được bằng **Put Back** / **Restore**.
-- Ảnh lấy lại hiện trong trình xem từ lần chạy sau (với `--no-ftp` thì ngay, như một ảnh mới tới).
+- Ảnh lấy lại hiện ngay trong trình xem, như một ảnh mới tới.
 - Ảnh thu nhỏ và ảnh xem trước của chúng bị xóa hẳn (sẽ được làm lại khi cần).
 - Nếu thư mục nằm trên ổ không có Thùng rác (ổ mạng, ổ chỉ đọc; trên Windows là mọi ổ không phải ổ cứng gắn trong, kể cả USB), hộp thoại nói trước rằng ảnh sẽ bị xóa vĩnh viễn.
 - Mọi máy đang xem bỏ các ảnh đó ngay, giữ nguyên chỗ đang cuộn. Ảnh đang mở bị xóa thì chuyển sang ảnh cũ hơn kế bên.

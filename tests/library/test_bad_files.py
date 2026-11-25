@@ -111,7 +111,7 @@ class BadFileTests(AppCase):
         self.assertEqual((details["width"], details["exif"]["model"]), (600, "NIKON Z5_2"))
 
     def test_photo_removed_outside_the_app_leaves_every_open_page(self):
-        """FTP mode has no folder watcher, so a photo deleted in Finder stayed listed and its original dropped the connection."""
+        """A photo deleted in Finder and asked for before the next folder poll must leave every open page, not drop the connection."""
         self.put("DSC_0001.JPG", make_jpeg(seed=1, size=(60, 40)))
         self.put("DSC_0002.JPG", make_jpeg(seed=2, size=(60, 40)), LONG_AGO + 1)
         self.library.scan()

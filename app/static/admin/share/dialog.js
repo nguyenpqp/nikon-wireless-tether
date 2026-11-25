@@ -99,7 +99,7 @@ $("share-port-form").onsubmit = async (e) => {
     // A QR code left open follows its link to the new port.
     shareView.qr = new Set([...shareView.qr].map((url) => url.replace(`:${before}/a/`, `:${data.port}/a/`)));
     renderShare(data);
-    setNote(SHARE_PORT_FORM, data.port === before ? "Đã lưu." : "Đã đổi cổng. Gửi lại link Trong nhà mới cho người nhà.", "done");
+    showSaved(SHARE_PORT_FORM, data.saved, data.port === before ? "Đã lưu." : "Đã đổi cổng. Gửi lại link Trong nhà mới cho người nhà.");
   } finally {
     shareView.acting--;
   }

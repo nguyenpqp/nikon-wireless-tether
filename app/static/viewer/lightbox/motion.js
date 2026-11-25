@@ -1,7 +1,6 @@
 const MOTION_MS = 220;
 const EASE = "cubic-bezier(0.2, 0, 0, 1)";
 const DOUBLE_TAP_MS = 300;
-// A first copy not decoded by then is still downloading, which its thumbnail covers better than a frozen photo.
 const HOLD_MS = 700;
 // Slower and even, since a blurred copy that mostly vanishes in its first frames reads as a jump to the sharp one.
 const DISSOLVE = { duration: 2 * MOTION_MS, easing: "ease-in-out" };
@@ -59,11 +58,8 @@ function cover(src) {
 
 let held = null;
 function hold(enter) {
-  if (!held) {
-    coverShown();
-    held = { enter: null, timer: setTimeout(() => showThumb(showing), HOLD_MS) };
-  }
-  held.enter = enter;
+  if (!held) coverShown();
+  held = { enter };
   img.style.visibility = "hidden";
   img.removeAttribute("src");
 }
@@ -76,8 +72,6 @@ function reveal() {
 }
 
 function unhold() {
-  if (!held) return;
-  clearTimeout(held.timer);
   held = null;
   img.style.visibility = "";
 }

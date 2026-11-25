@@ -11,6 +11,8 @@ function pickOnceKnown(i, show) {
 
 function select(i, enter) {
   cut();
+  // An open still waiting for its first copy gives way to any later pick.
+  if (held) held.enter = enter;
   wanted = i;
   const p = state.photos[i];
   if (!p) return pickOnceKnown(i, select);
@@ -46,6 +48,7 @@ let shownAt = -Infinity;
 function dropShowing() {
   clearTimeout(showing?.dwell);
   clearTimeout(showing?.pause);
+  clearTimeout(showing?.held);
   for (const loader of showing?.loaders ?? []) loader.removeAttribute("src");
   showing = null;
   img.classList.remove("full");
@@ -62,7 +65,7 @@ function showImage(p, enter) {
   shownAt = now;
   dropShowing();
   hold(enter);
-  const shown = (showing = { p, sharpness: -1, next: null, loaders: [], pending: 0, full: false, whenFull: null, dwell: 0, pause: 0 });
+  const shown = (showing = { p, sharpness: -1, next: null, loaders: [], pending: 0, full: false, whenFull: null, dwell: 0, pause: 0, held: 0 });
   img.hidden = false;
   img.alt = p.name;
   // Sizing from the photo's own dimensions keeps the thumbnail placeholder and the full image on the same layout.
@@ -93,11 +96,13 @@ function showImage(p, enter) {
         shown.previewDone = true;
         loadFull(shown);
         warmNeighbours(p);
-      } else if (!hasPreview) sharpen(shown, previewUrl(p), 1, previewSettled);
+      } else if (hasPreview) previewSettled(true);
+      else sharpen(shown, previewUrl(p), 1, previewSettled);
     };
     if (hasFull && !motion) return more();
-    if (hasPreview) sharpen(shown, previewUrl(p), 1, previewSettled);
-    else sharpen(shown, thumbUrl(p), 0, () => {});
+    sharpen(shown, hasPreview ? previewUrl(p) : thumbUrl(p), hasPreview ? 1 : 0, (ok) => ok || showThumb(shown));
+    // A first copy coming over the network shows as it arrives once this passes, rather than behind a frozen photo.
+    if (!hasPreview) shown.held = setTimeout(() => showThumb(shown), HOLD_MS);
     // A held arrow key passes photos faster than their previews can be rendered, so only the photo it stops on asks for more.
     if (motion) shown.pause = setTimeout(more, STEP_PAUSE_MS);
     else more();

@@ -93,9 +93,12 @@ class RenditionCache:
                 self._landed[kind] += size
                 return
             known = self._known[kind]
-            if known is not None:
-                known = self._known[kind] = known + size
-            if known is None or known > self._caps[kind]:
+            if known is None:
+                if not self._trimming:
+                    self._trim_soon_locked()
+                return
+            self._known[kind] = known + size
+            if known + size > self._caps[kind]:
                 self._trim_soon_locked()
 
     def set_caps(self, caps: dict[Rendition, int]) -> None:

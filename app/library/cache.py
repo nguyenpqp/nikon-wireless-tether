@@ -54,8 +54,7 @@ class RenditionCache:
         self._lock = threading.Lock()
         self._caps = {kind: kind.cap for kind in RENDITIONS}
         self._known: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
-        # Bytes rendered while a pass counts the kind, which its count may have missed; None while it is not counting.
-        self._landed: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
+        self._landed_during_count: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
         self._trimming = False
         self._trim_again = False
         self._camera: Callable[[], Path] | None = None
@@ -91,8 +90,8 @@ class RenditionCache:
 
     def added(self, kind: Rendition, size: int) -> None:
         with self._lock:
-            if self._landed[kind] is not None:
-                self._landed[kind] += size
+            if self._landed_during_count[kind] is not None:
+                self._landed_during_count[kind] += size
                 return
             known = self._known[kind]
             if known is None:
@@ -147,12 +146,12 @@ class RenditionCache:
             for kind in RENDITIONS:
                 with self._lock:
                     cap = self._caps[kind]
-                    self._landed[kind] = 0
+                    self._landed_during_count[kind] = 0
                 try:
                     total = self._trim_kind(kind, cap, favoured)
                 except BaseException:
                     with self._lock:
-                        landed, self._landed[kind] = self._landed[kind], None
+                        landed, self._landed_during_count[kind] = self._landed_during_count[kind], None
                         known = self._known[kind]
                         if known is not None:
                             known = self._known[kind] = known + landed
@@ -160,7 +159,7 @@ class RenditionCache:
                             self._trim_soon_locked()
                     raise
                 with self._lock:
-                    landed, self._landed[kind] = self._landed[kind], None
+                    landed, self._landed_during_count[kind] = self._landed_during_count[kind], None
                     self._known[kind] = total + landed
                     if landed and total + landed > self._caps[kind]:
                         self._trim_soon_locked()

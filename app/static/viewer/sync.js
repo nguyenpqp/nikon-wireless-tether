@@ -94,13 +94,11 @@ function removePhotos({ indexes, next_epoch, total }) {
   });
   if (focused && !focused.isConnected) keepFocus();
   if (shown !== null && gone.has(shown)) {
-    // The photo stays on screen until the next one's first copy is decoded, but stops loading.
-    dropShowing();
-    if (seq.count() > 0) select(seq.step(near(shown), 0));
-    else {
-      clearPhoto();
-      closeOpened();
-    }
+    const next = seq.count() > 0 ? seq.step(near(shown), 0) : null;
+    if (state.photos[next]) dropShowing();
+    else clearPhoto();
+    if (next !== null) select(next);
+    else closeOpened();
   }
   renderSel();
   renderChrome();

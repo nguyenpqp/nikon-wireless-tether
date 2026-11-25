@@ -64,7 +64,7 @@ function openFromGrid(i) {
   if (!state.photos[i]) return pickOnceKnown(i, () => state.openedFromGrid || openFromGrid(i));
   cut();
   select(i, () => {
-    const from = tileBox(i);
+    const from = tileBox(state.current);
     state.openedFromGrid = true;
     history.pushState({ opened: true }, "");
     // A focused tile under the lightbox would reopen on Space and scroll the grid on Page Down.

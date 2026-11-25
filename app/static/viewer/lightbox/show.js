@@ -11,7 +11,6 @@ function pickOnceKnown(i, show) {
 
 function select(i, enter) {
   cut();
-  // An open still waiting for its first copy gives way to any later pick.
   if (held) held.enter = enter;
   wanted = i;
   const p = state.photos[i];
@@ -19,7 +18,7 @@ function select(i, enter) {
   const changed = state.current !== i;
   state.current = i;
   if (i === state.total - 1) state.unseenNew = false;
-  if (changed || !showing) showImage(p, enter);
+  if (changed || !showing || viewName() === "grid") showImage(p, enter);
   for (const list of lists) list.mark();
   stripList.reveal(i, false);
   renderChrome();
@@ -57,8 +56,8 @@ function dropShowing() {
 }
 
 function showImage(p, enter) {
-  // Shown again on opening, since select() shows whenever nothing is showing.
-  if (viewName() === "grid" && !enter) return;
+  enter ??= held?.enter;
+  if (viewName() === "grid" && !enter) return clearPhoto();
   const now = performance.now();
   // The open flight and fast flips pass a photo faster than its original decodes, so they start from its preview at most.
   const motion = !!enter || now - shownAt < STEP_PAUSE_MS;
@@ -99,10 +98,10 @@ function showImage(p, enter) {
       } else if (hasPreview) previewSettled(true);
       else sharpen(shown, previewUrl(p), 1, previewSettled);
     };
+    // A first copy still on its way by then, even one the cache claimed, shows as its thumbnail arrives rather than behind a frozen photo.
+    shown.held = setTimeout(() => showThumb(shown), HOLD_MS);
     if (hasFull && !motion) return more();
     sharpen(shown, hasPreview ? previewUrl(p) : thumbUrl(p), hasPreview ? 1 : 0, (ok) => ok || showThumb(shown));
-    // A first copy coming over the network shows as it arrives once this passes, rather than behind a frozen photo.
-    if (!hasPreview) shown.held = setTimeout(() => showThumb(shown), HOLD_MS);
     // A held arrow key passes photos faster than their previews can be rendered, so only the photo it stops on asks for more.
     if (motion) shown.pause = setTimeout(more, STEP_PAUSE_MS);
     else more();

@@ -63,17 +63,15 @@ function openFromGrid(i) {
   // Opened at once, the view would show the photo opened before until this tile's page arrives.
   if (!state.photos[i]) return pickOnceKnown(i, () => state.openedFromGrid || openFromGrid(i));
   cut();
-  select(i, () => {
-    const from = tileBox(state.current);
-    state.openedFromGrid = true;
-    history.pushState({ opened: true }, "");
-    // A focused tile under the lightbox would reopen on Space and scroll the grid on Page Down.
-    document.activeElement?.blur();
-    renderView();
-    renderChrome();
-    refit(true);
-    outOfTile(from);
-  });
+  const from = tileBox(i);
+  state.openedFromGrid = true;
+  history.pushState({ opened: true }, "");
+  // A focused tile under the lightbox would reopen on Space and scroll the grid on Page Down.
+  document.activeElement?.blur();
+  renderView();
+  select(i);
+  refit(true);
+  outOfTile(from);
 }
 
 function closeOpened() {

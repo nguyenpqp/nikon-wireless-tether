@@ -48,12 +48,9 @@ function resetPhotos(open = null) {
 
 function clearPhoto() {
   dropShowing();
-  unhold();
-  hidePeek();
   img.hidden = true;
   if (!holdPhoto) img.removeAttribute("src");
   view.w = view.h = 0;
-  view.scale = view.fit;
 }
 
 // indexes is ascending and in state.epoch; the photos left keep their order, renumbered from 0.
@@ -95,10 +92,8 @@ function removePhotos({ indexes, next_epoch, total }) {
   });
   if (focused && !focused.isConnected) keepFocus();
   if (shown !== null && gone.has(shown)) {
-    const next = seq.count() > 0 ? seq.step(near(shown), 0) : null;
-    if (state.photos[next]) dropShowing();
-    else clearPhoto();
-    if (next !== null) select(next);
+    clearPhoto();
+    if (seq.count() > 0) select(seq.step(near(shown), 0));
     else closeOpened();
   }
   renderSel();

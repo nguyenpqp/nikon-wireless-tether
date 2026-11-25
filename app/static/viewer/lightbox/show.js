@@ -1,7 +1,6 @@
 let wanted = null;
 function pickOnceKnown(i, show) {
   wanted = i;
-  if (held?.enter) clearPhoto();
   need(i).then(() => {
     // A newer pick, or resetPhotos clearing wanted, drops this one.
     if (wanted !== i) return;
@@ -10,16 +9,15 @@ function pickOnceKnown(i, show) {
   });
 }
 
-function select(i, enter) {
+function select(i) {
   cut();
-  if (held?.enter && !enter) clearPhoto();
   wanted = i;
   const p = state.photos[i];
   if (!p) return pickOnceKnown(i, select);
   const changed = state.current !== i;
   state.current = i;
   if (i === state.total - 1) state.unseenNew = false;
-  if (changed || !showing) showImage(p, enter);
+  if (changed || !showing) showImage(p);
   for (const list of lists) list.mark();
   stripList.reveal(i, false);
   renderChrome();
@@ -48,7 +46,6 @@ let shownAt = -Infinity;
 function dropShowing() {
   clearTimeout(showing?.dwell);
   clearTimeout(showing?.pause);
-  clearTimeout(showing?.held);
   for (const loader of showing?.loaders ?? []) loader.removeAttribute("src");
   showing = null;
   img.classList.remove("full");
@@ -56,19 +53,17 @@ function dropShowing() {
   hideSaveHint();
 }
 
-function showImage(p, enter) {
-  enter ??= held?.enter;
-  if (viewName() === "grid" && !enter) return;
-  cut();
+function showImage(p) {
+  // Shown again on opening, since select() shows whenever nothing is showing.
+  if (viewName() === "grid") return;
   const now = performance.now();
-  // The open flight and fast flips pass a photo faster than its original decodes, so they start from its preview at most.
-  const motion = !!enter || now - shownAt < STEP_PAUSE_MS;
+  const flipping = now - shownAt < STEP_PAUSE_MS;
   shownAt = now;
   dropShowing();
-  hold(enter);
-  const shown = (showing = { p, sharpness: -1, next: null, loaders: [], pending: 0, full: false, whenFull: null, dwell: 0, pause: 0, held: 0 });
+  const shown = (showing = { p, sharpness: 0, next: null, loaders: [], pending: 0, full: false, whenFull: null, dwell: 0, pause: 0 });
   img.hidden = false;
   img.alt = p.name;
+  img.src = thumbUrl(p);
   // Sizing from the photo's own dimensions keeps the thumbnail placeholder and the full image on the same layout.
   const thumb = lists.map((list) => list.tile(p.index)?.firstChild).find((t) => t?.naturalWidth);
   if (p.details?.width) setSize(p.details.width, p.details.height);
@@ -76,39 +71,33 @@ function showImage(p, enter) {
   else setSize(0, 0);
   loadError = false;
   showNote();
-  const previewSettled = (ok) => {
-    shown.previewDone = true;
-    if (shown.fullWanted) loadFull(shown);
-    fullIfQuick(shown);
-    if (!ok) return;
-    wantFull();
-    warmNeighbours(p);
-  };
   const load = async () => {
-    const [hasFull, hasPreview] = await Promise.all([cached(fullUrl(p)), cached(previewUrl(p))]);
+    loadDetails(p).then(() => {
+      if (showing !== shown || !p.details?.width) return;
+      if (p.details.width !== view.w || p.details.height !== view.h) setSize(p.details.width, p.details.height);
+      renderChrome();
+    });
+    const cached = await fullCached(p);
     if (showing !== shown) return;
-    const more = () => {
-      loadDetails(p).then(() => {
-        if (showing !== shown || !p.details?.width) return;
-        if (p.details.width !== view.w || p.details.height !== view.h) setSize(p.details.width, p.details.height);
-        renderChrome();
-      });
-      if (hasFull) {
-        shown.previewDone = true;
-        loadFull(shown);
-        warmNeighbours(p);
-      } else if (hasPreview) previewSettled(true);
-      else sharpen(shown, previewUrl(p), 1, previewSettled);
-    };
-    // A first copy still on its way by then, even one the cache claimed, shows as its thumbnail arrives rather than behind a frozen photo.
-    shown.held = setTimeout(() => showThumb(shown), HOLD_MS);
-    if (hasFull && !motion) return more();
-    sharpen(shown, hasPreview ? previewUrl(p) : thumbUrl(p), hasPreview ? 1 : 0, (ok) => ok || showThumb(shown));
-    // A held arrow key passes photos faster than their previews can be rendered, so only the photo it stops on asks for more.
-    if (motion) shown.pause = setTimeout(more, STEP_PAUSE_MS);
-    else more();
+    if (cached) {
+      shown.previewDone = true;
+      loadFull(shown);
+      warmNeighbours(p);
+      return;
+    }
+    letGo();
+    sharpen(shown, previewUrl(p), 1, (ok) => {
+      shown.previewDone = true;
+      if (shown.fullWanted) loadFull(shown);
+      fullIfQuick(shown);
+      if (!ok) return;
+      wantFull();
+      warmNeighbours(p);
+    });
   };
-  load();
+  // A held arrow key passes photos faster than their previews can be rendered, so only the photo it stops on asks for one.
+  if (flipping) shown.pause = setTimeout(load, STEP_PAUSE_MS);
+  else load();
   dwell();
 }
 
@@ -135,9 +124,9 @@ function dwell() {
   }
 }
 
-// A stale copy still answers only-if-cached, but an <img> would download it again.
-const cached = (url) =>
-  fetch(url, { cache: "only-if-cached", mode: "same-origin" }).then(
+// A stale copy still answers only-if-cached, but an <img> would download it again, before any preview.
+const fullCached = (p) =>
+  fetch(fullUrl(p), { cache: "only-if-cached", mode: "same-origin" }).then(
     (r) => {
       r.body?.cancel();
       const maxAge = Number(/max-age=(\d+)/.exec(r.headers.get("Cache-Control"))?.[1]);
@@ -156,7 +145,7 @@ function sharpen(shown, url, sharpness, settled) {
     if (showing !== shown) return;
     shown.pending--;
     $("loading").hidden = shown.pending === 0;
-    if (ok && sharpness > Math.max(shown.sharpness, shown.next?.sharpness ?? -1)) {
+    if (ok && sharpness > Math.max(shown.sharpness, shown.next?.sharpness ?? 0)) {
       shown.next = { src: loader.src, sharpness };
       swapWhenStill();
     }
@@ -180,23 +169,16 @@ function swapWhenStill() {
   const s = showing;
   const next = s?.next;
   // A finger moving the photo would leave the fading copy behind, so the swap waits for it to lift too.
-  if (!next || moving || pointers.size) return;
+  if (!next || (moving && !moving.held) || pointers.size) return;
   s.next = null;
-  const first = s.sharpness < 0;
-  if (!first) coverShown();
   s.sharpness = next.sharpness;
+  const from = img.src;
   img.src = next.src;
   img.classList.toggle("full", next.sharpness === 2);
   showNote();
-  if (first) reveal();
-  else dissolve(true);
+  if (moving) letGo({ swapped: true });
+  else dissolve(from);
   if (next.sharpness === 2) fullSettled(s);
-}
-
-function showThumb(s) {
-  if (showing !== s || s.sharpness >= 0) return;
-  s.next ??= { src: thumbUrl(s.p), sharpness: 0 };
-  swapWhenStill();
 }
 
 function fullSettled(s) {
@@ -215,7 +197,7 @@ function loadFull(shown) {
   shown.full = true;
   sharpen(shown, fullUrl(shown.p), 2, (ok) => {
     if (ok) return;
-    showThumb(shown);
+    letGo();
     loadError = true;
     showNote();
     fullSettled(shown);

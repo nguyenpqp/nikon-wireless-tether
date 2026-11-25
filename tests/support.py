@@ -34,12 +34,6 @@ logging.basicConfig(level=logging.ERROR)
 USER, PASSWORD = "nikon", "secret-pw"
 
 
-def patch_trash(move, available, add_cleanup) -> None:
-    patcher = mock.patch.multiple("app.system.trash", move=move, available=available)
-    patcher.start()
-    add_cleanup(patcher.stop)
-
-
 def make_read_only(test: unittest.TestCase, folder: Path) -> None:
     """Stands in for a home folder the program cannot write to; the cleanup lets the temporary folder be deleted."""
     if os.name == "nt" or os.geteuid() == 0:
@@ -49,13 +43,6 @@ def make_read_only(test: unittest.TestCase, folder: Path) -> None:
 
 
 def setUpModule():
-    """No test may move a file into the Trash of the machine running it; DeleteTests swaps in a scratch folder."""
-
-    def real_trash(path):
-        raise AssertionError(f"a test reached the real Trash with {path}")
-
-    patch_trash(real_trash, lambda directory: True, unittest.addModuleCleanup)
-
     # tether.main would otherwise render into the repo's own cache/ folder.
     import tether
 

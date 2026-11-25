@@ -52,7 +52,7 @@ class RateLimitTests(AlbumCase):
 
     def test_a_post_that_never_sends_its_body_is_answered_at_once(self):
         """Visitors never post, so a promised body that never comes must not hold a server thread."""
-        for path in (self.link(self.a, "api/photos/delete"), "/api/admin/settings"):
+        for path in (self.link(self.a, "api/folder/choose"), "/api/admin/settings"):
             with self.subTest(path), socket.create_connection(("127.0.0.1", self.server.port), timeout=2) as conn:
                 conn.sendall(f"POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: 65536\r\n\r\n".encode())
                 self.assertRegex(conn.recv(100), rb"^HTTP/1\.[01] (404|403) ")

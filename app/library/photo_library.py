@@ -9,16 +9,15 @@ import time
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import ExitStack, contextmanager, suppress
+from contextlib import contextmanager, suppress
 from dataclasses import replace
 from pathlib import Path
 from typing import BinaryIO, Literal, TypeVar
 
-from ..system import trash
 from .exif import describe
 from .cache import RenditionCache
 from .files import cut_off_before, folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
-from .model import RENDITIONS, Added, Deleted, Deletion, Details, FellBehind, FolderChanged, IncompleteJpeg, Photo, Refused, Rendition, Unreadable
+from .model import RENDITIONS, Added, Deleted, Details, FellBehind, FolderChanged, IncompleteJpeg, Photo, Rendition, Unreadable
 from .render import _acquired, _is_fresh, _mark_served, _partial, _rendered
 
 log = logging.getLogger(__name__)
@@ -47,9 +46,6 @@ class PhotoLibrary:
         self._unreadable: dict[tuple[str, Read], tuple[int, int]] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
-        self._deleting = threading.Lock()
-        # Names whose file a running delete moves away, so a new shot that takes the name joins the listing instead of replacing the leaving entry.
-        self._leaving: set[str] = set()
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
 
     def scan(self) -> None:
@@ -96,7 +92,7 @@ class PhotoLibrary:
                 target = unused_path(self.directory / path.name)
                 shutil.move(path, target)
                 path = target
-            existing = None if path.name in self._leaving else self._by_name.get(path.name)
+            existing = self._by_name.get(path.name)
             if existing is not None and existing.bytes == size:
                 return existing
             # Another FTP server can resume an upload cut off before this launch, and viewers must keep their place on the photo.
@@ -113,63 +109,6 @@ class PhotoLibrary:
         log.info("new photo %s", photo.name)
         return photo
 
-    def delete(self, epoch: str, indexes: Iterable[int], permanent: bool) -> Deletion:
-        """permanent is what the admin was told: True only when the folder has no Trash."""
-        with self._deleting:
-            with self._lock:
-                if epoch != self.epoch:
-                    raise Refused("stale")
-                wanted = sorted(set(indexes))
-                if wanted and not 0 <= wanted[0] <= wanted[-1] < len(self._photos):
-                    raise IndexError("not an index of this listing")
-                chosen = [self._photos[i] for i in wanted]
-                directory = self.directory
-            if trash.available(directory) == permanent:
-                raise Refused("trash")
-            deleted, failed = [], []
-            try:
-                for photo in chosen:
-                    reason = self._remove_file(directory / photo.name, photo, permanent)
-                    if reason:
-                        failed.append((photo, reason))
-                    else:
-                        deleted.append(photo)
-            finally:
-                # Photos already moved must leave the listing even if a later one raised.
-                if deleted:
-                    self._unlist(epoch, deleted)
-                with self._lock:
-                    self._leaving.clear()
-        log.info("deleted %d photos, %d failed", len(deleted), len(failed))
-        return Deletion(deleted, failed)
-
-    def _remove_file(self, path: Path, photo: Photo, permanent: bool) -> Literal["receiving", "failed"] | None:
-        targets = self.cache.targets(path)
-        with ExitStack() as held:
-            # A render reads the source, which Windows will not move while it is open, and would write its rendition back after it was removed.
-            for target in targets:
-                held.enter_context(held.enter_context(self.cache.claim(target)).lock)
-            try:
-                stat = path.stat()
-                # A photo edited in place has a new size too, but nothing writes to it any more.
-                if stat.st_size != photo.bytes and time.time() - stat.st_mtime < STILL_ARRIVING_SECONDS:
-                    return "receiving"
-                with self._lock:
-                    self._leaving.add(photo.name)
-                if permanent:
-                    path.unlink()
-                else:
-                    trash.move(path)
-            except FileNotFoundError:
-                pass
-            except OSError as err:
-                log.warning("cannot delete %s: %s", photo.name, err)
-                with self._lock:
-                    self._leaving.discard(photo.name)
-                return "failed"
-            _remove_renditions(targets)
-        return None
-
     def _remember(self, name: str, details: Details) -> None:
         self._details[name] = details
         self._details.move_to_end(name)
@@ -180,7 +119,7 @@ class PhotoLibrary:
         with self._lock:
             if self.epoch != epoch:
                 return
-            # A photo can leave the listing by two ways at once, such as a delete while a viewer finds its file gone.
+            # A photo can leave the listing by two ways at once, such as a poll and a viewer both finding its file gone.
             listed = {id(p) for p in self._photos}
             deleted = [p for p in deleted if id(p) in listed]
             if not deleted:
@@ -313,7 +252,7 @@ class PhotoLibrary:
             else:
                 yield target
                 return
-        # Outside the claim, since unlisting removes this rendition and a delete takes the claims after its own lock.
+        # Outside the claim, since unlisting removes this rendition.
         self._unlist_if_lost(name, source, failure)
         raise failure
 
@@ -356,7 +295,7 @@ class PhotoLibrary:
             raise
 
     def _unlist_if_lost(self, name: str, path: Path, failure: OSError | Unreadable) -> None:
-        """Raises KeyError once it has unlisted a photo whose file is gone, or cut short for good, the way a delete would."""
+        """Raises KeyError once it has unlisted a photo whose file is gone, or cut short for good, the way a hand delete does."""
         try:
             if isinstance(failure, FileNotFoundError):
                 # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
@@ -367,44 +306,40 @@ class PhotoLibrary:
             return
         if not lost:
             return
-        # A delete moving this file away unlists its whole batch at the end, which a new epoch from here would cancel.
-        with self._deleting:
-            with self._lock:
-                photo, epoch = self._by_name.get(name), self.epoch
-                moved = not same_dir(path.parent, self.directory)
-            if moved:
-                return
-            if photo is not None:
-                log.info("unlisting %s: %s", name, "its file is gone" if isinstance(failure, FileNotFoundError) else "not a whole JPEG")
-                self._unlist(epoch, [photo])
-                _remove_renditions(self.cache.targets(path))
+        with self._lock:
+            photo, epoch = self._by_name.get(name), self.epoch
+            moved = not same_dir(path.parent, self.directory)
+        if moved:
+            return
+        if photo is not None:
+            log.info("unlisting %s: %s", name, "its file is gone" if isinstance(failure, FileNotFoundError) else "not a whole JPEG")
+            self._unlist(epoch, [photo])
+            _remove_renditions(self.cache.targets(path))
         raise KeyError(name)
 
     def unlist_gone(self, epoch: str, directory: Path, photos: list[Photo]) -> None:
         if not photos:
             return
-        # Taken first, as in _unlist_if_lost, so this new epoch cannot cancel the final unlist of a delete under way.
-        with self._deleting:
-            with self._lock:
-                current, device = self.epoch == epoch, self._device
-            if not current:
+        with self._lock:
+            current, device = self.epoch == epoch, self._device
+        if not current:
+            return
+        try:
+            # A share that drops can leave its mount point behind as an empty folder on another disk.
+            if _device(directory) != device:
                 return
-            try:
-                # A share that drops can leave its mount point behind as an empty folder on another disk.
-                if _device(directory) != device:
-                    return
-                # Read again by exact name: a file put back since the poll stays, and one renamed only in case leaves.
-                names = {entry.name for entry in list_jpegs(directory)}
-                if _device(directory) != device:
-                    return
-            except OSError:
-                # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
+            # Read again by exact name: a file put back since the poll stays, and one renamed only in case leaves.
+            names = {entry.name for entry in list_jpegs(directory)}
+            if _device(directory) != device:
                 return
-            gone = [p for p in photos if p.name not in names]
-            if not gone:
-                return
-            log.info("unlisting %d photos whose files are gone", len(gone))
-            self._unlist(epoch, gone)
+        except OSError:
+            # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
+            return
+        gone = [p for p in photos if p.name not in names]
+        if not gone:
+            return
+        log.info("unlisting %d photos whose files are gone", len(gone))
+        self._unlist(epoch, gone)
         for p in gone:
             _remove_renditions(self.cache.targets(directory / p.name))
 

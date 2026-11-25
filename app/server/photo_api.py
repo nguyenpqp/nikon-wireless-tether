@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import logging
 import os
 import socket
@@ -9,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from ..library.files import same_dir
-from ..library.model import Abandoned, Refused, Rendition, Unreadable
+from ..library.model import Abandoned, Rendition, Unreadable
 from .folder_api import likes_id
 
 log = logging.getLogger(__name__)
@@ -26,29 +25,6 @@ MOVING = b"the album is moving to its own library, try again"
 
 class PhotoApi:
     """Mixed into _Handler, which supplies self.server, self.scope and the _send helpers."""
-
-    def _delete_photos(self, tail: str, body: bytes):
-        try:
-            raw = json.loads(body)
-            epoch, indexes, permanent = raw["epoch"], raw["indexes"], raw["permanent"]
-            valid = isinstance(epoch, str) and isinstance(indexes, list) and all(type(i) is int for i in indexes) and type(permanent) is bool
-        except (ValueError, TypeError, KeyError):
-            valid = False
-        if not valid:
-            self._send(400, b'body must be {"epoch": string, "indexes": [integer], "permanent": boolean}', "text/plain")
-            return
-        try:
-            result = self.scope.library.delete(epoch, indexes, permanent)
-        except Refused as refused:
-            self._send_json(409, {"error": refused.reason})
-            return
-        except IndexError:
-            self._send(400, b"an index is not in the listing", "text/plain")
-            return
-        self._send_json(200, {
-            "deleted": [p.name for p in result.deleted],
-            "failed": [{"name": p.name, "reason": reason} for p, reason in result.failed],
-        })
 
     def _album_moved(self) -> bool:
         album = self.scope.album

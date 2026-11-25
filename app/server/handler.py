@@ -27,8 +27,6 @@ log = logging.getLogger(__name__)
 QR_SCRIPT = page.STATIC / "qrcode.js"
 IDLE_SECONDS = 60
 BODY_MAX = 65536
-# Deleting every photo of a large folder at once lists each index.
-DELETE_BODY_MAX = 1 << 20
 _ALBUM_IN_LOG = re.compile(r"/a/[^/\s]+")
 
 
@@ -107,7 +105,7 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 length = 0
-            body = self.rfile.read(min(max(length, 0), DELETE_BODY_MAX if self.scope.path == "/api/photos/delete" else BODY_MAX))
+            body = self.rfile.read(min(max(length, 0), BODY_MAX))
         self._dispatch(_POST_ROUTES, body)
 
     def _begin(self) -> bool:
@@ -180,7 +178,6 @@ _GET_ROUTES = (
     Route("/", EVERYONE, _Handler._send_index),
     Route("/qrcode.js", ADMIN, _Handler._send_qr_script),
     Route("/api/folder", EVERYONE, _Handler._send_folder),
-    Route("/api/folder/trash", ADMIN, _Handler._send_trash),
     Route("/api/admin/settings", ADMIN, _Handler._send_settings, server_attr="station"),
     Route("/api/admin/status", ADMIN, _Handler._send_camera, server_attr="station"),
     Route("/api/admin/share", ADMIN, _Handler._send_share, server_attr="share"),
@@ -195,7 +192,6 @@ _GET_ROUTES = (
 _POST_ROUTES = (
     Route("/api/folder/choose", ADMIN, _Handler._choose_folder),
     Route("/api/folder/open", ADMIN, _Handler._open_folder),
-    Route("/api/photos/delete", ADMIN, _Handler._delete_photos),
     Route("/api/admin/settings", ADMIN, _Handler._apply_settings, server_attr="station"),
     Route("/api/admin/share/", ADMIN, _Handler._act_on_share, server_attr="share"),
     Route("/api/admin/cache/clear", ADMIN, _Handler._clear_cache),

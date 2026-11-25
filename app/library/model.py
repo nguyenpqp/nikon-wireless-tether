@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -30,12 +29,6 @@ class Unreadable(ValueError):
 
 class Abandoned(Exception):
     """Nobody waits for the rendition any more."""
-
-
-class Refused(Exception):
-    def __init__(self, reason: Literal["stale", "trash"]):
-        super().__init__(reason)
-        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -93,8 +86,3 @@ class Deleted:
 class FellBehind:
     pass
 
-
-@dataclass(frozen=True)
-class Deletion:
-    deleted: list[Photo]
-    failed: list[tuple[Photo, Literal["receiving", "failed"]]]

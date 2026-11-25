@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ..library.files import folder_name
-from ..system import folder_dialog, trash
+from ..system import folder_dialog
 from .access import Role, Scope
 
 log = logging.getLogger(__name__)
@@ -22,9 +22,6 @@ class FolderApi:
 
     def _send_folder(self, tail: str):
         self._send_json(200, self._folder_info())
-
-    def _send_trash(self, tail: str):
-        self._send_json(200, {"trash": trash.available(self.scope.library.directory)})
 
     def _choose_folder(self, tail: str, body: bytes):
         if not self._can_change_folder():

@@ -33,7 +33,7 @@ READY = {
 
 
 def setUpModule():
-    for target in ("app.system.folder_dialog.choose_folder", "app.system.folder_dialog.open_folder", "app.system.trash.move"):
+    for target in ("app.system.folder_dialog.choose_folder", "app.system.folder_dialog.open_folder"):
         patcher = mock.patch(target, side_effect=AssertionError(f"a test reached the real {target}"))
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)

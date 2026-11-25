@@ -4,7 +4,6 @@ import os
 import shutil
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from pathlib import Path
@@ -18,7 +17,7 @@ from app.library import watcher as watcher_module  # noqa: E402
 from app.library.model import RENDITIONS, Added, Deleted  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
-from tests.support import AppCase, make_jpeg, patch_trash, setUpModule, temp_cache, wait_until  # noqa: E402
+from tests.support import AppCase, make_jpeg, setUpModule, temp_cache, wait_until  # noqa: E402
 
 
 class FolderWatcherTests(unittest.TestCase):
@@ -208,48 +207,6 @@ class FolderWatcherTests(unittest.TestCase):
         while not sub.empty():
             events.append(sub.get_nowait())
         self.assertEqual([type(e) for e in events if isinstance(e, (Added, Deleted))], [])
-
-    def test_admin_delete_racing_a_poll_still_unlists_its_whole_batch(self):
-        """The poll sees the first photo moved away mid-delete, and a new epoch from it would keep the rest of the batch listed."""
-        for i in range(4):
-            self.put(f"DSC_000{i}.JPG", seed=30 + i, age=100 - i)
-        self.library.scan()
-        trash = self.dir.parent / f"{self.dir.name}-trash"
-        trash.mkdir()
-        self.addCleanup(shutil.rmtree, trash)
-        moved, release = threading.Event(), threading.Event()
-
-        def slow_move(path):
-            shutil.move(path, trash / path.name)
-            moved.set()
-            release.wait(5)
-
-        patch_trash(slow_move, lambda directory: True, self.addCleanup)
-        epoch = self.library.epoch
-        deleting = threading.Thread(target=lambda: self.library.delete(epoch, [0, 1], permanent=False))
-        deleting.start()
-        self.addCleanup(deleting.join)
-        self.assertTrue(moved.wait(5))
-        scanned = threading.Event()
-        listing = watcher_module.list_jpegs
-
-        def list_then_tell(directory):
-            found = listing(directory)
-            scanned.set()
-            return found
-
-        with mock.patch.object(watcher_module, "list_jpegs", list_then_tell):
-            polling = threading.Thread(target=FolderWatcher(self.library).poll)
-            polling.start()
-            self.assertTrue(scanned.wait(5))
-            time.sleep(0.2)
-            release.set()
-            deleting.join(10)
-            polling.join(10)
-        deleting.join(10)
-        polling.join(10)
-
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0002.JPG", "DSC_0003.JPG"])
 
     def test_listed_photo_finished_later_by_another_ftp_server_is_announced_in_its_place(self):
         """With --no-ftp the folder is listed while another server may still be writing a photo it resumes later; viewers must not keep the cut-off copy."""

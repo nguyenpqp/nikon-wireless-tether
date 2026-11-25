@@ -57,16 +57,6 @@ class LiveAlbumTests(AlbumCase):
         self.assertLess(time.perf_counter() - started, 2, "no polling delay")
         self.assertEqual(self.get(self.link(self.on_camera, "thumbs/DSC_0100.JPG"))[0], 200)
 
-    def test_an_admin_delete_reaches_the_album(self):
-        album = self.stream(self.link(self.on_camera, "events"))
-        epoch = self.camera.page(None, 1)[0]
-        with mock.patch("app.system.trash.available", return_value=False):
-            status, body = post_from_viewer(self.lan.port, "/api/photos/delete",
-                                            body=json.dumps({"epoch": epoch, "indexes": [0], "permanent": True}).encode())
-        self.assertEqual(status, 200, body)
-        name, data = album.next()
-        self.assertEqual((name, data["indexes"]), ("photos-deleted", [0]))
-
     def test_a_request_caught_by_a_camera_move_never_reaches_the_new_folder(self):
         """The camera's next folder is private; a request that picked the camera's library just before the move must not read it."""
         private = self.root / "private"

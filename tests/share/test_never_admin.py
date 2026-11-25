@@ -28,7 +28,6 @@ class NeverAdminTests(AlbumCase):
         self.server.share = mock.Mock()
         self.server.share.act.return_value = (200, {})
         self.mutators = [
-            mock.patch.object(PhotoLibrary, "delete", side_effect=AssertionError("delete")),
             mock.patch.object(PhotoLibrary, "switch", side_effect=AssertionError("switch")),
         ]
         for patcher in self.mutators:

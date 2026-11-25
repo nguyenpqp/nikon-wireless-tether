@@ -62,6 +62,7 @@ function removePhotos({ indexes, next_epoch, total }) {
   };
   const anchors = lists.map((list) => list.anchor());
   forgetLikes(indexes);
+  const focused = document.activeElement?.closest(".thumb");
   if (gone.has(state.total - 1)) state.unseenNew = false;
   const photos = [];
   state.photos.forEach((p, i) => {
@@ -84,6 +85,8 @@ function removePhotos({ indexes, next_epoch, total }) {
     const a = anchors[k];
     list.restore(a && !a.top ? { ...a, index: near(a.index) } : null);
   });
+  // A removed tile that had the focus leaves it on the page body, where the next Tab starts over from the top.
+  if (focused && !focused.isConnected && admin.on && viewName() === "grid") $("admin-open").focus({ preventScroll: true });
   if (shown !== null && gone.has(shown)) {
     const next = seq.count() > 0 ? seq.step(near(shown), 0) : null;
     if (state.photos[next]) dropShowing();

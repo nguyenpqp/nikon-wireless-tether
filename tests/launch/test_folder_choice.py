@@ -224,7 +224,8 @@ class FolderSwitchLaunchTests(unittest.TestCase):
             seen.append(wait_until(lambda: listed() == [], timeout=10))
 
         seen = []
-        self.run_main("--ftp-port", str(self.free_port()), while_running=copy_then_remove)
+        # Below the ephemeral range, so a free port handed out for FTP never falls inside the passive range.
+        self.run_main("--ftp-port", str(self.free_port()), "--passive-ports", "40000-40010", while_running=copy_then_remove)
         self.assertEqual(seen, [True, True])
 
     def test_no_ftp_mode_cannot_switch_because_the_external_server_keeps_its_folder(self):

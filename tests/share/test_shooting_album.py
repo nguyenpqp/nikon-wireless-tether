@@ -160,7 +160,7 @@ class ShootingAlbumTests(ShareCase):
         self.assertTrue(self.shooting()["on"])
 
 
-class MigrationTests(ShareCase):
+class SavedAlbumTests(ShareCase):
     def setUp(self):
         self.old_config = {}
         super().setUp()
@@ -176,60 +176,32 @@ class MigrationTests(ShareCase):
         self.old_config = saved
         self.share = self.make_share()
 
-    def test_a_shooting_folder_switched_off_before_gets_an_album_that_starts_off(self):
-        self.restart_with({"share_folder": False, "share_on": True})
-        albums = self.share.state()["albums"]
-        self.assertEqual([(a["path"], a["on"]) for a in albums], [(str(self.camera_dir), False)])
-        self.assertNotIn("share_folder", self.saved(), "the old switch is read once")
-        self.assertIs(self.saved()["share_on"], True, "other settings stay")
-        self.share.stop()
-        self.share = super().make_share()
-        self.assertFalse(self.share.state()["albums"][0]["on"])
-
-    def test_a_shooting_folder_left_on_gets_an_album_that_is_on(self):
-        self.restart_with({"share_folder": True})
-        self.assertTrue(self.share.state()["albums"][0]["on"])
-        self.assertNotIn("share_folder", self.saved())
-
     def test_an_album_already_on_the_shooting_folder_keeps_working(self):
         old = {"id": "0123abcd", "name": "Studio", "folder": str(self.camera_dir), "secret": "s" * 24}
-        self.restart_with({"share_folder": False, "albums": [old]})
+        self.restart_with({"albums": [old]})
         albums = self.share.state()["albums"]
         self.assertEqual([(a["id"], a["on"], a["shooting"]) for a in albums], [("0123abcd", True, True)])
-        self.assertNotIn("share_folder", self.saved())
 
     def test_a_hand_edited_on_that_is_not_true_or_false_keeps_the_link_switched_off(self):
         odd = {"id": "0123abcd", "name": "Studio", "folder": str(self.camera_dir), "secret": "s" * 24, "on": "false"}
         self.restart_with({"albums": [odd]})
         self.assertEqual([(a["id"], a["on"]) for a in self.share.state()["albums"]], [("0123abcd", False)])
 
-    def test_an_unreadable_entry_stays_in_the_file_when_the_launch_saves(self):
+    def test_an_unreadable_entry_is_skipped_and_the_rest_still_load(self):
         broken = {"id": "0123abcd", "name": "", "folder": str(self.a_dir), "secret": "short"}
-        self.restart_with({"share_folder": True, "albums": [broken]})
-        self.assertIn(broken, self.saved()["albums"], "a hand edit with a typo can still be fixed")
-        self.assertEqual([a["path"] for a in self.share.state()["albums"]], [str(self.camera_dir)])
+        kept = {"id": "4567cdef", "name": "Studio", "folder": str(self.camera_dir), "secret": "s" * 24}
+        self.restart_with({"albums": [broken, kept]})
+        self.assertEqual([a["id"] for a in self.share.state()["albums"]], ["4567cdef"])
 
     def test_another_spelling_of_a_folder_is_the_same_folder(self):
         if not (self.root / "CAMERA").exists():
             self.skipTest("the disk tells upper and lower case apart")
         old = {"id": "0123abcd", "name": "Studio", "folder": str(self.root / "CAMERA"), "secret": "s" * 24}
-        self.restart_with({"albums": [old, {**old, "id": "4567cdef", "folder": str(self.camera_dir), "secret": "t" * 24}]})
+        self.restart_with({"albums": [old]})
         self.assertEqual([(a["id"], a["shooting"]) for a in self.share.state()["albums"]], [("0123abcd", True)])
         self.share.act("on", {})
         for path in ("api/photos", "photos/CAM_0001.JPG", "thumbs/CAM_0001.JPG"):
             self.assertEqual(self.album_get(f"/a/{'s' * 24}/{path}"), 200, path)
-
-    def test_duplicates_in_an_old_config_merge_into_the_oldest_link(self):
-        first = {"id": "0000aaaa", "name": "A cũ", "folder": str(self.a_dir), "secret": "a" * 24}
-        again = {"id": "1111bbbb", "name": "A mới", "folder": str(self.a_dir / ".." / "album-a"), "secret": "b" * 24}
-        shooting = {"id": "2222cccc", "name": "Máy ảnh", "folder": str(self.camera_dir), "secret": "c" * 24}
-        self.restart_with({"albums": [first, shooting, again, {**shooting, "id": "3333dddd", "secret": "d" * 24}]})
-        albums = self.share.state()["albums"]
-        self.assertEqual([a["id"] for a in albums], ["2222cccc", "0000aaaa"])
-        self.assertEqual([a["id"] for a in self.saved()["albums"]], ["0000aaaa", "2222cccc"])
-        self.share.act("on", {})
-        self.assertEqual(self.album_get(f"/a/{'b' * 24}/api/photos"), 403, "the newer duplicate's link is gone")
-        self.assertEqual(self.album_get(f"/a/{'a' * 24}/api/photos"), 200)
 
 
 if __name__ == "__main__":

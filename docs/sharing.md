@@ -13,7 +13,6 @@ Thư mục nhận ảnh, tức thư mục máy ảnh đang gửi vào, tự có 
 - Lần chạy đầu tiên, chương trình tự thêm thư mục nhận ảnh làm album, tên là tên thư mục.
 - Đổi thư mục chụp thì album cũ ở lại thành album thường (có nút **Xóa album**, link không đổi), và thư mục mới được thêm làm album mới với link mới. Người đang xem một album có thư mục không đổi ảnh vẫn ở nguyên ảnh đang mở và chỗ đang cuộn.
 - Mỗi thư mục chỉ có tối đa một album. Thư mục mới đã là album thì album đó thành album của thư mục nhận ảnh, không thêm gì. Thêm album cho thư mục đã có album thì cửa sổ báo "Thư mục này đã là một album".
-- Bản trước có nút **Tắt chia sẻ** riêng cho thư mục nhận ảnh (`share_folder` trong `~/.nikon-tether.json`). Nếu nút đó đang tắt, album tự thêm lúc nâng cấp bắt đầu ở trạng thái tắt, và khóa `share_folder` được xóa. Album đã có sẵn trên thư mục đó giữ nguyên.
 
 Chia sẻ một thư mục khác:
 

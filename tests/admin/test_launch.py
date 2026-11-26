@@ -79,12 +79,14 @@ class AdminLaunchTests(unittest.TestCase):
 
     def test_unusable_saved_preview_cap_names_its_key(self):
         """The cap has no flag, so the message must point at the key to fix in the config file."""
-        self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": 10}))
-        with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.choose_folder") as chooser:
-            with self.assertRaises(SystemExit) as ctx:
-                tether.main(["--http-port", str(free_port())])
-        self.assertIn("preview_cache_mb", str(ctx.exception.code))
-        chooser.assert_not_called()
+        for value in (10, 1048576):
+            with self.subTest(value):
+                self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": value}))
+                with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.choose_folder") as chooser:
+                    with self.assertRaises(SystemExit) as ctx:
+                        tether.main(["--http-port", str(free_port())])
+                self.assertIn("preview_cache_mb", str(ctx.exception.code))
+                chooser.assert_not_called()
 
     def test_unusable_saved_thumb_cap_names_its_key(self):
         """No version saved a thumb cap above 512, so one there was typed by hand and is refused like any other."""
@@ -102,33 +104,6 @@ class AdminLaunchTests(unittest.TestCase):
         results = []
         self.run_main("--http-port", str(http_port), "--no-ftp", while_running=lambda: results.append(get_json(http_port, "/api/admin/settings")[1]["settings"]))
         self.assertEqual((results[0]["thumb_cache_mb"], results[0]["preview_cache_mb"]), (64, 128))
-
-    def test_a_cap_saved_above_the_new_maximum_is_lowered_and_the_launch_goes_on(self):
-        """Older versions allowed previews up to 1048576 MB, and their users must not find the program refusing to start."""
-        self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": 1048576}))
-        http_port = free_port()
-        results = []
-
-        def admin_page():
-            results.append(get_json(http_port, "/api/admin/settings")[1]["settings"])
-            change = {**results[0], "thumb_cache_mb": 256}
-            results.append(post_from_viewer(http_port, "/api/admin/settings", body=json.dumps(change).encode())[0])
-
-        with self.assertLogs(level="WARNING") as logs:
-            self.run_main("--http-port", str(http_port), "--no-ftp", while_running=admin_page)
-        self.assertEqual(results[0]["preview_cache_mb"], 1024, "the dialog shows the cap in force")
-        self.assertEqual(results[1], 200, "the dialog still saves")
-        saved = json.loads(self.config.read_text())
-        self.assertEqual((saved["preview_cache_mb"], saved["thumb_cache_mb"]), (1024, 256), "the lowered cap is written back, so the next launch says nothing")
-        self.assertTrue(any("preview_cache_mb 1048576" in line for line in logs.output), logs.output)
-
-    def test_a_launch_stopped_by_another_setting_leaves_the_old_preview_cap_saved(self):
-        """A launch that refuses to start must not have rewritten the config the user is about to fix."""
-        self.config.write_text(json.dumps({"password": "12345678", "preview_cache_mb": 1048576, "thumb_cache_mb": 9999}))
-        with mock.patch("tether.CONFIG_PATH", self.config), mock.patch("tether.choose_folder") as chooser, self.assertRaises(SystemExit):
-            tether.main(["--http-port", str(free_port())])
-        self.assertEqual(json.loads(self.config.read_text())["preview_cache_mb"], 1048576)
-        chooser.assert_not_called()
 
 
 if __name__ == "__main__":

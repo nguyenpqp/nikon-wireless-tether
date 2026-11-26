@@ -69,8 +69,8 @@ def _album_to_config(album: Album) -> dict:
     return {"id": album.id, "name": album.name, "folder": str(album.folder), "secret": album.secret, "on": album.on}
 
 
-def _new_album(folder: Path, on: bool = True) -> Album:
-    return Album(secrets.token_hex(4), folder_name(folder)[:NAME_MAX], folder, new_secret(), on)
+def _new_album(folder: Path) -> Album:
+    return Album(secrets.token_hex(4), folder_name(folder)[:NAME_MAX], folder, new_secret())
 
 
 def _a_folder(folder: Path) -> Path:
@@ -107,29 +107,15 @@ class Albums:
         albums = [_parse_album(raw) for raw in saved]
         if None in albums:
             log.warning("skipping unreadable albums in %s", config.path)
-        # Written back on every save, so a hand edit with a typo can still be fixed.
-        self._unparsed = [raw for raw, album in zip(saved, albums) if album is None]
-        self._albums: dict[str, Album] = {}
-        self._merged = False
-        for album in albums:
-            # Albums are saved in the order they were added, so the first one on a folder holds its oldest link.
-            if album is None:
-                continue
-            if (first := _for_folder(self._albums.values(), album.folder)) is not None:
-                log.warning("dropping album %s on %s, which repeats album %s on the same folder", album.id, album.folder, first.id)
-                self._merged = True
-            else:
-                self._albums[album.id] = album
+        self._albums = {album.id: album for album in albums if album is not None}
         self._own: dict[str, tuple[PhotoLibrary, FolderWatcher]] = {}
         # Unbounded, since a bounded queue that filled up would drop this one and it would never hear the camera move again.
         self._events = camera.subscribe_unbounded()
         self._thread = threading.Thread(target=self._follow_camera, name="albums", daemon=True)
 
     def start(self) -> None:
-        # Older versions gave the shooting folder its own LAN switch instead of an album; off there means its new album starts off.
-        legacy = self.config.get("share_folder")
         with self._lock:
-            self._keep_shooting_locked(on=legacy is not False, save=self._merged or legacy is not None, drop=("share_folder",))
+            self._keep_shooting_locked()
         self._thread.start()
 
     def stop(self) -> None:
@@ -291,21 +277,19 @@ class Albums:
             raise Refusal(404, "no_album")
         return album
 
-    def _save_locked(self, albums: dict[str, Album], drop: tuple[str, ...] = ()) -> None:
-        self.config.update(albums=[_album_to_config(a) for a in albums.values()] + self._unparsed, drop=drop)
+    def _save_locked(self, albums: dict[str, Album]) -> None:
+        self.config.update(albums=[_album_to_config(a) for a in albums.values()])
         self._albums = albums
 
-    def _keep_shooting_locked(self, on: bool = True, save: bool = False, drop: tuple[str, ...] = ()) -> None:
-        """The folder the camera uploads into always has an album, and never a second one."""
-        albums = self._albums
+    def _keep_shooting_locked(self) -> None:
+        """The folder the camera uploads into always has an album."""
         folder = self.camera.directory
-        if _for_folder(albums.values(), folder) is None:
-            album = _new_album(folder, on)
-            albums = {**albums, album.id: album}
-        elif not save:
+        if _for_folder(self._albums.values(), folder) is not None:
             return
+        album = _new_album(folder)
+        albums = {**self._albums, album.id: album}
         try:
-            self._save_locked(albums, drop)
+            self._save_locked(albums)
         except OSError as err:
             # A launch or a camera move must go on when the settings file is read-only; the next run adds the album again.
             log.warning("cannot save albums to %s: %s", self.config.path, err)

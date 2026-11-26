@@ -22,12 +22,9 @@ class ConfigFile:
         with self._lock:
             return self._data.get(key)
 
-    def update(self, drop: tuple[str, ...] = (), **values) -> None:
-        """drop names keys to delete in the same write."""
+    def update(self, **values) -> None:
         with self._lock:
             self._data.update(values)
-            for key in drop:
-                self._data.pop(key, None)
             partial = self.path.with_name(self.path.name + ".tmp")
             fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             try:

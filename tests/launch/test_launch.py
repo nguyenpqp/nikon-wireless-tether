@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import contextlib
-import errno
 import io
 import json
 import os
@@ -18,7 +17,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.camera.settings import PREVIEW_CACHE_MB, THUMB_CACHE_MB, FtpSettings, Settings  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
 from app.server import servers  # noqa: E402
-from app.system import config as config_module  # noqa: E402
 from app.system.config import ConfigFile  # noqa: E402
 from tests.support import AppCase, SSEClient, make_jpeg, make_read_only, setUpModule  # noqa: E402
 from tether import build_parser, resolve_password  # noqa: E402
@@ -90,22 +88,10 @@ class PasswordTests(unittest.TestCase):
 
     def test_save_reaches_the_disk_before_it_replaces_the_old_file(self):
         """A rename that lands before the contents is what leaves an empty file after a power cut."""
-        calls = mock.Mock(**{"flush.side_effect": config_module._flush_to_disk, "replace.side_effect": os.replace})
-        with mock.patch("app.system.config._flush_to_disk", calls.flush), mock.patch("app.system.config.os.replace", calls.replace):
+        calls = mock.Mock(**{"fsync.side_effect": os.fsync, "replace.side_effect": os.replace})
+        with mock.patch("app.system.config.os.fsync", calls.fsync), mock.patch("app.system.config.os.replace", calls.replace):
             ConfigFile(self.config).update(password="12345678")
-        # The last flush is the folder's, so the rename itself survives.
-        expected = ["flush", "replace"] if os.name == "nt" else ["flush", "replace", "flush"]
-        self.assertEqual([name for name, _, _ in calls.mock_calls], expected)
-
-    def test_a_volume_that_cannot_flush_still_saves_but_a_disk_error_does_not(self):
-        """Some network shares refuse to flush and saved fine before the flush was added; a real I/O error must still fail the save."""
-        refused = (mock.Mock(side_effect=OSError(errno.ENOTSUP, "not supported")), mock.Mock(side_effect=OSError(errno.EINVAL, "invalid")))
-        with mock.patch.object(config_module, "_FLUSHES", refused):
-            ConfigFile(self.config).update(password="12345678")
-        self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678"})
-        with mock.patch.object(config_module, "_FLUSHES", (mock.Mock(side_effect=OSError(errno.EIO, "I/O error")),)), self.assertRaises(OSError):
-            ConfigFile(self.config).update(password="other")
-        self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678"})
+        self.assertEqual([name for name, _, _ in calls.mock_calls], ["fsync", "replace"])
 
     def test_a_password_that_could_not_be_saved_is_written_by_the_next_save_that_works(self):
         """Otherwise a later settings save drops it, the next launch makes a new one, and the camera stops getting in."""
@@ -121,7 +107,7 @@ class PasswordTests(unittest.TestCase):
     def test_a_failed_save_keeps_the_old_file_and_leaves_nothing_beside_it(self):
         self.config.write_text(json.dumps({"password": "12345678"}))
         config = ConfigFile(self.config)
-        with mock.patch("app.system.config._flush_to_disk", side_effect=OSError(5, "I/O error")), self.assertRaises(OSError):
+        with mock.patch("app.system.config.os.fsync", side_effect=OSError(5, "I/O error")), self.assertRaises(OSError):
             config.update(password="other")
         self.assertEqual(json.loads(self.config.read_text()), {"password": "12345678"})
         self.assertEqual(list(self.config.parent.iterdir()), [self.config])

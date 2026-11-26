@@ -297,12 +297,6 @@ class AdminFtpSettingsTests(AdminCase):
         self.assertEqual(self.saved(), {"password": PASSWORD, "last_dir": "/kept", "ftp_port": new_port})
         self.applied.assert_called_once_with(parse_settings({**self.raw, "ftp": {**self.raw["ftp"], "port": new_port}}, True))
 
-    def test_hand_edit_made_while_running_survives_a_save(self):
-        """The README says the config file may be edited by hand; a later save must not put the old contents back."""
-        self.config_path.write_text(json.dumps({**self.saved(), "note": "typed by hand"}))
-        self.assertEqual(self.save({}, {"password": "other-pw"})[0], 200)
-        self.assertEqual(self.saved(), {"password": "other-pw", "last_dir": "/kept", "note": "typed by hand"})
-
     def test_settings_that_cannot_be_saved_still_run_and_the_page_says_so_until_a_resave_writes_them(self):
         """Otherwise the next launch quietly goes back to the old password and the camera stops getting in."""
         with mock.patch.object(ConfigFile, "update", side_effect=PermissionError(13, "read-only")):

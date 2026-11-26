@@ -1,15 +1,11 @@
 from __future__ import annotations
 
-import errno
 import json
 import logging
 import os
 import sys
 import threading
 from pathlib import Path
-
-if sys.platform == "darwin":
-    import fcntl
 
 log = logging.getLogger(__name__)
 
@@ -29,13 +25,6 @@ class ConfigFile:
     def update(self, drop: tuple[str, ...] = (), **values) -> None:
         """drop names keys to delete in the same write."""
         with self._lock:
-            # Re-read so a hand edit made while the program runs survives; an unreadable file keeps what was loaded at launch.
-            try:
-                current = json.loads(self.path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                current = None
-            if isinstance(current, dict):
-                self._data = current
             self._data.update(values)
             for key in drop:
                 self._data.pop(key, None)
@@ -46,46 +35,11 @@ class ConfigFile:
                     json.dump(self._data, f, indent=2)
                     f.flush()
                     # Without it a power cut can keep the rename but not the contents, leaving an empty file.
-                    _flush_to_disk(f.fileno())
+                    os.fsync(f.fileno())
                 os.replace(partial, self.path)
             except BaseException:
                 partial.unlink(missing_ok=True)
                 raise
-        _sync_folder(self.path.parent)
-
-
-def _full_fsync(fd: int) -> None:
-    fcntl.fcntl(fd, fcntl.F_FULLFSYNC)
-
-
-# macOS fsync stops at the drive's own cache, which a power cut also loses.
-_FLUSHES = (_full_fsync, os.fsync) if sys.platform == "darwin" else (os.fsync,)
-# What a volume that cannot flush says, such as some network shares; it saved without a flush before, and still does.
-_UNSUPPORTED = {errno.EINVAL, errno.ENOTSUP, errno.ENOTTY}
-
-
-def _flush_to_disk(fd: int) -> None:
-    for flush in _FLUSHES:
-        try:
-            flush(fd)
-            return
-        except OSError as err:
-            if err.errno not in _UNSUPPORTED:
-                raise
-
-
-def _sync_folder(folder: Path) -> None:
-    """Makes the rename itself survive a power cut; the save already happened, so a failure here is only logged."""
-    if os.name == "nt":
-        return
-    try:
-        fd = os.open(folder, os.O_RDONLY)
-        try:
-            _flush_to_disk(fd)
-        finally:
-            os.close(fd)
-    except OSError as err:
-        log.warning("cannot flush %s to disk: %s", folder, err)
 
 
 def _read(path: Path) -> dict:

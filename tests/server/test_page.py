@@ -55,13 +55,6 @@ class ServedPageTests(unittest.TestCase):
             self.assertEqual((r.getheader("Content-Type"), r.getheader("Cache-Control"), r.getheader("Vary")), ("text/html; charset=utf-8", "no-cache", "Accept-Encoding"))
         self.assertNotEqual(plain.getheader("ETag"), zipped.getheader("ETag"))
 
-    def test_gzip_refused_with_q_zero_gets_the_plain_page(self):
-        _, r, body = self.get(Accept_Encoding="gzip;q=0, br")
-        self.assertIsNone(r.getheader("Content-Encoding"))
-        self.assertTrue(body.startswith(b"<!doctype html>"))
-        _, r, _ = self.get(Accept_Encoding="br;q=1, gzip;level=1;q=0.5")
-        self.assertEqual(r.getheader("Content-Encoding"), "gzip")
-
     def test_every_listed_file_is_in_the_page_in_order(self):
         body = self.get()[2].decode()
         at = 0

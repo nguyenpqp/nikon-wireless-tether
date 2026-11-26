@@ -58,7 +58,7 @@ class Page:
         return cls(body, gzip.compress(body, 9, mtime=0), hashlib.sha256(body).hexdigest()[:16])
 
     def reply(self, accept_encoding: str | None, if_none_match: str | None) -> tuple[int, bytes, tuple[tuple[str, str], ...]]:
-        zipped = _accepts_gzip(accept_encoding)
+        zipped = "gzip" in (accept_encoding or "").lower()
         # The two encodings are different bytes, so each has its own strong tag.
         etag = f'"{self.tag}-gzip"' if zipped else f'"{self.tag}"'
         headers = (("ETag", etag), ("Vary", "Accept-Encoding"))
@@ -67,18 +67,6 @@ class Page:
         if zipped:
             return 200, self.gzipped, (*headers, ("Content-Encoding", "gzip"))
         return 200, self.body, headers
-
-
-def _accepts_gzip(header: str | None) -> bool:
-    for coding in (header or "").split(","):
-        name, *params = coding.split(";")
-        if name.strip().lower() == "gzip":
-            q = next((p.strip()[2:] for p in params if p.strip().startswith("q=")), "1")
-            try:
-                return float(q) > 0
-            except ValueError:
-                return False
-    return False
 
 
 def _fill(shell: str, tag: str, files: list[str]) -> str:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import os
 import shutil
 import sys
@@ -20,8 +21,9 @@ from app.library.watcher import FolderWatcher  # noqa: E402
 from tests.support import AppCase, make_jpeg, setUpModule, temp_cache, wait_until  # noqa: E402
 
 
-# Measured with disk images on macOS: a mount point left behind is another folder on another disk, while a drive
-# attached again after another one keeps its folders' inodes under a new st_dev.
+# A mount point left behind is another folder on another disk, while a drive attached again after another one keeps
+# its folders' inodes under a new st_dev.
+SAME = (0, 0)
 STAND_IN = (1, 1)
 REMOUNTED = (4, 0)
 
@@ -85,13 +87,13 @@ class FolderWatcherTests(unittest.TestCase):
 
     def folder_on(self, *disks: tuple[int, int]):
         """Each stat of the folder reads as moved by the next (st_dev, st_ino) offsets, the last ones for good."""
-        real, offsets = os.stat, list(disks)
+        real, offsets = os.stat, itertools.chain(disks, itertools.repeat(disks[-1]))
 
         def stat(path, *args, **kwargs):
             found = real(path, *args, **kwargs)
-            if not isinstance(path, (str, os.PathLike)) or Path(path) != self.dir:
+            if Path(path) != self.dir:
                 return found
-            dev, ino = offsets.pop(0) if len(offsets) > 1 else offsets[0]
+            dev, ino = next(offsets)
             return os.stat_result((found.st_mode, found.st_ino + ino, found.st_dev + dev, *tuple(found)[3:]))
 
         return mock.patch.object(os, "stat", stat)
@@ -177,7 +179,7 @@ class FolderWatcherTests(unittest.TestCase):
         self.put("DSC_0001.JPG", seed=31)
         self.library.scan()
         (self.dir / "DSC_0001.JPG").unlink()
-        for disks in ([(0, 0), STAND_IN], [STAND_IN, (0, 0)]):
+        for disks in ([SAME, STAND_IN], [STAND_IN, SAME]):
             with self.subTest(disks=disks), self.folder_on(*disks):
                 FolderWatcher(self.library).poll()
             self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])

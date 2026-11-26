@@ -121,15 +121,13 @@ class PasswordTests(unittest.TestCase):
 
 class RestartTests(AppCase):
     def start_over_old_folder(self) -> None:
-        """Stands in for a restart: the folder already holds shots, a note and a thumbnail cache."""
+        """Stands in for a restart: the folder already holds shots and a note."""
         now = time.time()
         for i, name in enumerate(["DSC_0001.JPG", "DSC_0002.JPG", "DSC_0003.jpeg"]):
             path = self.photos_dir / name
             path.write_bytes(make_jpeg(seed=i))
             os.utime(path, (now - 3600 + i, now - 3600 + i))
         (self.photos_dir / "notes.txt").write_text("x")
-        (self.photos_dir / ".thumbs").mkdir()
-        (self.photos_dir / ".thumbs" / "DSC_0001.JPG").write_bytes(make_jpeg(seed=9))
         self.library.scan()
 
     def api(self) -> list[dict]:

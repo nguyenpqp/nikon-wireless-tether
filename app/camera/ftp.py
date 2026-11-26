@@ -22,8 +22,6 @@ log = logging.getLogger(__name__)
 
 # e: cwd, l: list/size, w: store. No delete, rename, append or retrieve.
 _PERMISSIONS = "elw"
-# Older versions cached renditions in these folders beside the photos, and they are left there for the user to remove.
-_CACHE_DIRS = {".thumbs", ".previews"}
 FTP_CONNECTIONS = 64
 FTP_CONNECTIONS_PER_IP = 8
 # The password may be as short as 4 digits, since the camera's keypad makes long ones slow to type.
@@ -184,26 +182,7 @@ class _TetherHandler(FTPHandler):
         except Exception:
             self.handle_error()
 
-    def _in_cache(self, path) -> bool:
-        # Relative to the session's own root, not the library's current folder: a camera still logged in from
-        # before a folder switch could otherwise plant thumbnails or previews in the old folder, served again on switching back.
-        # realpath expands short names; Windows also ignores case and trailing dots or spaces, macOS ignores case.
-        try:
-            relative = os.path.relpath(os.path.realpath(path), os.path.realpath(self.fs.root))
-        except ValueError:
-            return False
-        return any(part.lower().rstrip(". ") in _CACHE_DIRS for part in relative.split(os.sep))
-
-    def _refuse_cache(self, path) -> bool:
-        if not self._in_cache(path):
-            return False
-        self._restart_position = 0
-        self.respond("550 Cache folder is read-only.")
-        return True
-
     def ftp_STOR(self, file, mode="w"):
-        if self._refuse_cache(file):
-            return None
         if self._restart_position:
             # A dropped upload is deleted, so there is never a partial to resume, and REST would rewrite a served photo in place.
             self._restart_position = 0
@@ -218,22 +197,6 @@ class _TetherHandler(FTPHandler):
             if not (is_photo_name(path.name) and _removed_empty_leftover(path, self.started_at)):
                 file = str(unused_path(path))
         return super().ftp_STOR(file, mode)
-
-    def ftp_STOU(self, line):
-        target = self.fs.ftp2fs(line or self.fs.cwd)
-        if self._refuse_cache(target):
-            return None
-        return super().ftp_STOU(line)
-
-    def ftp_MKD(self, path):
-        if self._refuse_cache(path):
-            return None
-        return super().ftp_MKD(path)
-
-    def ftp_CWD(self, path):
-        if self._refuse_cache(path):
-            return None
-        return super().ftp_CWD(path)
 
     def on_file_received(self, file):
         path = Path(file)

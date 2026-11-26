@@ -5,7 +5,6 @@ import http.client
 import re
 import io
 import json
-import os
 import socket
 import struct
 import sys
@@ -20,8 +19,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.library.model import RENDITIONS  # noqa: E402
 from tests.support import AppCase, SSEClient, make_jpeg, setUpModule, wait_until  # noqa: E402
 
-
-OLD_CACHE_FOLDERS = (".thumbs", ".previews")
 
 class CameraUploadTests(AppCase):
     def test_upload_reaches_browser_with_exif_and_images(self):
@@ -177,37 +174,6 @@ class FtpIntegrityTests(AppCase):
         self.upload(ftp, name, payload)
         self.assertTrue(wait_until(lambda: self.library.has(name)))
         return payload
-
-    def test_cache_folders_older_versions_left_cannot_be_written_or_entered(self):
-        """Older versions served a thumb or preview from these folders, and they stay for the user to remove, so the camera must not fill them."""
-        ftp = self.connect_ftp()
-        self.add_photo(ftp)
-        for folder in OLD_CACHE_FOLDERS:
-            with self.subTest(folder):
-                (self.photos_dir / folder).mkdir()
-                (self.photos_dir / folder / "DSC_0001.JPG").write_bytes(b"left by an older version")
-                targets = [f"{folder}/DSC_0001.JPG", f"/{folder}/DSC_0001.JPG", f"sub/../{folder}/DSC_0001.JPG"]
-                if os.name == "nt":
-                    targets += [f"{folder.upper()}/DSC_0001.JPG", f"{folder}./DSC_0001.JPG"]
-                for target in targets:
-                    with self.subTest(target):
-                        with self.assertRaises(ftplib.error_perm) as ctx:
-                            self.upload(ftp, target, b"planted")
-                        self.assertTrue(str(ctx.exception).startswith("550"))
-                with self.assertRaises(ftplib.error_perm):
-                    ftp.sendcmd(f"STOU {folder}/x")
-                with self.assertRaises(ftplib.error_perm):
-                    ftp.cwd(folder)
-                self.assertEqual(sorted(p.name for p in (self.photos_dir / folder).iterdir()), ["DSC_0001.JPG"])
-                self.assertEqual((self.photos_dir / folder / "DSC_0001.JPG").read_bytes(), b"left by an older version")
-
-    def test_cache_folders_older_versions_used_cannot_be_created(self):
-        ftp = self.connect_ftp()
-        for folder in OLD_CACHE_FOLDERS:
-            with self.subTest(folder):
-                with self.assertRaises(ftplib.error_perm):
-                    ftp.mkd(folder)
-                self.assertFalse((self.photos_dir / folder).exists())
 
     def test_resume_never_rewrites_a_photo_already_in_the_library(self):
         """REST + STOR overwrites bytes in place, which would swap a shot the viewer already shows."""

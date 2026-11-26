@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ftplib
 import json
 import os
 import sys
@@ -151,37 +150,6 @@ class FolderSwitchTests(AppCase):
         self.assertNotEqual((self.other / "DSC_0100.JPG").read_bytes(), clash, "the earlier shot must survive")
         self.assertEqual([p.name for p in self.photos_dir.iterdir() if p.is_file()], [])
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG", "DSC_0200.JPG", "DSC_0100-1.JPG"])
-
-    def test_old_session_cannot_write_into_the_cache_folders_older_versions_left(self):
-        """The user removes those folders by hand, and a camera writing into them would hide photos there from the user."""
-        ftp = self.connect_ftp()
-        self.upload(ftp, "DSC_0001.JPG", make_jpeg(seed=1))
-        self.assertTrue(wait_until(lambda: self.library.has("DSC_0001.JPG")))
-        old_thumbs = self.photos_dir / ".thumbs"
-        old_thumbs.mkdir()
-        (old_thumbs / "DSC_0001.JPG").write_bytes(b"old thumb")
-        before = sorted(p.name for p in old_thumbs.iterdir())
-        old_preview = self.photos_dir / ".previews" / "DSC_0001.JPG"
-        old_preview.parent.mkdir()
-        old_preview.write_bytes(b"old preview")
-        preview = old_preview.read_bytes()
-        self.chooser.return_value = self.other
-        self.assertEqual(self.choose()[0], 200)
-
-        targets = [".thumbs/DSC_0001.JPG", ".thumbs/x.jpg", "/.thumbs/x.jpg", ".previews/DSC_0001.JPG", "/.previews/x.jpg"]
-        if os.name == "nt":
-            targets += [".THUMBS/x.jpg", ".thumbs./x.jpg", ".thumbs /x.jpg", ".PREVIEWS/x.jpg", ".previews./x.jpg"]
-        for target in targets:
-            with self.subTest(target):
-                with self.assertRaises(ftplib.error_perm) as ctx:
-                    self.upload(ftp, target, b"planted")
-                self.assertTrue(str(ctx.exception).startswith("550"))
-        for folder in (".thumbs", ".previews"):
-            with self.assertRaises(ftplib.error_perm):
-                ftp.cwd(folder)
-        self.assertEqual(sorted(p.name for p in old_thumbs.iterdir()), before)
-        self.assertEqual(sorted(p.name for p in old_preview.parent.iterdir()), ["DSC_0001.JPG"])
-        self.assertEqual(old_preview.read_bytes(), preview)
 
     def test_truncated_upload_from_an_old_session_leaves_nothing_behind(self):
         ftp = self.connect_ftp()

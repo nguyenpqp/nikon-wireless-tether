@@ -146,12 +146,7 @@ class RenditionCache:
             for kind in RENDITIONS:
                 with self._lock:
                     cap = self._caps[kind]
-                try:
-                    total = self._trim_kind(kind, cap, favoured).bytes
-                except BaseException:
-                    with self._lock:
-                        self._known[kind] = None
-                    raise
+                total = self._trim_kind(kind, cap, favoured).bytes
                 with self._lock:
                     self._known[kind] = total
 

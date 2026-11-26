@@ -234,6 +234,35 @@ class RenditionCacheTests(AppCase):
             self.assertTrue(wait_until(lambda: rendered and not cache._trimming))
         self.assertEqual(trim.call_count, 1)
 
+    def test_renditions_made_during_a_trim_that_fails_are_counted_by_another(self):
+        """A failed pass stores no total, so renders that land during it must still start another pass once they pass the cap."""
+        other = self.root / "other"
+        names = self.seed(other, [f"OTH_{i:04d}.JPG" for i in range(6)], seed=40)
+        library = self.other_library(other)
+        cache = library.cache
+        for name in names[:3]:
+            with library.rendition(library.path(name), THUMB):
+                pass
+        cap = cache.usage()[THUMB].bytes * 3 // 2
+        cache.set_caps({THUMB: cap})
+        self.assertTrue(wait_until(lambda: not cache._trimming), "the trim set_caps started is still running")
+        listed, failed = cache._listed, []
+
+        def failing_after_renders(kind):
+            found = listed(kind)
+            if kind is THUMB and not failed:
+                failed.append(True)
+                for name in names[3:]:
+                    with library.rendition(library.path(name), THUMB):
+                        pass
+                raise OSError("the disk went away")
+            return found
+
+        with mock.patch.object(cache, "_listed", failing_after_renders), self.assertLogs("app.library.cache", "ERROR"):
+            cache.set_caps({THUMB: cap})
+            self.assertTrue(wait_until(lambda: failed and not cache._trimming))
+        self.assertLessEqual(cache.usage()[THUMB].bytes, cap)
+
     def test_a_render_that_cannot_be_written_leaves_no_partial_file(self):
         """A full disk fails a write halfway, and a partial file is in no count, so it would hold space past the cap."""
         other = self.root / "other"

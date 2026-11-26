@@ -101,7 +101,7 @@ class AdminLaunchTests(unittest.TestCase):
         http_port = free_port()
         results = []
         self.run_main("--http-port", str(http_port), "--no-ftp", while_running=lambda: results.append(get_json(http_port, "/api/admin/settings")[1]["settings"]))
-        self.assertEqual((results[0]["thumb_cache_mb"], results[0]["preview_cache_mb"]), (128, 256))
+        self.assertEqual((results[0]["thumb_cache_mb"], results[0]["preview_cache_mb"]), (64, 128))
 
     def test_a_cap_saved_above_the_new_maximum_is_lowered_and_the_launch_goes_on(self):
         """Older versions allowed previews up to 1048576 MB, and their users must not find the program refusing to start."""

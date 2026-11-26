@@ -127,10 +127,10 @@ Mỗi loại là một `Rendition(dir, size, quality, cap, max_bytes)`:
 
 | Hằng | `dir` | Cạnh dài | Chất lượng đầu | `cap` (mọi thư mục cộng lại) | `max_bytes` (mỗi file) |
 | --- | --- | --- | --- | --- | --- |
-| `THUMB` | `thumbs` | 320 | 82 | 128 MiB, đổi bằng `thumb_cache_mb` (32 đến 512) | 15.000 |
-| `PREVIEW` | `previews` | 1500 | 85 | 256 MiB, đổi bằng `preview_cache_mb` (100 đến 1024) | 200.000 |
+| `THUMB` | `thumbs` | 320 | 82 | 64 MiB, đổi bằng `thumb_cache_mb` (32 đến 512) | 15.000 |
+| `PREVIEW` | `previews` | 1500 | 85 | 128 MiB, đổi bằng `preview_cache_mb` (100 đến 1024) | 200.000 |
 
-Đo trên 28 ảnh máy ảnh thật (24 ảnh Z5II, 4 ảnh 10 MB khác), ảnh thu nhỏ trung bình khoảng 8,6 KB và ảnh xem trước khoảng 113 KB. Nên 128 MiB chứa khoảng 15.000 ảnh thu nhỏ và 256 MiB chứa khoảng 2.300 ảnh xem trước. Mức nhỏ nhất của ảnh thu nhỏ (32 MiB) vẫn giữ hơn 2.000 ảnh sau một lượt trim, kể cả khi mọi file to tới `max_bytes`, nên đủ cho 500 ảnh mới nhất mà `Prerenderer` làm sẵn. `max_bytes` là giới hạn mỗi file, không phải số file, nên không đổi theo mức.
+Đo trên 28 ảnh máy ảnh thật (24 ảnh Z5II, 4 ảnh 10 MB khác), ảnh thu nhỏ trung bình khoảng 8,6 KB và ảnh xem trước khoảng 113 KB. Nên 64 MiB chứa khoảng 7.500 ảnh thu nhỏ và 128 MiB chứa khoảng 1.150 ảnh xem trước. Mức nhỏ nhất của ảnh thu nhỏ (32 MiB) vẫn giữ hơn 2.000 ảnh sau một lượt trim, kể cả khi mọi file to tới `max_bytes`, nên đủ cho 500 ảnh mới nhất mà `Prerenderer` làm sẵn. `max_bytes` là giới hạn mỗi file, không phải số file, nên không đổi theo mức.
 
 Cách làm một file (`PhotoLibrary._render`, `_encoded`):
 

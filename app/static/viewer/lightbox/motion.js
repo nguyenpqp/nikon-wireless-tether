@@ -45,14 +45,14 @@ function slide(by, { quick = false } = {}) {
 }
 
 // Only the leaving photo fades, on top, so the grid under the lightbox never shows through both.
-function flipTo(i, { quick = false, previewFirst = false } = {}) {
+function flipTo(i, { quick = false } = {}) {
   // A photo still held behind the one leaving was never on screen, so a step from it does not slide.
   const held = moving?.held;
   cut();
   const flipping = held || performance.now() - shownAt < MOTION_MS;
   const hold = !quick && !flipping && !img.hidden && view.w && state.photos[i] && (i !== state.current || !showing);
   if (hold) cover(img.src);
-  select(i, { previewFirst });
+  select(i, { previewFirst: true });
   if (hold && view.w) holdPeek();
   else hidePeek();
 }

@@ -76,14 +76,14 @@ function showImage(p, { previewFirst = false } = {}) {
     });
     const cached = await fullCached(p);
     if (showing !== shown) return;
-    // A strip pick changes photo on the preview, since holding for a 24 MP decode reads as a slow click.
+    // A flip changes photo on the preview, since holding for a 24 MP decode reads as a slow key press or click.
     if (cached && !previewFirst) {
       shown.previewDone = true;
       loadFull(shown);
       warmNeighbours(p);
       return;
     }
-    // Held on the old photo until the preview lands, so a strip pick never shows a thumbnail before a cached original.
+    // Held on the old photo until the preview lands, so a flip never shows a thumbnail before a cached original.
     if (!cached || shown.sharpness) letGo();
     sharpen(shown, previewUrl(p), 1, (ok) => {
       shown.previewDone = true;

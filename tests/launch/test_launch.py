@@ -93,17 +93,6 @@ class PasswordTests(unittest.TestCase):
             ConfigFile(self.config).update(password="12345678")
         self.assertEqual([name for name, _, _ in calls.mock_calls], ["fsync", "replace"])
 
-    def test_a_password_that_could_not_be_saved_is_written_by_the_next_save_that_works(self):
-        """Otherwise a later settings save drops it, the next launch makes a new one, and the camera stops getting in."""
-        folder = self.config.parent
-        make_read_only(self, folder)
-        config = ConfigFile(self.config)
-        with self.assertLogs(level="WARNING"):
-            password = resolve_password(None, config)
-        os.chmod(folder, 0o755)
-        config.update(http_port=8081)
-        self.assertEqual(json.loads(self.config.read_text()), {"password": password, "http_port": 8081})
-
     def test_a_failed_save_keeps_the_old_file_and_leaves_nothing_beside_it(self):
         self.config.write_text(json.dumps({"password": "12345678"}))
         config = ConfigFile(self.config)

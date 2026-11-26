@@ -24,12 +24,12 @@ class ConfigFile:
 
     def update(self, **values) -> None:
         with self._lock:
-            self._data.update(values)
+            data = {**self._data, **values}
             partial = self.path.with_name(self.path.name + ".tmp")
             fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(self._data, f, indent=2)
+                    json.dump(data, f, indent=2)
                     f.flush()
                     # Without it a power cut can keep the rename but not the contents, leaving an empty file.
                     os.fsync(f.fileno())
@@ -37,6 +37,7 @@ class ConfigFile:
             except BaseException:
                 partial.unlink(missing_ok=True)
                 raise
+            self._data = data
 
 
 def save_or_warn(config: ConfigFile, **values) -> bool:

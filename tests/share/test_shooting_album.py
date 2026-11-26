@@ -126,6 +126,15 @@ class ShootingAlbumTests(ShareCase):
             self.assertEqual(status, 403)
             self.assertIn("Link này không dùng được nữa".encode(), body, "only an album that can come back says it is off")
 
+    def test_a_new_link_that_could_not_be_saved_is_not_saved_by_a_later_save(self):
+        """The page said nothing changed, so the link already sent out must still open after a restart."""
+        album = self.shooting()
+        with mock.patch("app.system.config.os.fsync", side_effect=OSError(5, "I/O error")):
+            self.assertEqual(self.act("albums/link", {"id": album["id"]}), (500, {"error": "unsaved"}))
+        self.assertEqual(self.act("on")[0], 200)
+        self.assertEqual(self.album_get(f"/a/{album['secret']}/api/photos"), 200)
+        self.assertEqual([a["secret"] for a in self.saved()["albums"]], [album["secret"]])
+
     def test_the_shooting_album_cannot_be_removed(self):
         album = self.shooting()
         self.assertEqual(self.act("albums/remove", {"id": album["id"]}), (409, {"error": "shooting"}))

@@ -61,7 +61,7 @@ Hộp thoại trên macOS chưa được thử.
 
 ### Mật khẩu FTP và các cài đặt khác
 
-Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-tether.json` (khóa `password`). Lần chạy đầu file chưa có thì chương trình tự tạo mật khẩu ngẫu nhiên 8 chữ số, lưu vào đó và in ra khi khởi động. Nhờ vậy profile trong máy ảnh vẫn dùng được sau mỗi lần khởi động lại. Có thể sửa file đó, đổi trên trang quản trị, hoặc truyền `--password` để tự đặt.
+Nếu không có `--password`, mật khẩu FTP được đọc từ `~/.nikon-tether.json` (khóa `password`). Lần chạy đầu file chưa có thì chương trình tự tạo mật khẩu ngẫu nhiên 8 chữ số, lưu vào đó và in ra khi khởi động. Nhờ vậy profile trong máy ảnh vẫn dùng được sau mỗi lần khởi động lại. Có thể sửa file đó khi chương trình đã tắt, đổi trên trang quản trị, hoặc truyền `--password` để tự đặt.
 
 Nếu không ghi được `~/.nikon-tether.json` (thư mục nhà chỉ cho đọc), chương trình vẫn chạy với các giá trị của lần này và in cảnh báo trong log. Lần chạy sau không nhớ chúng, nên mật khẩu tự tạo sẽ khác và phải sửa lại profile trong máy ảnh. Bấm **Đổi thư mục** lúc đó thì trang báo rằng lần chạy sau sẽ không nhớ thư mục mới.
 

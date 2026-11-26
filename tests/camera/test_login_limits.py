@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import ftplib
 import socket
 import sys
@@ -100,12 +101,24 @@ class FtpLoginLimitTests(unittest.TestCase):
         self.assertEqual(len(logs.records), 1, logs.output)
         self.assertIn("127.0.0.1", logs.output[0])
 
+    def test_a_session_that_never_logs_in_gives_its_place_back(self):
+        """Sessions that never log in would otherwise each hold one of the camera's connections for five minutes."""
+        self.enterContext(mock.patch("app.camera.ftp.LOGIN_SECONDS", 0.3))
+        silent = self.connect()
+        camera = self.connect()
+        camera.login(USER, PASSWORD)
+        time.sleep(0.6)
+        with self.assertRaises(ftplib.error_temp) as ctx:
+            silent.voidcmd("NOOP")
+        self.assertTrue(str(ctx.exception).startswith("421"))
+        self.assertTrue(camera.voidcmd("NOOP").startswith("200"), "a logged-in camera is left alone")
+
     def test_a_session_cut_off_while_its_wrong_password_waits_stays_gone(self):
         """pyftpdlib parks a session while it delays a wrong password's reply, then puts it back unasked.
         Put back after being cut off, it would take the descriptor of the camera that connected meanwhile."""
         self.ftp.stop()
         self.serve(auth_failed_timeout=0.5)
-        with mock.patch.object(ftp_module._TetherHandler, "timeout", 0.2):
+        with mock.patch("app.camera.ftp.LOGIN_SECONDS", 0.2):
             late = self.connect()
         late.sendcmd(f"USER {USER}")
         # Made now, so the descriptor freed by the cut goes to the camera's accepted connection, not to this socket.
@@ -122,6 +135,24 @@ class FtpLoginLimitTests(unittest.TestCase):
         time.sleep(0.4)
         camera.login(USER, PASSWORD)
         self.assertTrue(camera.voidcmd("NOOP").startswith("200"))
+
+    def test_sessions_that_never_read_their_replies_still_give_their_places_back(self):
+        """Waiting for queued replies to go out would let a client that never reads them keep its place for good."""
+        self.enterContext(mock.patch("app.camera.ftp.LOGIN_SECONDS", 0.3))
+        with mock.patch.multiple("app.camera.ftp", FTP_CONNECTIONS=3, FTP_CONNECTIONS_PER_IP=0):
+            self.ftp.stop()
+            self.serve(auth_failed_timeout=0)
+        for _ in range(2):
+            sock = socket.socket()
+            self.addCleanup(sock.close)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1024)
+            sock.connect(("127.0.0.1", self.ftp.port))
+            sock.setblocking(False)
+            with contextlib.suppress(BlockingIOError):
+                for _ in range(3000):
+                    sock.send(b"HELP\r\n")
+        time.sleep(0.8)
+        self.assertEqual(self.login(PASSWORD), "230")
 
 
 if __name__ == "__main__":

@@ -218,7 +218,7 @@ Thư mục nhận ảnh là một `Album` thường. `Albums` không lưu album 
 Mỗi thư mục có tối đa một album, và chỉ `Albums` giữ quy tắc này, bằng `_for_folder`:
 
 - `add` từ chối thư mục đã có album (`409 duplicate`).
-- `_keep_shooting_locked` thêm album cho `camera.directory` khi nó chưa có. `start` gọi nó lúc khởi động, `_camera_moved` gọi sau mỗi `FolderChanged`. Ghi file cấu hình lỗi thì album vẫn có cho lần chạy đó, để khởi động hay đổi thư mục không dừng.
+- `_keep_shooting_locked` thêm album cho `camera.directory` khi nó chưa có và thư mục vẫn còn (`camera.missing` là false). `start` gọi nó lúc khởi động, `_camera_moved` gọi sau mỗi `FolderChanged`. Ghi file cấu hình lỗi thì album vẫn có cho lần chạy đó, để khởi động hay đổi thư mục không dừng.
 - Đổi tên, đổi link, bật tắt không đổi `folder`, nên không tạo được album trùng.
 - `remove` từ chối album của thư mục nhận ảnh (`409 shooting`), vì máy ảnh vẫn gửi vào đó và `_camera_moved` sẽ chỉ tạo lại một album với link mới.
 - `relocate` từ chối thư mục đã có album khác (`409 duplicate`) và album của thư mục nhận ảnh (`409 shooting`), vì thư mục đó đi theo máy ảnh.

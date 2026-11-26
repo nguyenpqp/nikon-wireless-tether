@@ -29,8 +29,6 @@ FAILED_LOGINS = 10
 LOCKOUT_SECONDS = 600
 # A guesser who cycles through more addresses than this loses the oldest counts first.
 LOCKOUT_ADDRESSES = 4096
-# The camera logs in right after it connects; a session that has not is only holding one of the connections.
-LOGIN_SECONDS = 30
 
 
 @dataclass(frozen=True)
@@ -107,13 +105,6 @@ class _TetherHandler(FTPHandler):
         if self._refuse_locked():
             return
         super().handle()
-        self.call_later(LOGIN_SECONDS, self._end_unauthenticated)
-
-    def _end_unauthenticated(self):
-        if not self.authenticated:
-            self.respond("421 Login timed out.")
-            # Not close_when_done: a client that never reads would keep its queued replies, and the session, for good.
-            self.close()
 
     def add_channel(self, map=None, events=None):
         # pyftpdlib parks a session while it delays a wrong password's reply, then puts it back without checking it is still open.

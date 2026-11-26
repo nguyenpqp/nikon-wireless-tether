@@ -17,7 +17,7 @@ Mỗi ảnh có một `index`, là thứ tự của nó trong thư mục tính t
    "photos": [{"index": 9999, "name": "DSC_9999.JPG", "taken": 1794988987.22, "version": "1794988990123456789-10483210", "bytes": 10483210}]}
   ```
 
-  `taken` là giờ chụp tính bằng giây Unix, hoặc giờ sửa file khi ảnh không có giờ chụp. Trang hiện nó trên thanh ảnh. `version` là một chuỗi đổi mỗi khi file đổi (nó ghép mtime tính bằng nano giây và cỡ file). Trong lúc chạy, server chỉ thấy một file đổi khi cỡ của nó đổi; file sửa mà giữ nguyên cỡ có `version` và chỗ mới từ lần lập danh sách sau. Trang thêm nó vào URL ảnh (`?v=`) để trình duyệt giữ ảnh trong cache. Ngoài giờ chụp, danh sách không có EXIF.
+  `taken` là giờ chụp tính bằng giây Unix, hoặc giờ sửa file khi ảnh không có giờ chụp. Trang hiện nó trên thanh ảnh. `version` là một chuỗi đổi mỗi khi file đổi (nó ghép mtime tính bằng nano giây và cỡ file). Trong lúc chạy, server thấy một file đổi khi mtime hoặc cỡ của nó đổi. Trang thêm nó vào URL ảnh (`?v=`) để trình duyệt giữ ảnh trong cache. Ngoài giờ chụp, danh sách không có EXIF.
 - `GET /api/photos?name=<tên>&name=<tên>…`: các ảnh có những tên đó trong danh sách hiện tại, ảnh cũ trước, cùng `epoch`, `total` và `id` (như `id` của `GET /api/folder`, đọc cùng lúc với danh sách). Tên không có trong danh sách thì bị bỏ qua. Tối đa 100 tên, quá thì `400`. Trang dùng route này để tìm các ảnh đã thích chưa tải, và để giữ ảnh đang mở và chỗ cuộn khi danh sách của cùng thư mục được lập lại:
 
   ```json

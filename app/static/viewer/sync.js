@@ -87,10 +87,9 @@ function queueInsert(d) {
   insertTimer ||= setTimeout(applyInserts, INSERT_MS);
 }
 
-// A sync's listing can predate the later held inserts, so those stay held.
-function applyInserts(to) {
+function applyInserts(through) {
   const from = inserts.findIndex((d) => d.epoch === state.epoch);
-  const end = inserts.findIndex((d) => d.next_epoch === to) + 1 || inserts.length;
+  const end = inserts.findIndex((d) => d.next_epoch === through) + 1 || inserts.length;
   const batch = from < 0 ? [] : inserts.slice(from, end);
   inserts = inserts.slice(end);
   if (!inserts.length) {
@@ -187,7 +186,6 @@ function usePlace({ epoch, shown, anchors, at }) {
 }
 
 // One at a time: a busy server's retries can outlast a resync or a reconnect, which would ask for the same lists beside them.
-// A call while one is in flight may carry news that listing predates, so one more follows it.
 let syncing = null;
 let syncAgain = false;
 function sync() {
@@ -208,7 +206,6 @@ async function syncNow() {
     do {
       asked = state.epoch;
       [folder, page] = await Promise.all([getJson("api/folder"), getJson(`api/photos?limit=${PAGE}`)]);
-      // Inserts held meanwhile may lead to the listing that came back, which then needs no relist.
       if (inserts.some((d) => d.next_epoch === page.epoch)) applyInserts(page.epoch);
       place = page.epoch === state.epoch ? null : await findPlace(folder);
       // A delete or a folder change landed while this was in flight, so the folder may be stale too;

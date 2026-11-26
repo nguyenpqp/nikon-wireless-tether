@@ -21,9 +21,10 @@ from app.library.watcher import FolderWatcher  # noqa: E402
 from tests.support import AppCase, make_jpeg, setUpModule, temp_cache, wait_until  # noqa: E402
 
 
-SAME = (0, 0)
-LEFT_MOUNT_POINT = (1, 1)
-REMOUNTED = (4, 0)
+SAME = (0, 0, 0)
+LEFT_MOUNT_POINT = (1, 1, 1)
+REMOUNTED = (4, 0, 0)
+OTHER_DRIVE = (4, 0, 1)
 
 
 class FolderWatcherTests(unittest.TestCase):
@@ -83,15 +84,15 @@ class FolderWatcherTests(unittest.TestCase):
         os.utime(path, (time.time() - age,) * 2)
         return path
 
-    def folder_on(self, *offsets_per_stat: tuple[int, int]):
+    def folder_on(self, *offsets_per_stat: tuple[int, int, int]):
         real, offsets = os.stat, itertools.chain(offsets_per_stat, itertools.repeat(offsets_per_stat[-1]))
 
         def stat(path, *args, **kwargs):
             found = real(path, *args, **kwargs)
             if Path(path) != self.dir:
                 return found
-            dev, ino = next(offsets)
-            return os.stat_result((found.st_mode, found.st_ino + ino, found.st_dev + dev, *tuple(found)[3:]))
+            dev, ino, birth = next(offsets)
+            return os.stat_result((found.st_mode, found.st_ino + ino, found.st_dev + dev, *tuple(found)[3:]), {"st_birthtime": found.st_birthtime + birth})
 
         return mock.patch.object(os, "stat", stat)
 
@@ -171,6 +172,21 @@ class FolderWatcherTests(unittest.TestCase):
             watcher.poll()
             watcher.poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG", "DSC_0101.JPG"], "the next shot lands in the mount point")
+
+    def test_another_drive_whose_folder_has_the_same_inode_keeps_the_listing(self):
+        """Inodes are numbered per drive, so the first folder made on two drives of one kind has the same one."""
+        self.put("DSC_0001.JPG", seed=31)
+        self.library.scan()
+        renditions = self.rendered("DSC_0001.JPG")
+        unplugged = self.dir.parent / f"{self.dir.name}-unplugged"
+        unplugged.mkdir()
+        self.addCleanup(shutil.rmtree, unplugged)
+        shutil.move(self.dir / "DSC_0001.JPG", unplugged / "DSC_0001.JPG")
+
+        with self.folder_on(OTHER_DRIVE):
+            FolderWatcher(self.library).poll()
+        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
+        self.assertTrue(all(r.exists() for r in renditions))
 
     def test_share_that_drops_or_returns_while_the_poll_reads_it_keeps_the_listing(self):
         self.put("DSC_0001.JPG", seed=31)

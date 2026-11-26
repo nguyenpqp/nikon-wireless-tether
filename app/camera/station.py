@@ -231,7 +231,7 @@ class Station:
         return not changed or save_or_warn(self.config, **changed)
 
     def _swap_ftp(self, old: FtpSettings, new: FtpSettings) -> None:
-        stopped = self._ftp_down
+        stopped = self._ftp_down or self.ftp is None
         if new.port == old.port and not stopped:
             # The same port cannot be bound twice, so the old server goes first and comes back if the new one fails.
             self._stop_ftp()

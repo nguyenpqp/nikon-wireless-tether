@@ -11,7 +11,7 @@ from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
 from tests.admin.case import AdminCase  # noqa: E402
 from tests.share.case import write_photos  # noqa: E402
-from tests.support import SSEClient, get_json, next_camera, post_from_viewer, refused, setUpModule  # noqa: E402
+from tests.support import USER, SSEClient, free_port, get_json, next_camera, post_from_viewer, refused, setUpModule  # noqa: E402
 
 
 class ReceiveFolderMissingTests(AdminCase):
@@ -78,6 +78,31 @@ class ReceiveFolderMissingTests(AdminCase):
         self.assertEqual((status, body["missing"], body["path"]), (200, False, str(other.resolve())))
         self.login(self.ftp_port).voidcmd("NOOP")
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0100.JPG"])
+
+    def save_during_thu_lai(self, ftp_change: dict) -> tuple[int, dict]:
+        """Thử lại clears the loss before its hook brings FTP back, so a save from the page can land in between."""
+        self.unplug()
+        self.away.rename(self.photos)
+        bring_back = self.library.on_missing
+        saved = []
+
+        def hook(missing: bool) -> None:
+            saved.append(self.save({}, ftp_change))
+            bring_back(missing)
+
+        self.library.on_missing = hook
+        self.assertEqual(self.retry(), 200)
+        return saved[0]
+
+    def test_new_ftp_settings_saved_during_thu_lai_run_on_the_same_port(self):
+        self.assertEqual(self.save_during_thu_lai({"password": "other-pw"})[0], 200)
+        self.login(self.ftp_port, USER, "other-pw").voidcmd("NOOP")
+
+    def test_new_ftp_settings_saved_during_thu_lai_run_on_a_new_port(self):
+        new_port = free_port()
+        self.assertEqual(self.save_during_thu_lai({"password": "other-pw", "port": new_port})[0], 200)
+        self.login(new_port, USER, "other-pw").voidcmd("NOOP")
+        self.assertTrue(refused(self.ftp_port))
 
     def test_ftp_settings_wait_for_the_folder_and_other_settings_do_not(self):
         """pyftpdlib needs the folder to start, so new FTP settings would only fail."""

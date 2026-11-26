@@ -32,6 +32,7 @@ class FolderOpenTests(AppCase):
 
     def test_opens_the_folder_in_use_after_a_switch(self):
         other = self.root / "shoot2"
+        other.mkdir()
         self.library.switch(other)
         self.assertEqual(self.open()[0], 204)
         self.opener.assert_called_once_with(other)

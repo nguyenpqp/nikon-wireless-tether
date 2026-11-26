@@ -87,14 +87,14 @@ class PhotoApi:
                 if not self._within_album(path):
                     raise KeyError(name)
                 if kind is None:
-                    file = serving.enter_context(library.open(path))
+                    file = serving.enter_context(path.open("rb"))
                 else:
                     rendered = serving.enter_context(library.rendition(path, kind, self._client_gone))
                     file = serving.enter_context(rendered.open("rb"))
             except Abandoned:
                 self.close_connection = True
                 return
-            except KeyError:
+            except (KeyError, FileNotFoundError):
                 self._send(404, b"not found", "text/plain")
                 return
             except Unreadable:

@@ -52,7 +52,7 @@ header {
 #status:not([data-state="off"]) #status-text { display: none; }
 #camera { display: flex; align-items: center; gap: 6px; transition: opacity 0.2s; }
 #camera .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
-#camera:is([data-state="login_failed"], [data-state="ftp_down"]) { color: var(--warn); }
+#camera:is([data-state="login_failed"], [data-state="ftp_down"], [data-state="folder_missing"]) { color: var(--warn); }
 #status[data-state="off"] #camera { opacity: 0.45; }
 #camera .short { display: none; }
 #live { margin-left: auto; }
@@ -89,6 +89,9 @@ button { font: inherit; color: inherit; }
 #admin-menu [role="menuitem"]:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
 #admin-menu [role="menuitem"]:focus-visible { outline-offset: -2px; }
 #admin-menu svg { flex: none; color: var(--dim); }
+#admin-open { position: relative; }
+:is(.folder-missing, .albums-missing) #admin-open::after { content: ""; position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); }
+:is(.folder-missing #setup-open, .albums-missing #share-open)::after { content: ""; flex: none; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--danger); }
 .heart[aria-pressed="true"] path { fill: currentColor; }
 #modes { display: flex; flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--glass); box-shadow: var(--edge); overflow: hidden; }
 #modes button {

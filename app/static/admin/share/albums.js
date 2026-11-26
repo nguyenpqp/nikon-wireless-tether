@@ -20,7 +20,7 @@ function albumLinks(album, data) {
 
 function albumRow(album, data) {
   const row = document.createElement("div");
-  row.className = "album";
+  row.className = album.missing ? "album missing" : "album";
   const name = document.createElement("input");
   name.className = "album-name";
   name.value = album.name;
@@ -29,7 +29,7 @@ function albumRow(album, data) {
   name.onchange = () => shareAction("albums/rename", { id: album.id, name: name.value });
   const path = document.createElement("div");
   path.className = "album-path";
-  path.textContent = album.count === null ? `${album.path} · không thấy thư mục (ổ đĩa đã rút?)` : `${album.path} · ${album.count} ảnh`;
+  path.textContent = album.missing || album.count === null ? `${album.path} · không thấy thư mục` : `${album.path} · ${album.count} ảnh`;
   if (album.shooting) {
     const badge = document.createElement("div");
     badge.className = "album-badge";
@@ -38,12 +38,18 @@ function albumRow(album, data) {
   }
   row.append(name, path);
   if (album.shooting) row.append(hint("Máy ảnh gửi ảnh vào thư mục này."));
-  if (!album.on) row.append(hint("Đang tắt: người mở link thấy album đang tạm tắt. Bật lại thì link cũ dùng tiếp, và trang đang mở tự hiện lại ảnh."));
+  if (album.missing) row.append(hint("Không thấy thư mục (đã xóa, đổi tên hoặc ổ đĩa đã rút), nên album ngừng chia sẻ: người mở link thấy album đang tạm tắt."));
+  else if (!album.on) row.append(hint("Đang tắt: người mở link thấy album đang tạm tắt. Bật lại thì link cũ dùng tiếp, và trang đang mở tự hiện lại ảnh."));
   else for (const [label, url] of albumLinks(album, data)) row.append(albumLink(label, url));
   if (album.on && !data.on) row.append(hint("Chưa có link vì chia sẻ đang tắt, xem phần Bật chia sẻ."));
   else if (album.on && !data.listening) row.append(hint("Link chưa mở được, xem phần Bật chia sẻ."));
   const actions = document.createElement("div");
   actions.className = "album-row";
+  if (album.missing) {
+    actions.append(pill("Thử lại", (b) => shareAction("albums/retry", { id: album.id }, b)));
+    if (!album.shooting) actions.append(pill("Chọn thư mục khác", (b) => shareAction("albums/relocate", { id: album.id }, b)));
+    else if (!$("change-folder").hidden) actions.append(pill("Chọn thư mục khác", chooseReceiveFolder));
+  }
   const toggle = pill(album.on ? "Tắt album" : "Bật album", (b) => shareAction(album.on ? "albums/off" : "albums/on", { id: album.id }, b));
   toggle.setAttribute("aria-label", `${toggle.textContent} "${album.name}"`);
   actions.append(

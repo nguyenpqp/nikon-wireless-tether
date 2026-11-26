@@ -57,6 +57,7 @@ class FolderChoiceTests(unittest.TestCase):
         self.chooser.return_value = picked
 
         self.assertEqual(self.run_main(), picked)
+        self.assertTrue(picked.is_dir())
         self.assertEqual(self.saved()["last_dir"], str(picked))
 
     def test_cancel_reuses_the_last_folder(self):
@@ -72,12 +73,12 @@ class FolderChoiceTests(unittest.TestCase):
         self.assertEqual(self.run_main(), self.default)
         self.chooser.assert_called_once_with(self.default)
 
-    def test_last_folder_that_vanished_is_not_recreated(self):
-        """An unplugged drive's old path must not be silently recreated as an empty folder on the boot disk."""
+    def test_last_folder_that_vanished_is_used_missing_and_not_recreated(self):
         self.config.write_text(json.dumps({"last_dir": str(self.root / "gone")}))
 
-        self.assertEqual(self.run_main(), self.default)
+        self.assertEqual(self.run_main(), self.root / "gone")
         self.assertFalse((self.root / "gone").exists())
+        self.assertFalse(self.default.exists())
 
     def test_dir_flag_skips_the_dialog_and_is_remembered(self):
         """Scripted launches name the folder themselves, and a later interactive launch should open there."""
@@ -160,6 +161,7 @@ class FolderSwitchLaunchTests(unittest.TestCase):
         self.config = self.root / "config.json"
         self.config.write_text(json.dumps({"password": "12345678"}))
         self.other = self.root / "shoot2"
+        self.other.mkdir()
 
     @staticmethod
     def free_port() -> int:

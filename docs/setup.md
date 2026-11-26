@@ -52,6 +52,7 @@ Khi khởi động, chương trình in ra các địa chỉ IPv4 của máy, đ�
 - Mỗi lần chạy, nếu không có `--dir` thì hiện hộp thoại chọn thư mục (macOS dùng hộp thoại hệ thống, Windows dùng tkinter).
 - Hộp thoại mở sẵn ở thư mục lần trước, lưu trong khóa `last_dir` của `~/.nikon-tether.json`.
 - Bấm Cancel, hoặc máy không có hộp thoại, thì dùng lại thư mục lần trước. Chưa có thì dùng `~/Pictures/NikonTether`. Chương trình in ra thư mục đang dùng.
+- Thư mục lần trước không còn (ổ đã rút, bị xóa) thì chương trình vẫn chạy trên đúng thư mục đó, không tạo lại nó, và chưa nhận ảnh: trang quản trị báo đỏ với nút **Thử lại** và **Chọn thư mục khác**. Chỉ thư mục vừa chọn (bằng `--dir` hay hộp thoại) và `~/Pictures/NikonTether` lần đầu được tạo khi chưa có.
 - `--dir THƯ_MỤC` bỏ qua hộp thoại và cũng được nhớ cho lần sau.
 - Thư mục không tạo được (ví dụ `~/Pictures` chỉ cho đọc) thì chương trình dừng và in ra thư mục đó.
 - `--no-dialog` bỏ qua hộp thoại và dùng thư mục lần trước, dùng khi chạy qua ssh hoặc không có màn hình.

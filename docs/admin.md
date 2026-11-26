@@ -14,7 +14,7 @@ Tên nhóm chỉ là nhãn, không phải mục menu. Phím mũi tên lên, xu�
 
 Cửa sổ **Cài máy ảnh** tự mở khi thư mục còn trống và tự đóng khi ảnh đầu tiên tới (trừ khi đang mở hoặc đã gõ vào phần sửa cài đặt). Khi đã có ảnh, mục **Cài máy ảnh** trong menu bánh răng mở lại cửa sổ. Cửa sổ có:
 
-- **Thư mục nhận ảnh** ở đầu cửa sổ: đường dẫn đầy đủ của thư mục máy ảnh gửi ảnh vào, và nút **Đổi thư mục** (không có ở chế độ `--no-ftp`, nhưng đường dẫn vẫn hiện).
+- **Thư mục nhận ảnh** ở đầu cửa sổ: đường dẫn đầy đủ của thư mục máy ảnh gửi ảnh vào, và nút **Đổi thư mục** (không có ở chế độ `--no-ftp`, nhưng đường dẫn vẫn hiện). Không thấy thư mục này nữa (bị xóa, đổi tên, ổ đã rút), kể cả lúc khởi động, thì chương trình dừng server FTP và không tạo lại thư mục. Dòng thư mục hiện đỏ với nút **Thử lại**, nút **Đổi thư mục** thành **Chọn thư mục khác**, trình xem báo thư mục không còn và không hiện ảnh, và nút bánh răng cùng mục **Cài máy ảnh** trong menu có chấm đỏ. Cắm lại ổ thì vẫn đỏ tới khi bấm **Thử lại**.
 - Các bước trong menu của máy ảnh, với ba tab: **Cùng router Wi-Fi** (mặc định), **Máy ảnh phát Wi-Fi (Access point)** và **Máy này phát Wi-Fi** (máy tính bật Mobile hotspot trên Windows hoặc Internet Sharing trên macOS, máy ảnh nối vào đó). Trình duyệt nhớ tab đã chọn.
 - Các giá trị cần nhập vào profile FTP, chung cho mọi tab: mọi IPv4 của máy, cổng, user, mật khẩu, PASV ON, Folder `/`. Khi cửa sổ đang mở, danh sách IPv4 tự cập nhật mỗi vài giây, nên máy tính vừa nối vào Wi-Fi của máy ảnh thấy IP mới mà không cần tải lại.
 - Trạng thái máy ảnh, cập nhật ngay khi đổi: chưa kết nối, đang kết nối hay đã ngắt (kèm IP và giờ đăng nhập), hoặc đăng nhập sai User hay sai Password. Kèm tên và giờ của ảnh mới nhất.

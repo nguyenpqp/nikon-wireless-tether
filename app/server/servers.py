@@ -52,11 +52,6 @@ GONE_PAGE = _notice_page(
     "Link không dùng được", "Link này không dùng được nữa",
     "Album đã đổi link hoặc không còn được chia sẻ. Hãy xin người gửi một link mới.",
 )
-UNAVAILABLE_PAGE = _notice_page(
-    "Album tạm thời chưa mở được", "Album tạm thời chưa mở được",
-    "Máy tính chứa album chưa đọc được thư mục ảnh, có thể ổ đĩa đang rút ra. Trang này tự thử lại sau 30 giây.",
-    '<meta http-equiv="refresh" content="30">',
-)
 # A turned-off album keeps its link, so an open page waits here and comes back once the album is turned on.
 OFF_PAGE = _notice_page(
     "Album đang tạm tắt", "Album đang tạm tắt",
@@ -329,12 +324,9 @@ class AlbumServer(ViewerServer):
         album = self.albums.find_any(match[1]) if match else None
         if album is None:
             return Reply(403, GONE_PAGE, "text/html; charset=utf-8")
-        if not album.on:
-            return Reply(403, OFF_PAGE, "text/html; charset=utf-8")
-        library = self.albums.library(album)
+        library = self.albums.library(album) if album.on else None
         if library is None:
-            # An unplugged drive comes back, so open pages keep their photos and retry instead of showing the link as gone.
-            return Reply(503, UNAVAILABLE_PAGE, "text/html; charset=utf-8")
+            return Reply(403, OFF_PAGE, "text/html; charset=utf-8")
         if match[2] is None:
             return Reply(308, b"", headers=(("Location", f"/a/{match[1]}/"),))
         return Scope(Role.VISITOR, library, unquote(match[2]), album, client)

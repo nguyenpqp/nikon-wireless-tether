@@ -192,6 +192,7 @@ _GET_ROUTES = (
 _POST_ROUTES = (
     Route("/api/folder/choose", ADMIN, _Handler._choose_folder),
     Route("/api/folder/open", ADMIN, _Handler._open_folder),
+    Route("/api/folder/retry", ADMIN, _Handler._retry_folder),
     Route("/api/admin/settings", ADMIN, _Handler._apply_settings, server_attr="station"),
     Route("/api/admin/share/", ADMIN, _Handler._act_on_share, server_attr="share"),
     Route("/api/admin/cache/clear", ADMIN, _Handler._clear_cache),

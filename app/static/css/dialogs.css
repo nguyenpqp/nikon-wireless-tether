@@ -43,6 +43,9 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 #change-folder { display: inline-flex; align-items: center; gap: 8px; }
 #change-folder[hidden] { display: none; }
 #change-folder:disabled { color: var(--warn); opacity: 1; }
+.folder-missing .setup-folder { border-color: var(--danger); }
+.folder-missing .setup-folder bdi, #folder-error, .album.missing .album-path { color: var(--danger); }
+#folder-error { flex-basis: 100%; font-size: 13px; }
 .setup-cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .setup-col { display: grid; gap: 20px; min-width: 0; }
 .setup-card { padding: 18px 20px; border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(160deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03) 60%); box-shadow: var(--edge), 0 30px 60px -30px rgba(0, 0, 0, 0.8); }
@@ -80,8 +83,8 @@ dialog::backdrop { background: rgba(4, 6, 10, 0.6); }
 #camera-status { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; align-items: baseline; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.03); }
 #camera-status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); transform: translateY(-1px); }
 :is(#camera, #camera-status)[data-state="connected"] .dot { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
-:is(#camera, #camera-status):is([data-state="login_failed"], [data-state="ftp_down"]) .dot { background: var(--warn); }
-#camera-status:is([data-state="login_failed"], [data-state="ftp_down"]) #camera-text { color: var(--warn); }
+:is(#camera, #camera-status):is([data-state="login_failed"], [data-state="ftp_down"], [data-state="folder_missing"]) .dot { background: var(--warn); }
+#camera-status:is([data-state="login_failed"], [data-state="ftp_down"], [data-state="folder_missing"]) #camera-text { color: var(--warn); }
 #camera-photo { grid-column: 2; color: var(--dim); font-size: 13px; }
 .qr { display: grid; gap: 8px; justify-items: center; }
 .qr svg { display: block; width: 148px; height: 148px; border-radius: 12px; box-shadow: 0 10px 30px -12px rgba(79, 163, 255, 0.6); }

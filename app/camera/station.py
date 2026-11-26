@@ -98,8 +98,9 @@ class Station:
     def start(self) -> None:
         """Raises OSError when a port is taken, with nothing left running."""
         self.library.cache.favour(lambda: self.library.directory)
+        self.library.on_missing = self._ftp_follows_folder
         self._set_caps(_cache_mb(self.settings))
-        if self.settings.ftp is not None:
+        if self.settings.ftp is not None and not self.library.missing:
             self.ftp = self._new_ftp(self.settings.ftp)
         try:
             self.viewer = self._new_viewer(self.settings.http_port)
@@ -123,6 +124,8 @@ class Station:
         camera = self.camera
         if self.settings.ftp is None:
             state = "ftp_off"
+        elif self.library.missing:
+            state = "folder_missing"
         elif self._ftp_down:
             state = "ftp_down"
         elif camera.sessions:
@@ -157,7 +160,7 @@ class Station:
             _refuse_ports_held_by_the_other_server(old, new)
             if self.share is not None:
                 _refuse_the_album_port(old, new, self.share.port)
-            if restart_ftp and not self.library.directory.is_dir():
+            if restart_ftp and self.library.missing:
                 raise InvalidSettings({"": FOLDER_MISSING})
             viewer = None
             if new.http_port != old.http_port:
@@ -199,6 +202,20 @@ class Station:
             return remote
         finally:
             self._applying.release()
+
+    def _ftp_follows_folder(self, _: bool) -> None:
+        with self._applying:
+            missing = self.library.missing
+            if missing and self.ftp is not None:
+                self._stop_ftp()
+                self.ftp = None
+            elif not missing and self.ftp is None and self.settings.ftp is not None:
+                try:
+                    self._start_ftp(self._new_ftp(self.settings.ftp))
+                except Exception:
+                    log.exception("FTP cannot start again")
+                    self._ftp_down = True
+            self.library.notify(CameraChanged())
 
     def _announce(self) -> None:
         try:

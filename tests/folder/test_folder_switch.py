@@ -50,7 +50,7 @@ class FolderSwitchTests(AppCase):
         return [p["name"] for p in self.json_get("/api/photos")["photos"]]
 
     def test_viewer_on_this_computer_sees_the_full_path_and_may_change_it(self):
-        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True, "album": False, "id": mock.ANY})
+        self.assertEqual(self.folder(), {"name": "photos", "path": str(self.photos_dir), "can_change": True, "local": True, "album": False, "id": mock.ANY, "missing": False, "albums_missing": False})
 
     def test_lan_client_learns_nothing_and_cannot_change_the_folder(self):
         """Anyone on the shoot's Wi-Fi can reach the viewer port; they must not learn the PC's paths or move the shoot."""
@@ -82,6 +82,13 @@ class FolderSwitchTests(AppCase):
         self.assertEqual(self.names(), ["DSC_0001.JPG"])
         self.assertEqual(self.remembered, [])
 
+    def test_a_new_folder_typed_in_the_dialog_is_made(self):
+        """The Windows and Linux dialogs let the user type a folder that is not there yet."""
+        new = self.photos_dir.parent / "shoot3"
+        self.chooser.return_value = new
+        self.assertEqual(self.choose()[0], 200)
+        self.assertTrue(new.is_dir())
+
     def test_picking_a_folder_switches_viewers_camera_and_next_launch(self):
         """After the switch the open pages, the camera's next upload and the next launch must all use the new folder."""
         sse = SSEClient(self.web.port)
@@ -92,7 +99,7 @@ class FolderSwitchTests(AppCase):
         status, body = self.choose()
 
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"changed": True, "saved": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True, "album": False, "id": mock.ANY})
+        self.assertEqual(body, {"changed": True, "saved": True, "name": "shoot2", "path": str(self.other.resolve()), "can_change": True, "local": True, "album": False, "id": mock.ANY, "missing": False, "albums_missing": False})
         self.assertNotEqual(body["id"], before, "likes made in the old folder do not show in the new one")
         self.assertEqual(sse.events.get(timeout=5)[:2], ("folder-changed", {"name": "shoot2", "epoch": self.json_get("/api/photos")["epoch"]}))
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG"])

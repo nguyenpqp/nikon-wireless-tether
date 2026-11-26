@@ -48,7 +48,7 @@ class Prerenderer:
         try:
             with self.library.rendition(self.library.path(name), kind):
                 pass
-        except (KeyError, Unreadable):
+        except (KeyError, FileNotFoundError, Unreadable):
             pass
         except Exception as err:
             log.warning("cannot render %s %s: %s", kind.dir, name, err)

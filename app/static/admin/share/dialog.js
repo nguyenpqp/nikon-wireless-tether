@@ -6,6 +6,7 @@ const ALBUM_ERROR = {
   no_album: "Album này không còn nữa.",
   unsaved: "Chưa ghi được vào file cài đặt (xem log ở Terminal), nên chưa đổi gì.",
   shooting: "Máy ảnh đang gửi ảnh vào thư mục này, nên không bỏ được album của nó. Đổi thư mục chụp trước.",
+  missing: "Vẫn chưa thấy thư mục. Cắm lại ổ đĩa rồi bấm Thử lại, hoặc Chọn thư mục khác.",
 };
 const INSTALL_TAILSCALE = {
   darwin: ["Cài Tailscale cho macOS từ ", ["tailscale.com/download", "https://tailscale.com/download/mac"], ", mở ứng dụng và đăng nhập."],

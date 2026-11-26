@@ -50,34 +50,6 @@ class HandDeleteTests(AppCase):
         rendered = [self.rendition_path(kind, "DSC_0009.JPG") for kind in RENDITIONS]
         self.assertTrue(wait_until(lambda: all(p.exists() for p in rendered), timeout=10))
 
-    def test_two_viewers_finding_two_files_gone_at_once_unlist_both(self):
-        """Both read the same listing, and the second must not miss its photo because the first renumbered it."""
-        (self.photos_dir / "DSC_0000.JPG").unlink()
-        (self.photos_dir / "DSC_0001.JPG").unlink()
-        unlist = self.library._unlist
-        outcome = []
-
-        def second_viewer():
-            try:
-                self.library.details("DSC_0001.JPG")
-            except KeyError:
-                outcome.append("404")
-
-        second = threading.Thread(target=second_viewer)
-
-        def first_waits_for_the_second(epoch, photos):
-            if not second.is_alive():
-                second.start()
-                time.sleep(0.3)
-            unlist(epoch, photos)
-
-        with mock.patch.object(self.library, "_unlist", first_waits_for_the_second):
-            with self.assertRaises(KeyError):
-                self.library.details("DSC_0000.JPG")
-            second.join(5)
-        self.assertEqual(outcome, ["404"])
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0002.JPG", "DSC_0003.JPG"])
-
     def test_an_older_shot_is_listed_while_the_watcher_rereads_a_slow_folder(self):
         """Every upload runs on the FTP server's one loop, so a shot that lands mid-list must not wait for an unlister reading a slow share."""
         (self.photos_dir / "DSC_0000.JPG").unlink()
@@ -89,7 +61,7 @@ class HandDeleteTests(AppCase):
             return list_jpegs(directory)
 
         watcher = FolderWatcher(self.library)
-        with mock.patch("app.library.photo_library.list_jpegs", slow_share):
+        with mock.patch("app.library.watcher.list_jpegs", slow_share):
             poll = threading.Thread(target=watcher.poll)
             poll.start()
             self.assertTrue(reading.wait(5))

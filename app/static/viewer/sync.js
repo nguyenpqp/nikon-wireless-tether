@@ -5,6 +5,8 @@ function setOnline(on) {
   $("offline").hidden = on;
 }
 
+const changeFolderLabel = (missing) => (missing ? "Chọn thư mục khác" : "Đổi thư mục");
+
 function renderFolder(f) {
   const local = f.path !== null;
   $("folder").hidden = false;
@@ -14,14 +16,19 @@ function renderFolder(f) {
   $("folder-label").title = local ? `Mở thư mục\n${f.path}` : f.name;
   $("folder-label").disabled = !local;
   $("change-folder").hidden = !f.can_change;
+  if (!$("change-folder").disabled) $("change-folder").querySelector("span").textContent = changeFolderLabel(f.missing);
+  $("retry-folder").hidden = $("folder-error").hidden = !f.missing;
+  document.body.classList.toggle("folder-missing", f.missing);
+  document.body.classList.toggle("albums-missing", f.albums_missing);
   // The PC running tether already has the file in the folder.
   document.body.classList.toggle("client", !f.local);
   state.local = f.local;
   useLikes(f.id);
-  if (f.album) {
-    document.title = f.name;
-    $("empty").textContent = "Album chưa có ảnh.";
-  } else if (f.local && !f.can_change) $("empty").textContent = "Thư mục chưa có ảnh. Ảnh JPEG mới trong thư mục sẽ tự hiện ở đây.";
+  if (f.album) document.title = f.name;
+  if (f.missing) $("empty").textContent = "Thư mục không còn. Mở Cài máy ảnh, bấm Thử lại hoặc Chọn thư mục khác.";
+  else if (f.album) $("empty").textContent = "Album chưa có ảnh.";
+  else if (f.local && !f.can_change) $("empty").textContent = "Thư mục chưa có ảnh. Ảnh JPEG mới trong thư mục sẽ tự hiện ở đây.";
+  else $("empty").textContent = "Đang chờ ảnh từ máy ảnh…";
   applyMode();
 }
 

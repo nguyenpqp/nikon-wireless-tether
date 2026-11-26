@@ -29,6 +29,7 @@ class AdminCase(unittest.TestCase):
         self.root = Path(tmp.name)
         self.config_path = self.root / "config.json"
         self.config_path.write_text(json.dumps({"password": PASSWORD, "last_dir": "/kept"}))
+        (self.root / "photos").mkdir()
         self.library = PhotoLibrary(self.root / "photos", temp_cache(self))
         self.library.scan()
         ftp_port, http_port, low = free_ports(3)

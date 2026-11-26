@@ -84,7 +84,7 @@ class AdminApi:
         if action == "port" and self.server.station is not None:
             self._move_album(raw.get("port"))
             return
-        if action == "albums/add":
+        if action in ("albums/add", "albums/relocate"):
             with self._folder_dialog() as open_:
                 if not open_:
                     return
@@ -92,7 +92,7 @@ class AdminApi:
             if chosen is None:
                 self._send_json(200, self.server.share.state())
                 return
-            raw = {"folder": str(chosen)}
+            raw = {**raw, "folder": str(chosen)}
         self._send_json(*self.server.share.act(action, raw))
 
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import itertools
 import os
 import shutil
 import sys
@@ -15,18 +14,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.camera.ftp import _TetherHandler  # noqa: E402
 from app.library import watcher as watcher_module  # noqa: E402
-from app.library.model import RENDITIONS, Added, Deleted  # noqa: E402
+from app.library.model import RENDITIONS, Added, Deleted, FolderChanged  # noqa: E402
 from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.library.watcher import FolderWatcher  # noqa: E402
 from tests.support import AppCase, make_jpeg, setUpModule, temp_cache, wait_until  # noqa: E402
-
-
-SAME = (0, 0, 0)
-LEFT_MOUNT_POINT = (1, 1, 1)
-REMOUNTED = (4, 0, 0)
-OTHER_DRIVE = (4, 0, 1)
-NO_BIRTH_TIME = (0, 0, None)
-OTHER_DRIVE_NO_BIRTH_TIME = (4, 0, None)
 
 
 class FolderWatcherTests(unittest.TestCase):
@@ -86,18 +77,6 @@ class FolderWatcherTests(unittest.TestCase):
         os.utime(path, (time.time() - age,) * 2)
         return path
 
-    def folder_on(self, *offsets_per_stat: tuple[int, int, int]):
-        real, offsets = os.stat, itertools.chain(offsets_per_stat, itertools.repeat(offsets_per_stat[-1]))
-
-        def stat(path, *args, **kwargs):
-            found = real(path, *args, **kwargs)
-            if Path(path) != self.dir:
-                return found
-            dev, ino, birth = next(offsets)
-            return os.stat_result((found.st_mode, found.st_ino + ino, found.st_dev + dev, *tuple(found)[3:]), {"st_birthtime": 0 if birth is None else found.st_birthtime + birth})
-
-        return mock.patch.object(os, "stat", stat)
-
     def rendered(self, name: str) -> list[Path]:
         source = self.dir / name
         for kind in RENDITIONS:
@@ -125,109 +104,100 @@ class FolderWatcherTests(unittest.TestCase):
         self.assertEqual([(p.index, p.name) for p in self.library.list()], [(0, "DSC_0001.JPG")])
         self.assertEqual([r for r in renditions if r.exists()], [])
 
-    def test_folder_that_vanishes_keeps_its_listing(self):
-        """An unplugged drive comes back, and its photos must still be there when it does."""
+    def test_photo_edited_in_place_is_listed_again_with_its_new_version(self):
+        path = self.put("DSC_0001.JPG", seed=31)
+        self.library.scan()
+        before = self.library.list()[0]
+        data = bytearray(path.read_bytes())
+        data[len(data) // 2] ^= 0xFF
+        path.write_bytes(data)
+        sub = self.library.subscribe()
+        watcher = FolderWatcher(self.library)
+
+        watcher.poll()
+        watcher.poll()
+
+        event = sub.get_nowait()
+        self.assertIsInstance(event, Added)
+        self.assertEqual((event.photo.index, event.photo.bytes), (before.index, before.bytes))
+        self.assertNotEqual(event.photo.version, before.version)
+        self.assertEqual(self.library.list(), [event.photo])
+
+    def test_folder_that_vanishes_is_missing_with_nothing_listed_and_is_not_made_again(self):
         self.put("DSC_0001.JPG", seed=31)
         self.library.scan()
         away = self.dir.parent / f"{self.dir.name}-away"
         self.addCleanup(lambda: away.exists() and away.rename(self.dir))
+        told = []
+        self.library.on_missing = told.append
+        sub = self.library.subscribe()
         watcher = FolderWatcher(self.library, interval=0.02)
         watcher.start()
         self.addCleanup(watcher.stop)
 
         self.dir.rename(away)
-        self.assertTrue(wait_until(lambda: watcher.missing))
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
+        self.assertTrue(wait_until(lambda: self.library.missing))
+        self.assertEqual(self.library.list(), [])
+        self.assertIsInstance(sub.get(timeout=1), FolderChanged, "open pages list the folder again and find it empty")
+        self.assertEqual(told, [True])
+        time.sleep(0.1)
+        self.assertFalse(self.dir.exists())
+        self.assertTrue((away / "DSC_0001.JPG").exists(), "the files are the user's")
 
-    def test_folder_that_vanishes_after_the_poll_read_it_keeps_its_listing(self):
+    def test_folder_that_comes_back_stays_missing_until_it_is_read_again(self):
         self.put("DSC_0001.JPG", seed=31)
         self.library.scan()
         away = self.dir.parent / f"{self.dir.name}-away"
         self.addCleanup(lambda: away.exists() and away.rename(self.dir))
-
-        def unplugged(directory):
-            directory.rename(away)
-            return []
-
-        with mock.patch.object(watcher_module, "list_jpegs", unplugged):
-            FolderWatcher(self.library).poll()
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
-
-    def test_mount_point_left_empty_by_a_dropped_share_keeps_the_listing(self):
-        """An SMB share that drops leaves its mount point as an empty folder on another disk, and the share comes back."""
-        self.put("DSC_0001.JPG", seed=31)
-        self.library.scan()
-        renditions = self.rendered("DSC_0001.JPG")
-        moved = self.dir.parent / f"{self.dir.name}-share"
-        moved.mkdir()
-        self.addCleanup(shutil.rmtree, moved)
-        shutil.move(self.dir / "DSC_0001.JPG", moved / "DSC_0001.JPG")
+        told = []
+        self.library.on_missing = told.append
         watcher = FolderWatcher(self.library)
-
-        with self.folder_on(LEFT_MOUNT_POINT):
-            watcher.poll()
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
-        self.assertTrue(all(r.exists() for r in renditions), "its thumbnail and preview wait for the share too")
-
-        self.put("DSC_0101.JPG", seed=32)
-        with self.folder_on(LEFT_MOUNT_POINT):
-            watcher.poll()
-            watcher.poll()
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG", "DSC_0101.JPG"], "the next shot lands in the mount point")
-
-    def test_another_drive_whose_folder_has_the_same_inode_keeps_the_listing(self):
-        """Inodes are numbered per drive, so the first folder made on two drives of one kind has the same one."""
-        self.put("DSC_0001.JPG", seed=31)
-        self.library.scan()
-        renditions = self.rendered("DSC_0001.JPG")
-        unplugged = self.dir.parent / f"{self.dir.name}-unplugged"
-        unplugged.mkdir()
-        self.addCleanup(shutil.rmtree, unplugged)
-        shutil.move(self.dir / "DSC_0001.JPG", unplugged / "DSC_0001.JPG")
-
-        with self.folder_on(OTHER_DRIVE):
-            FolderWatcher(self.library).poll()
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
-        self.assertTrue(all(r.exists() for r in renditions))
-
-    def test_another_drive_whose_folder_has_no_birth_time_keeps_the_listing(self):
-        """An ExFAT or FAT32 root has none, and the root of two such drives has the same inode."""
-        self.put("DSC_0001.JPG", seed=31)
-        with self.folder_on(NO_BIRTH_TIME):
-            self.library.scan()
-        (self.dir / "DSC_0001.JPG").unlink()
-
-        with self.folder_on(OTHER_DRIVE_NO_BIRTH_TIME):
-            FolderWatcher(self.library).poll()
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
-
-    def test_share_that_drops_or_returns_while_the_poll_reads_it_keeps_the_listing(self):
-        self.put("DSC_0001.JPG", seed=31)
-        self.library.scan()
-        (self.dir / "DSC_0001.JPG").unlink()
-        for disks in ([SAME, LEFT_MOUNT_POINT], [LEFT_MOUNT_POINT, SAME]):
-            with self.subTest(disks=disks), self.folder_on(*disks):
-                FolderWatcher(self.library).poll()
-            self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
-
-    def test_photo_deleted_after_the_drive_is_plugged_back_in_on_a_new_disk_number_leaves_the_listing(self):
-        for i in range(2):
-            self.put(f"DSC_000{i}.JPG", seed=31 + i, age=100 - i)
-        self.library.scan()
-        away = self.dir.parent / f"{self.dir.name}-away"
-        self.addCleanup(lambda: away.exists() and away.rename(self.dir))
-        watcher = FolderWatcher(self.library)
-
         self.dir.rename(away)
-        with self.assertRaises(OSError):
-            watcher.poll()
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0000.JPG", "DSC_0001.JPG"])
-
+        watcher.poll()
         away.rename(self.dir)
-        (self.dir / "DSC_0000.JPG").unlink()
-        with self.folder_on(REMOUNTED):
-            watcher.poll()
+
+        watcher.poll()
+        watcher.poll()
+        self.assertTrue(self.library.missing)
+        self.assertEqual(self.library.list(), [])
+
+        self.library.switch(self.dir)
+        self.assertFalse(self.library.missing)
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
+        self.assertEqual(told, [True, False])
+
+    def test_reading_a_folder_still_missing_again_keeps_it_missing(self):
+        away = self.dir.parent / f"{self.dir.name}-away"
+        self.addCleanup(lambda: away.exists() and away.rename(self.dir))
+        self.dir.rename(away)
+        FolderWatcher(self.library).poll()
+
+        with self.assertRaises(OSError):
+            self.library.switch(self.dir)
+        self.assertTrue(self.library.missing)
+        self.assertFalse(self.dir.exists())
+
+    def test_one_entry_that_cannot_be_read_leaves_the_folder_in_use(self):
+        self.put("DSC_0001.JPG", seed=31)
+        self.library.scan()
+        for name in ("notes", "DSC_0002.JPG"):
+            (self.dir / name).symlink_to(self.dir / name)
+        FolderWatcher(self.library).poll()
+        self.assertEqual(([p.name for p in self.library.list()], self.library.missing), (["DSC_0001.JPG"], False))
+
+    def test_folder_left_while_its_poll_stalls_going_missing_leaves_the_new_folder_in_use(self):
+        """A stalled drive is when the user picks another folder, and the stalled poll failing then must not stop the camera on the new one."""
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        new = Path(other.name)
+
+        def stalled(directory):
+            self.library.switch(new)
+            raise OSError("timed out")
+
+        with mock.patch.object(watcher_module, "list_jpegs", side_effect=stalled):
+            FolderWatcher(self.library).poll()
+        self.assertEqual((self.library.directory, self.library.missing), (new, False))
 
     def test_photo_renamed_only_in_case_is_listed_once_under_its_new_name(self):
         """On a disk that ignores case the old name still opens the file, and the viewer showed the photo twice for good."""

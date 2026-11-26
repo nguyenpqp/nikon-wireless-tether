@@ -10,6 +10,7 @@ const CAMERA_TEXT = {
   none: () => "Chưa thấy máy ảnh kết nối.",
   ftp_off: () => "Chương trình đang chạy với --no-ftp, nên không nhận ảnh qua FTP.",
   ftp_down: () => "Máy chủ FTP đang dừng, máy ảnh không kết nối được. Bấm Lưu và áp dụng trong Sửa cài đặt để thử lại.",
+  folder_missing: () => "Không thấy thư mục nhận ảnh, nên máy chủ FTP đã dừng. Bấm Thử lại hoặc Chọn thư mục khác ở trên.",
   connected: (c) => `Máy ảnh đang kết nối từ ${c.ip}, đăng nhập lúc ${clock(c.at)}.`,
   idle: (c) => `Máy ảnh đã ngắt kết nối. Lần đăng nhập cuối từ ${c.ip} lúc ${clock(c.at)}.`,
   login_failed: (c) =>
@@ -31,6 +32,7 @@ const hhmm = (seconds) => new Date(seconds * 1000).toLocaleTimeString("vi-VN", {
 const CAMERA_LABEL = {
   ftp_off: () => ["FTP tắt"],
   ftp_down: () => ["FTP tắt"],
+  folder_missing: () => ["Không thấy thư mục", "Thư mục lỗi"],
   none: () => ["Chưa kết nối"],
   connected: () => ["Máy ảnh đang gửi", "Đang gửi"],
   idle: (c) => (c.last_sent ? [`Gửi lần cuối ${hhmm(c.last_sent)}`, `Gửi ${hhmm(c.last_sent)}`] : ["Chưa gửi ảnh"]),

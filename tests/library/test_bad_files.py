@@ -110,8 +110,7 @@ class BadFileTests(AppCase):
         details = self.json_get("/api/photos/DSC_0003.JPG")
         self.assertEqual((details["width"], details["exif"]["model"]), (600, "NIKON Z5_2"))
 
-    def test_photo_removed_outside_the_app_leaves_every_open_page(self):
-        """A photo deleted in Finder and asked for before the next folder poll must leave every open page, not drop the connection."""
+    def test_photo_removed_outside_the_app_answers_404_and_leaves_every_open_page_at_the_next_poll(self):
         self.put("DSC_0001.JPG", make_jpeg(seed=1, size=(60, 40)))
         self.put("DSC_0002.JPG", make_jpeg(seed=2, size=(60, 40)), LONG_AGO + 1)
         self.library.scan()
@@ -120,53 +119,14 @@ class BadFileTests(AppCase):
         self.addCleanup(sse.close)
 
         (self.photos_dir / "DSC_0001.JPG").unlink()
-        self.assertEqual(self.http_get("/photos/DSC_0001.JPG")[0], 404)
+        for route in ("/photos/", "/thumbs/", "/previews/", "/api/photos/"):
+            with self.subTest(route):
+                self.assertEqual(self.http_get(route + "DSC_0001.JPG")[0], 404)
+        FolderWatcher(self.library).poll()
         name, deleted, _ = sse.events.get(timeout=5)
         self.assertEqual((name, deleted["indexes"], deleted["total"]), ("photos-deleted", [0], 1))
         self.assertEqual(self.listed(), ["DSC_0002.JPG"])
         self.assertFalse(self.rendition_path(THUMB, "DSC_0001.JPG").exists(), "its thumbnail goes with it")
-
-        (self.photos_dir / "DSC_0002.JPG").rename(self.photos_dir / "RENAMED.JPG")
-        self.assertEqual(self.http_get("/thumbs/DSC_0002.JPG")[0], 404)
-        self.assertEqual(sse.events.get(timeout=5)[0], "photos-deleted")
-        self.assertEqual(self.listed(), [])
-
-    def test_details_and_previews_of_a_removed_photo_answer_404(self):
-        for route in ("/api/photos/", "/previews/"):
-            with self.subTest(route):
-                self.put("DSC_0001.JPG", make_jpeg(seed=1, size=(60, 40)))
-                self.library.scan()
-                (self.photos_dir / "DSC_0001.JPG").unlink()
-                self.assertEqual(self.http_get(route + "DSC_0001.JPG")[0], 404)
-                self.assertEqual(self.listed(), [])
-
-    def test_photos_on_a_folder_that_went_away_stay_listed(self):
-        """An unplugged drive makes every file look gone, and FTP mode never lists the folder again when it comes back."""
-        self.put("DSC_0001.JPG", make_jpeg(seed=1, size=(60, 40)))
-        self.library.scan()
-        moved = self.root / "unplugged"
-        self.photos_dir.rename(moved)
-        self.assertNotEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
-        self.assertEqual(self.json_get("/api/photos/DSC_0001.JPG")["name"], "DSC_0001.JPG")
-        moved.rename(self.photos_dir)
-        self.assertEqual(self.listed(), ["DSC_0001.JPG"])
-        self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
-
-    def test_upload_cut_off_before_this_launch_is_not_kept_as_a_broken_photo(self):
-        """A crash or power cut mid-upload leaves a file that can never be shown; it used to be listed as broken for good."""
-        whole = make_jpeg(seed=3, size=(600, 400))
-        self.put("DSC_0001.JPG", make_jpeg(seed=1, size=(60, 40)))
-        self.put("DSC_ZERO.JPG", b"", LONG_AGO + 1)
-        self.put("DSC_HALF.JPG", whole[: len(whole) // 2], LONG_AGO + 2)
-        self.library.scan()
-        self.assertNotIn("DSC_ZERO.JPG", self.listed())
-
-        sse = SSEClient(self.web.port)
-        self.addCleanup(sse.close)
-        self.assertEqual(self.http_get("/thumbs/DSC_HALF.JPG")[0], 404, "the first look finds no end marker")
-        self.assertEqual(sse.events.get(timeout=5)[0], "photos-deleted")
-        self.assertEqual(self.listed(), ["DSC_0001.JPG"])
-        self.assertTrue((self.photos_dir / "DSC_HALF.JPG").exists(), "the file is the user's, so it is only unlisted")
 
     def test_camera_sending_an_empty_leftover_again_takes_its_name_back(self):
         """A crash before the first byte reached the disk leaves an empty file; the camera's next try should keep the name, not become DSC_0001-1.JPG."""

@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import hmac
 import logging
+import os
+import queue
 import re
 import secrets
 import threading
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -70,6 +73,22 @@ def _new_album(folder: Path, on: bool = True) -> Album:
     return Album(secrets.token_hex(4), folder_name(folder)[:NAME_MAX], folder, new_secret(), on)
 
 
+def _a_folder(folder: Path) -> Path:
+    folder = Path(folder).expanduser().resolve()
+    if not folder.is_dir():
+        raise Refusal(400, "not_a_folder")
+    return folder
+
+
+def _listable(folder: Path) -> bool:
+    try:
+        with os.scandir(folder) as entries:
+            next(entries, None)
+    except OSError:
+        return False
+    return True
+
+
 def _for_folder(albums: Iterable[Album], folder: Path) -> Album | None:
     return next((album for album in albums if same_dir(album.folder, folder)), None)
 
@@ -102,7 +121,6 @@ class Albums:
             else:
                 self._albums[album.id] = album
         self._own: dict[str, tuple[PhotoLibrary, FolderWatcher]] = {}
-        self._unreadable: set[str] = set()
         # Unbounded, since a bounded queue that filled up would drop this one and it would never hear the camera move again.
         self._events = camera.subscribe_unbounded()
         self._thread = threading.Thread(target=self._follow_camera, name="albums", daemon=True)
@@ -145,6 +163,10 @@ class Albums:
         # Outside the lock, which every visitor's request takes, since a folder on a stalled drive can take seconds to resolve.
         return _for_folder(self.list(), self.camera.directory)
 
+    def missing(self, album: Album) -> bool:
+        built = self._built(album)
+        return built is not None and built[0].missing
+
     def library(self, album: Album) -> PhotoLibrary | None:
         built = self._built(album)
         if built is None:
@@ -153,20 +175,19 @@ class Albums:
                 built = self._built(album) or self._build(album)
             if built is None:
                 return None
-        library, watcher = built
-        return None if watcher is not None and watcher.missing else library
+        library = built[0]
+        return None if library.missing else library
 
     def serves(self, album: Album, library: PhotoLibrary) -> bool:
         """Whether the album's link still works and this library still serves it; builds nothing."""
         built = self._built(album)
-        return self.find(album.secret) is not None and built is not None and built[0] is library
+        return self.find(album.secret) is not None and built is not None and built[0] is library and not library.missing
 
     def count(self, album: Album) -> int | None:
         """Without building a library, so showing the card starts no folder watcher while nobody can visit."""
         built = self._built(album)
         if built is not None:
-            library, watcher = built
-            return None if watcher is not None and watcher.missing else len(library.list())
+            return None if built[0].missing else len(built[0].list())
         try:
             return len(list_jpegs(album.folder))
         except OSError:
@@ -179,20 +200,13 @@ class Albums:
             return self._own.get(album.id)
 
     def _build(self, album: Album) -> tuple[PhotoLibrary, FolderWatcher | None] | None:
-        if album.id not in self._albums or not album.folder.is_dir():
+        if album.id not in self._albums:
             return None
         library = PhotoLibrary(album.folder, self.camera.cache)
-        try:
-            library.scan()
-        except OSError as err:
-            # Such as macOS refusing Desktop or Documents to a program not given access to them; every visit retries.
-            if album.id not in self._unreadable:
-                log.warning("cannot read album %s: %s", album.folder, err)
-                self._unreadable.add(album.id)
-            return None
-        self._unreadable.discard(album.id)
+        library.on_missing = lambda missing: self._album_follows_folder(album, missing)
+        library.scan()
         with self._lock:
-            if album.id not in self._albums:
+            if album.id not in self._albums or self._albums[album.id].folder != album.folder:
                 return None
             # A camera move after this check retires the library once listed, but one during the scan came too early,
             # and two libraries on one folder would each list, announce and delete the same photos.
@@ -204,9 +218,7 @@ class Albums:
         return own
 
     def add(self, folder: Path) -> Album:
-        folder = Path(folder).expanduser().resolve()
-        if not folder.is_dir():
-            raise Refusal(400, "not_a_folder")
+        folder = _a_folder(folder)
         with self._lock:
             if _for_folder(self._albums.values(), folder) is not None:
                 raise Refusal(409, "duplicate")
@@ -229,6 +241,31 @@ class Albums:
             self._save_locked({**self._albums, album.id: replace(album, on=on)})
         if not on:
             self._tell(album.id, EndStream(album.id))
+
+    def retry(self, album_id: object) -> None:
+        with self._lock:
+            album = self._get(album_id)
+        built = self._built(album)
+        if built is None:
+            return
+        try:
+            built[0].switch(built[0].directory)
+        except OSError:
+            raise Refusal(409, "missing")
+
+    def relocate(self, album_id: object, folder: Path) -> None:
+        folder = _a_folder(folder)
+        with self._lock:
+            album = self._get(album_id)
+            if same_dir(album.folder, self.camera.directory):
+                raise Refusal(409, "shooting")
+            if _for_folder((a for a in self._albums.values() if a.id != album.id), folder) is not None:
+                raise Refusal(409, "duplicate")
+            self._save_locked({**self._albums, album.id: replace(album, folder=folder)})
+            own = self._own.pop(album.id, None)
+        if own is not None:
+            own[1].stop()
+        self._tell(album.id, EndStream(album.id), own)
 
     def change_link(self, album_id: object) -> None:
         with self._lock:
@@ -283,9 +320,30 @@ class Albums:
             own[0].notify(item)
 
     def _follow_camera(self) -> None:
-        while (item := self._events.get()) is not _STOP:
+        check_at = time.monotonic() + self.watch_seconds
+        while True:
+            try:
+                item = self._events.get(timeout=self.watch_seconds)
+            except queue.Empty:
+                item = None
+            if item is _STOP:
+                return
             if isinstance(item, FolderChanged):
                 self._camera_moved()
+            if time.monotonic() >= check_at:
+                self._check_unopened_folders()
+                check_at = time.monotonic() + self.watch_seconds
+
+    def _check_unopened_folders(self) -> None:
+        for album in self.list():
+            if album.on and self._built(album) is None and not _listable(album.folder):
+                self.library(album)
+
+    def _album_follows_folder(self, album: Album, missing: bool) -> None:
+        if missing:
+            log.warning("album %s: folder %s is missing", album.id, album.folder)
+            self._tell(album.id, EndStream(album.id))
+        self.on_change()
 
     def _camera_moved(self) -> None:
         directory = self.camera.directory

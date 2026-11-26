@@ -5,15 +5,14 @@ import shutil
 import sys
 import unittest
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from app.library.model import THUMB  # noqa: E402
-from app.library.photo_library import PhotoLibrary  # noqa: E402
 from app.server import servers  # noqa: E402
 from app.system.netaddr import local_ipv4_addresses  # noqa: E402
 from tests.share.case import AlbumCase, request, setUpModule, write_photos  # noqa: E402
+from tests.support import make_unreadable  # noqa: E402
 
 
 class AlbumBoundaryTests(AlbumCase):
@@ -167,24 +166,18 @@ class AlbumBoundaryTests(AlbumCase):
         album = self.albums.add(gone)
         shutil.rmtree(gone)
         status, _, body = self.get(self.link(album))
-        self.assertEqual(status, 503, "a drive may come back, so the link is not shown as gone")
-        self.assertNotEqual(body, servers.GONE_PAGE)
+        self.assertEqual((status, body), (403, servers.OFF_PAGE), "the album answers as one turned off, and the link is kept")
         self.assertFalse(gone.exists())
 
-    def test_an_unreadable_folder_is_unavailable_and_the_other_albums_still_work(self):
+    def test_an_unreadable_folder_is_missing_and_the_other_albums_still_work(self):
         """macOS refuses Desktop and Documents to a program not given access, though the folder is there."""
-        scan = PhotoLibrary.scan
-
-        def refused(library):
-            if library.directory == self.b_dir:
-                raise PermissionError("Operation not permitted")
-            return scan(library)
-
-        with mock.patch.object(PhotoLibrary, "scan", refused), self.assertLogs("app.share", "WARNING") as logs:
+        make_unreadable(self, self.b_dir)
+        with self.assertLogs("app.share", "WARNING") as logs:
             for _ in range(3):
-                self.assertEqual(self.get(self.link(self.b))[0], 503)
+                self.assertEqual(self.get(self.link(self.b))[0], 403)
             self.assertEqual(self.get(self.link(self.a, "api/folder"))[0], 200)
-        self.assertEqual(len(logs.records), 1, "each visit retries, but the log says so once")
+        self.assertTrue(self.albums.missing(self.b))
+        self.assertEqual(len(logs.records), 1, "found once, then it waits for Thử lại")
 
 
 class AlbumOnTheLanTests(AlbumCase):

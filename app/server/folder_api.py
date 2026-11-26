@@ -37,6 +37,7 @@ class FolderApi:
                 return
             chosen = chosen.expanduser().resolve()
             try:
+                chosen.mkdir(parents=True, exist_ok=True)
                 library.switch(chosen)
             except OSError as err:
                 log.warning("cannot switch to %s: %s", chosen, err)
@@ -44,6 +45,16 @@ class FolderApi:
                 return
             saved = self.server.on_folder_changed(chosen)
             self._send_json(200, {"changed": True, "saved": saved, **self._folder_info()})
+
+    def _retry_folder(self, tail: str, body: bytes):
+        library = self.scope.library
+        try:
+            library.switch(library.directory)
+        except OSError as err:
+            log.warning("cannot read %s yet: %s", library.directory, err)
+            self._send(409, f"cannot read {library.directory}: {err}".encode(), "text/plain; charset=utf-8")
+            return
+        self._send_json(200, self._folder_info())
 
     @contextmanager
     def _folder_dialog(self):
@@ -77,6 +88,7 @@ class FolderApi:
         scope = self.scope
         directory = scope.library.directory
         admin = scope.role is Role.ADMIN
+        share = self.server.share if admin else None
         return {
             "name": folder_name(directory) if scope.album is None else scope.album.name,
             "path": str(directory) if admin else None,
@@ -84,4 +96,6 @@ class FolderApi:
             "local": admin,
             "album": scope.album is not None,
             "id": likes_id(scope, directory),
+            "missing": scope.library.missing,
+            "albums_missing": share is not None and any(share.albums.missing(album) for album in share.albums.list()),
         }

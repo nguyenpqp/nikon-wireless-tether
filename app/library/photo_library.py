@@ -19,7 +19,7 @@ from typing import BinaryIO, Literal, TypeVar
 
 from .exif import capture_time, describe
 from .cache import RenditionCache
-from .files import cut_off_before, folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
+from .files import folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
 from .model import RENDITIONS, Added, Deleted, Details, FellBehind, FolderChanged, IncompleteJpeg, Inserted, Photo, Rendition, Unreadable
 from .render import _acquired, _is_fresh, _mark_served, _partial, _rendered
 
@@ -39,9 +39,9 @@ class PhotoLibrary:
     def __init__(self, directory: Path, cache: RenditionCache):
         self.directory = Path(directory)
         self.cache = cache
-        self.directory.mkdir(parents=True, exist_ok=True)
         self.epoch = ""
-        self._folder = os.stat(self.directory)
+        self.missing = False
+        self.on_missing: Callable[[bool], None] = lambda missing: None
         self._photos: list[Photo] = []
         self._by_name: dict[str, Photo] = {}
         self._details: OrderedDict[str, Details] = OrderedDict()
@@ -50,33 +50,46 @@ class PhotoLibrary:
         self._unreadable: dict[tuple[str, Read], tuple[int, int]] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
-        # Two unlisters that read the same epoch would otherwise leave the second one's photos listed, since the first renumbers them.
-        self._unlisting = threading.Lock()
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
 
     def scan(self) -> None:
-        self._replace(self.directory, announce=False)
+        try:
+            self._replace(self.directory, announce=False)
+        except OSError as err:
+            log.warning("cannot read %s: %s", self.directory, err)
+            self.mark_missing(self.directory)
 
     def switch(self, directory: Path) -> None:
         directory = Path(directory)
-        directory.mkdir(parents=True, exist_ok=True)
         self._replace(directory, announce=True)
         log.info("switched folder to %s", directory)
 
+    def mark_missing(self, directory: Path) -> None:
+        with self._lock:
+            if self.missing or directory != self.directory:
+                return
+            self._set_locked(directory, [], missing=True, announce=True)
+        log.warning("folder %s is missing", directory)
+        self.on_missing(True)
+
     def _replace(self, directory: Path, announce: bool) -> None:
         found = _scan(directory)
-        # After the scan, which is what mounts an automounted folder.
-        folder = os.stat(directory)
         with self._lock:
-            self.directory = directory
-            self._folder = folder
-            self.epoch = uuid.uuid4().hex[:12]
-            self._photos = found
-            self._by_name = {p.name: p for p in found}
-            self._details = OrderedDict()
-            self._unreadable = {}
-            if announce:
-                self._publish_locked(FolderChanged(folder_name(directory), self.epoch))
+            was_missing = self.missing
+            self._set_locked(directory, found, missing=False, announce=announce)
+        if was_missing:
+            self.on_missing(False)
+
+    def _set_locked(self, directory: Path, found: list[Photo], missing: bool, announce: bool) -> None:
+        self.directory = directory
+        self.missing = missing
+        self.epoch = uuid.uuid4().hex[:12]
+        self._photos = found
+        self._by_name = {p.name: p for p in found}
+        self._details = OrderedDict()
+        self._unreadable = {}
+        if announce:
+            self._publish_locked(FolderChanged(folder_name(directory), self.epoch))
 
     def add(self, path: Path, move_in: bool = True) -> Photo | None:
         """None when move_in is False and the folder was switched away from the photo's."""
@@ -99,7 +112,7 @@ class PhotoLibrary:
                 shutil.move(path, target)
                 path = target
             existing = self._by_name.get(path.name)
-            if existing is not None and existing.bytes == size:
+            if existing is not None and existing.version == version:
                 return existing
             key = (taken, path.name)
             # Another FTP server can resume an upload cut off before this launch, and viewers must keep their place on the photo.
@@ -137,17 +150,19 @@ class PhotoLibrary:
         after = index == len(self._photos) - 1 or key < _order(self._photos[index + 1])
         return before and after
 
-    def _unlist(self, epoch: str, deleted: list[Photo]) -> None:
+    def unlist(self, directory: Path, deleted: list[Photo]) -> None:
         with self._lock:
-            if self.epoch == epoch:
-                self._unlist_locked(deleted)
+            deleted = self._unlist_locked(deleted)
+        if deleted:
+            log.info("unlisting %d photos whose files are gone", len(deleted))
+        for p in deleted:
+            _remove_renditions(self.cache.targets(directory / p.name))
 
-    def _unlist_locked(self, deleted: list[Photo]) -> None:
-        # A photo can leave the listing by two ways at once, such as a poll and a viewer both finding its file gone.
+    def _unlist_locked(self, deleted: list[Photo]) -> list[Photo]:
         listed = {id(p) for p in self._photos}
         deleted = [p for p in deleted if id(p) in listed]
         if not deleted:
-            return
+            return []
         gone = {id(p) for p in deleted}
         self._photos = [replace(p, index=i) for i, p in enumerate(p for p in self._photos if id(p) not in gone)]
         self._by_name = {p.name: p for p in self._photos}
@@ -159,6 +174,7 @@ class PhotoLibrary:
         epoch, self.epoch = self.epoch, uuid.uuid4().hex[:12]
         event = Deleted(epoch, self.epoch, tuple(p.index for p in deleted), len(self._photos))
         self._publish_locked(event)
+        return deleted
 
     def _publish_locked(self, event: object) -> None:
         for q in list(self._subscribers):
@@ -199,9 +215,9 @@ class PhotoLibrary:
         with self._lock:
             return list(self._photos)
 
-    def snapshot(self) -> tuple[str, Path, list[Photo]]:
+    def snapshot(self) -> tuple[Path, list[Photo]]:
         with self._lock:
-            return self.epoch, self.directory, list(self._photos)
+            return self.directory, list(self._photos)
 
     def page(self, before: int | None, limit: int) -> tuple[str, int, list[Photo]]:
         with self._lock:
@@ -226,8 +242,9 @@ class PhotoLibrary:
             path = directory / name
             try:
                 known = self._decode(name, "header", _signature(path.stat()), lambda: describe(path))
-            except (FileNotFoundError, Unreadable) as err:
-                self._unlist_if_lost(name, path, err)
+            except FileNotFoundError:
+                raise KeyError(name)
+            except Unreadable:
                 return photo, Details()
             except OSError as err:
                 log.warning("cannot read %s: %s", name, err)
@@ -247,38 +264,20 @@ class PhotoLibrary:
                 raise KeyError(name)
             return self.directory / name
 
-    def open(self, path: Path) -> BinaryIO:
-        """The file of a photo found by path(), open for reading; KeyError if it is gone, which also unlists it."""
-        try:
-            return path.open("rb")
-        except FileNotFoundError as err:
-            self._unlist_if_lost(path.name, path, err)
-            raise
-
     @contextmanager
     def rendition(self, source: Path, kind: Rendition, abandoned: Callable[[], bool] | None = None) -> Iterator[Path]:
-        """Yields the rendition of a photo found by path(), made if missing or stale; trimming skips it until the block ends.
-
-        KeyError if the photo has just been unlisted, Unreadable if Pillow cannot draw it."""
+        """Yields the rendition of a photo found by path(), made if missing or stale; trimming skips it until the block ends."""
         name = source.name
         target = self.cache.target(kind, source)
         with self.cache.claim(target) as claim:
-            try:
-                if not _is_fresh(target, source, kind):
-                    # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
-                    with _acquired(claim.lock, abandoned):
-                        if not _is_fresh(target, source, kind):
-                            self._render(name, source, target, kind, abandoned)
-                else:
-                    _mark_served(target)
-            except (FileNotFoundError, Unreadable) as err:
-                failure = err
+            if not _is_fresh(target, source, kind):
+                # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
+                with _acquired(claim.lock, abandoned):
+                    if not _is_fresh(target, source, kind):
+                        self._render(name, source, target, kind, abandoned)
             else:
-                yield target
-                return
-        # Outside the claim, since unlisting removes this rendition.
-        self._unlist_if_lost(name, source, failure)
-        raise failure
+                _mark_served(target)
+            yield target
 
     def _render(self, name: str, source: Path, target: Path, kind: Rendition, abandoned: Callable[[], bool] | None) -> None:
         signature = _signature(source.stat())
@@ -317,69 +316,6 @@ class PhotoLibrary:
             with self._lock:
                 self._unreadable[(name, what)] = signature
             raise
-
-    def _unlist_if_lost(self, name: str, path: Path, failure: OSError | Unreadable) -> None:
-        """Raises KeyError once it has unlisted a photo whose file is gone, or cut short for good, the way a hand delete does."""
-        try:
-            if isinstance(failure, FileNotFoundError):
-                # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
-                lost = path.parent.is_dir() and not path.exists()
-            else:
-                lost = cut_off_before(path, time.time() - STILL_ARRIVING_SECONDS)
-        except OSError:
-            return
-        if not lost:
-            return
-        with self._unlisting:
-            with self._lock:
-                photo, epoch = self._by_name.get(name), self.epoch
-                moved = not same_dir(path.parent, self.directory)
-            if moved:
-                return
-            if photo is not None:
-                log.info("unlisting %s: %s", name, "its file is gone" if isinstance(failure, FileNotFoundError) else "not a whole JPEG")
-                self._unlist(epoch, [photo])
-                _remove_renditions(self.cache.targets(path))
-        raise KeyError(name)
-
-    def unlist_gone(self, epoch: str, directory: Path, photos: list[Photo]) -> None:
-        if not photos:
-            return
-        with self._unlisting:
-            with self._lock:
-                current, folder = self.epoch == epoch, self._folder
-            if not current:
-                return
-            try:
-                # A share that drops can leave its mount point behind as an empty folder on another disk.
-                if not _same_folder(directory, folder):
-                    return
-                # Read again by exact name: a file put back since the poll stays, and one renamed only in case leaves.
-                names = {entry.name for entry in list_jpegs(directory)}
-                if not _same_folder(directory, folder):
-                    return
-            except OSError:
-                # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
-                return
-            gone = [p for p in photos if p.name not in names]
-            if not gone:
-                return
-            log.info("unlisting %d photos whose files are gone", len(gone))
-            self._unlist(epoch, gone)
-        for p in gone:
-            _remove_renditions(self.cache.targets(directory / p.name))
-
-
-def _same_folder(directory: Path, listed: os.stat_result) -> bool:
-    found = os.stat(directory)
-    born = _born(found)
-    # A drive attached again after another disk keeps its folders under a new st_dev, and inodes are numbered per drive.
-    return found.st_dev == listed.st_dev or 0 not in born and born == _born(listed)
-
-
-def _born(found: os.stat_result) -> tuple[int, float]:
-    # 0 where it is unknown: an ExFAT or FAT32 root has no birth time, some network drives report inode 0, and Windows before Python 3.12 has no birth time.
-    return found.st_ino, getattr(found, "st_birthtime", 0)
 
 
 def _signature(stat: os.stat_result) -> tuple[int, int]:

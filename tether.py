@@ -70,15 +70,20 @@ def resolve_password(explicit: str | None, config: ConfigFile) -> str:
 def resolve_photo_dir(args: argparse.Namespace, config: ConfigFile) -> Path:
     if args.dir is not None:
         chosen = args.dir.expanduser().resolve()
+        chosen.mkdir(parents=True, exist_ok=True)
         save_or_warn(config, last_dir=str(chosen))
         return chosen
     saved = config.get("last_dir")
-    initial = Path(saved) if isinstance(saved, str) and Path(saved).is_dir() else DEFAULT_DIR
+    first_run = not (isinstance(saved, str) and saved)
+    initial = DEFAULT_DIR if first_run else Path(saved)
     chosen = None if args.no_dialog else choose_folder(initial)
     if chosen is None:
         print(f"Dùng thư mục: {initial}")
+        if first_run:
+            initial.mkdir(parents=True, exist_ok=True)
         return initial.expanduser().resolve()
     chosen = chosen.expanduser().resolve()
+    chosen.mkdir(parents=True, exist_ok=True)
     save_or_warn(config, last_dir=str(chosen))
     return chosen
 
@@ -251,18 +256,18 @@ def main(argv: list[str] | None = None) -> int:
     # A settings error stops the launch before the folder dialog takes the user's time.
     settings = resolve_settings(args, config)
     share_port = resolve_share_port(args, config)
-    photo_dir = resolve_photo_dir(args, config)
+    try:
+        photo_dir = resolve_photo_dir(args, config)
+    except OSError as err:
+        print(f"Không tạo được thư mục ảnh: {err}", file=sys.stderr)
+        return 1
     try:
         cache = RenditionCache(CACHE_DIR)
     except OSError as err:
         print(f"Không tạo được thư mục cache {CACHE_DIR}: {err}", file=sys.stderr)
         return 1
-    try:
-        library = PhotoLibrary(photo_dir, cache)
-        library.scan()
-    except OSError as err:
-        print(f"Không dùng được thư mục ảnh {photo_dir}: {err}", file=sys.stderr)
-        return 1
+    library = PhotoLibrary(photo_dir, cache)
+    library.scan()
 
     # Created now so they see every photo from here on, started once the station has put the saved cache caps in force.
     services = [Prerenderer(library), FolderWatcher(library)]
@@ -290,7 +295,10 @@ def main(argv: list[str] | None = None) -> int:
     services.append(share)
 
     print_instructions(photo_dir, settings, local_ipv4_addresses(), share_port)
-    print(f"Đã có {len(library.list())} ảnh trong thư mục.")
+    if library.missing:
+        print(f"Không thấy thư mục ảnh {photo_dir}, nên chưa nhận ảnh. Mở trang quản trị, bấm Thử lại hoặc Chọn thư mục khác.")
+    else:
+        print(f"Đã có {len(library.list())} ảnh trong thư mục.")
     if args.open:
         webbrowser.open(f"http://localhost:{settings.http_port}")
     stop = threading.Event()

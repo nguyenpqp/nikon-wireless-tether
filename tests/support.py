@@ -43,6 +43,13 @@ def make_read_only(test: unittest.TestCase, folder: Path) -> None:
     test.addCleanup(os.chmod, folder, 0o755)
 
 
+def make_unreadable(test: unittest.TestCase, folder: Path) -> None:
+    if os.name == "nt" or os.geteuid() == 0:
+        test.skipTest("only POSIX permissions make a folder unreadable, and root reads past them")
+    os.chmod(folder, 0)
+    test.addCleanup(os.chmod, folder, 0o755)
+
+
 def setUpModule():
     # tether.main would otherwise render into the repo's own cache/ folder.
     import tether
@@ -129,6 +136,7 @@ class AppCase(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.photos_dir = self.root / "photos"
+        self.photos_dir.mkdir()
         self.library = PhotoLibrary(self.photos_dir, temp_cache(self))
         self.library.scan()
         prerenderer = Prerenderer(self.library)

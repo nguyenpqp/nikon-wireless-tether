@@ -51,6 +51,7 @@ function connect(listed) {
     renderCameraStatus();
   });
   es.addEventListener("share", () => {
+    getJson("api/folder").then(renderFolder, () => {});
     // The reply to this page's own action already carries the new state.
     if ($("share").open && !shareView.acting) refreshShare();
   });

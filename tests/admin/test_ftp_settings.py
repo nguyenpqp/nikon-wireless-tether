@@ -4,7 +4,6 @@ import errno
 import ftplib
 import io
 import os
-import shutil
 import socket
 import sys
 import threading
@@ -184,21 +183,6 @@ class AdminFtpSettingsTests(AdminCase):
         self.assertEqual((status, body), (400, {"errors": {"ftp.port": "in_use"}}))
         self.login(self.raw["ftp"]["port"]).voidcmd("NOOP")
         self.assertEqual(self.saved()["password"], PASSWORD)
-
-    def test_vanished_photo_folder_keeps_the_running_servers_and_says_so(self):
-        """pyftpdlib needs the folder to start, so a restart would leave the camera with no server and the page blaming the input."""
-        ftp_port = self.raw["ftp"]["port"]
-        shutil.rmtree(self.root / "photos")
-        new_http = free_port()
-        for change in ({}, {"http_port": new_http}):
-            with self.subTest(change):
-                self.assertEqual(self.save(change, {"password": "other-pw"}), (400, {"errors": {"": "folder_missing"}}))
-                self.login(ftp_port).voidcmd("NOOP")
-        self.assertTrue(refused(new_http), "the new web port must not stay bound")
-
-        (self.root / "photos").mkdir()
-        self.assertEqual(self.save({"http_port": new_http}, {"password": "other-pw"})[0], 200)
-        self.login(ftp_port, USER, "other-pw").voidcmd("NOOP")
 
     def test_ftp_that_cannot_be_brought_back_is_reported_and_a_resave_restarts_it(self):
         """Saving the same values again is how the admin retries, so it must not be skipped while the camera has no server."""

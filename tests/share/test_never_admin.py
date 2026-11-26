@@ -66,7 +66,7 @@ class NeverAdminTests(AlbumCase):
     def test_the_folder_payload_is_the_visitor_one(self):
         self.assertEqual(
             self.get_json(self.link(self.a, "api/folder")),
-            {"name": "album-a", "path": None, "can_change": False, "local": False, "album": True, "id": self.a.id},
+            {"name": "album-a", "path": None, "can_change": False, "local": False, "album": True, "id": self.a.id, "missing": False, "albums_missing": False},
         )
 
     def test_role_ignores_the_peer_address(self):

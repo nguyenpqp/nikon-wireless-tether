@@ -58,7 +58,7 @@ class Share:
         albums = [
             {
                 "id": album.id, "name": album.name, "path": str(album.folder), "secret": album.secret, "on": album.on,
-                "shooting": album.id == shooting_id, "count": self.albums.count(album),
+                "shooting": album.id == shooting_id, "count": self.albums.count(album), "missing": self.albums.missing(album),
             }
             # The shooting folder's album comes first, the rest in the order they were added.
             for album in sorted(self.albums.list(), key=lambda album: album.id != shooting_id)
@@ -91,6 +91,10 @@ class Share:
                 self.albums.change_link(raw.get("id"))
             elif action == "albums/remove":
                 self.albums.remove(raw.get("id"))
+            elif action == "albums/retry":
+                self.albums.retry(raw.get("id"))
+            elif action == "albums/relocate":
+                self.albums.relocate(raw.get("id"), Path(raw.get("folder") or ""))
             else:
                 return 404, {"error": "no_action"}
         except Refusal as refusal:

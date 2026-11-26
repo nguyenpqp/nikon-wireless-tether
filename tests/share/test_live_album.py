@@ -193,14 +193,19 @@ class LiveAlbumTests(AlbumCase):
         self.assertEqual((name, data["name"]), ("photo-added", "DSC_0300.JPG"))
         self.assertLess(time.perf_counter() - started, 2)
 
-    def test_an_album_on_an_unplugged_drive_comes_back_live(self):
-        library = self.albums.library(self.a)
+    def test_an_album_on_an_unplugged_drive_is_off_until_thu_lai_then_live(self):
+        self.albums.library(self.a)
+        stream = self.stream(self.link(self.a, "events"))
         self.a_dir.rename(self.root / "unplugged")
-        time.sleep(0.3)
-        self.assertEqual(self.get(self.link(self.a, "api/photos"))[0], 503, "not the stale listing")
+        self.assertTrue(stream.closed.wait(5), "open pages leave the album")
+        self.assertEqual(self.get(self.link(self.a, "api/photos"))[0], 403, "not the stale listing")
         (self.root / "unplugged").rename(self.a_dir)
+        time.sleep(0.3)
+        self.assertEqual(self.get(self.link(self.a, "api/photos"))[0], 403, "no auto-resume")
+
+        self.albums.retry(self.a.id)
         write_photos(self.a_dir, ["A_0003.JPG"], seed=30)
-        self.assertTrue(wait_until(lambda: library.has("A_0003.JPG"), timeout=5), "the watcher outlived the missing folder")
+        self.assertTrue(wait_until(lambda: "A_0003.JPG" in [p["name"] for p in self.get_json(self.link(self.a, "api/photos"))["photos"]], timeout=5))
 
     def test_a_file_copied_into_another_album_shows_up(self):
         stream = self.stream(self.link(self.a, "events"))

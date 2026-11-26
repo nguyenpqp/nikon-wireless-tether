@@ -16,7 +16,6 @@ const CACHE_CAPS = { thumbs: "thumb_cache_mb", previews: "preview_cache_mb" };
 const BYTES_PER_MB = 1 << 20;
 const megabytes = (bytes) => (bytes / BYTES_PER_MB).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
 
-// undefined while the first read is on its way, null when it failed.
 let cacheUsage;
 
 function showCacheUsage(usage) {
@@ -34,8 +33,10 @@ function renderCacheUsage() {
     if (used) count = `${used.files.toLocaleString("vi-VN")} ảnh`;
     else if (cacheUsage === null) count = "Chưa đọc được";
     let usedText = "";
-    if (used) usedText = `Đang dùng ${megabytes(used.bytes)}${cap ? ` / ${cap}` : ""} MB`;
-    row.querySelector(".cache-count").textContent = count;
+    if (used) usedText = `Đang dùng ${megabytes(used.bytes)}${cap ? ` / ${cap.toLocaleString("vi-VN")}` : ""} MB`;
+    const countBox = row.querySelector(".cache-count");
+    // Rewriting the same count would have a screen reader read it again on every save and every follow-up read.
+    if (countBox.textContent !== count) countBox.textContent = count;
     row.querySelector(".cache-used").textContent = usedText;
     row.querySelector(".cache-meter span").style.width = used && cap ? `${Math.min(100, (used.bytes / (cap * BYTES_PER_MB)) * 100)}%` : "0";
   }
@@ -84,6 +85,7 @@ $("cache-clear").onclick = async () => {
     setNote(CACHE_BOX, "Đã xóa. Ảnh được làm lại khi có người xem.", "done");
   } catch {
     setNote(CACHE_BOX, "Không xóa được, thử lại sau giây lát.", "error");
+    refreshCacheUsage();
   } finally {
     button.disabled = false;
   }

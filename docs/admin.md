@@ -30,7 +30,7 @@ Cửa sổ **Cài đặt khác** có hai phần:
 - **Cổng trang quản trị** (1 đến 65535). Chỉ máy tính này dùng cổng này, ở `http://localhost:<cổng>`. Điện thoại và máy khác mở cổng này chỉ thấy trang báo xin link album.
 - **Cache ảnh**, với một hàng cho **Ảnh thu nhỏ** và một hàng cho **Ảnh xem trước**. Mỗi hàng ghi số ảnh đang có trong cache, dung lượng đang dùng trên mức tối đa (ví dụ "Đang dùng 12,4 / 128 MB"), một thanh cho thấy đã dùng bao nhiêu phần của mức đó, và ô **Tối đa** để đổi mức: 32 đến 512 MB cho ảnh thu nhỏ (mặc định 128), 100 đến 1024 MB cho ảnh xem trước (mặc định 256).
 
-Hai mức tính chung cho mọi thư mục ảnh và mọi album, và được lưu cùng cổng bằng nút **Lưu và áp dụng**. Số ảnh và dung lượng được đọc lại mỗi khi mở cửa sổ, sau khi bấm xóa, và khoảng một giây sau khi lưu một mức mới, vì ảnh vượt mức được xóa ở nền. Thanh và mức sau dấu `/` là mức đã lưu, nên chúng chưa đổi khi ô **Tối đa** đang sửa dở.
+Hai mức tính chung cho mọi thư mục ảnh và mọi album, và được lưu cùng cổng bằng nút **Lưu và áp dụng**. Số ảnh và dung lượng được đọc lại mỗi khi mở cửa sổ, sau khi bấm xóa, và sau khi lưu một mức mới thì mỗi giây một lần cho tới khi dung lượng nằm dưới mức, tối đa 5 lần, vì ảnh vượt mức được xóa ở nền. Thanh và mức sau dấu `/` là mức đã lưu, nên chúng chưa đổi khi ô **Tối đa** đang sửa dở.
 
 Nút **Xóa ảnh thu nhỏ và xem trước** xóa hết ảnh thu nhỏ và ảnh xem trước trong thư mục `cache` cạnh chương trình. Ảnh gốc không bị đụng tới. Bấm được cả khi đang chụp hay đang có người xem album. Ảnh đang được gửi hay đang được làm đúng lúc đó được giữ lại, nên con số sau khi xóa có thể chưa về hẳn 0. Mỗi ảnh được làm lại khi có người xem, nên lưới ảnh có thể chậm hơn một lúc.
 

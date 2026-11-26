@@ -13,8 +13,8 @@ function fillOtherForm() {
 
 const CACHE_BOX = { note: $("cache-note") };
 const CACHE_CAPS = { thumbs: "thumb_cache_mb", previews: "preview_cache_mb" };
-const MB = 1 << 20;
-const megabytes = (bytes) => (bytes / MB).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+const BYTES_PER_MB = 1 << 20;
+const megabytes = (bytes) => (bytes / BYTES_PER_MB).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
 
 // undefined while the first read is on its way, null when it failed.
 let cacheUsage;
@@ -30,13 +30,28 @@ function renderCacheUsage() {
     const row = document.querySelector(`.cache-kind[data-kind="${kind}"]`);
     const used = cacheUsage?.[kind];
     const cap = admin.settings?.[capKey];
-    row.querySelector(".cache-count").textContent = used ? `${used.files.toLocaleString("vi-VN")} ảnh` : cacheUsage === null ? "Chưa đọc được" : "Đang đọc…";
-    row.querySelector(".cache-used").textContent = used ? `Đang dùng ${megabytes(used.bytes)}${cap ? ` / ${cap}` : ""} MB` : "";
-    row.querySelector(".cache-meter span").style.width = used && cap ? `${Math.min(100, (used.bytes / (cap * MB)) * 100)}%` : "0";
+    let count = "Đang đọc…";
+    if (used) count = `${used.files.toLocaleString("vi-VN")} ảnh`;
+    else if (cacheUsage === null) count = "Chưa đọc được";
+    let usedText = "";
+    if (used) usedText = `Đang dùng ${megabytes(used.bytes)}${cap ? ` / ${cap}` : ""} MB`;
+    row.querySelector(".cache-count").textContent = count;
+    row.querySelector(".cache-used").textContent = usedText;
+    row.querySelector(".cache-meter span").style.width = used && cap ? `${Math.min(100, (used.bytes / (cap * BYTES_PER_MB)) * 100)}%` : "0";
   }
 }
 
 let usageAsked = 0;
+
+const underCaps = () => cacheUsage && Object.entries(CACHE_CAPS).every(([kind, capKey]) => cacheUsage[kind].bytes <= admin.settings[capKey] * BYTES_PER_MB);
+
+// A lower cap is trimmed in the background, so read again until the usage fits, for a few seconds at most.
+async function followTrim() {
+  for (let tries = 5; tries > 0 && !underCaps(); tries--) {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await refreshCacheUsage();
+  }
+}
 
 async function refreshCacheUsage() {
   const asked = ++usageAsked;
@@ -119,6 +134,5 @@ $("other-form").onsubmit = async (e) => {
   admin.addresses = data.addresses;
   fillOtherForm();
   showSaved(OTHER_FORM, data.saved, "Đã lưu.");
-  // A lower cap is trimmed down in the background, so read the usage again once that has had time to run.
-  if (Object.values(CACHE_CAPS).some((key) => data.settings[key] !== before[key])) setTimeout(refreshCacheUsage, 1000);
+  if (Object.values(CACHE_CAPS).some((key) => data.settings[key] !== before[key])) followTrim();
 };

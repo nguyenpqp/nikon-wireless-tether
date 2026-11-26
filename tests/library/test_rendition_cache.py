@@ -132,7 +132,7 @@ class RenditionCacheTests(AppCase):
         self.assertTrue(all(p.exists() for p in shoot), "the shoot's renditions stay though served before the album's")
         self.assertTrue(album[-1].exists(), "within the albums the one served last stays")
 
-    def on_disk(self) -> dict[str, dict[str, int]]:
+    def usage_on_disk(self) -> dict[str, dict[str, int]]:
         found = {kind.dir: [p for p in (self.library.cache.root / kind.dir).rglob("*") if p.is_file()] for kind in RENDITIONS}
         return {kind: {"files": len(files), "bytes": sum(p.stat().st_size for p in files)} for kind, files in found.items()}
 
@@ -142,7 +142,7 @@ class RenditionCacheTests(AppCase):
         self.library.scan()
         self.render_all(names)
         self.assertEqual(self.http_get(f"/thumbs/{names[0]}")[0], 200)
-        expected = self.on_disk()
+        expected = self.usage_on_disk()
         self.assertEqual({kind: used["files"] for kind, used in expected.items()}, {THUMB.dir: 3, PREVIEW.dir: 3}, "one file per photo, however often it is served")
         self.assertTrue(all(used["bytes"] for used in expected.values()))
         self.assertEqual(self.json_get("/api/admin/cache"), expected)
@@ -154,7 +154,7 @@ class RenditionCacheTests(AppCase):
         self.assertEqual(self.cached_files(), [])
         self.assertEqual({name: (self.photos_dir / name).read_bytes() for name in names}, originals)
         self.render_all(names[:2])
-        self.assertEqual(self.json_get("/api/admin/cache"), self.on_disk(), "renditions are made again when asked")
+        self.assertEqual(self.json_get("/api/admin/cache"), self.usage_on_disk(), "renditions are made again when asked")
         self.assertEqual(self.json_get("/api/admin/cache")[THUMB.dir]["files"], 2)
 
     def test_only_this_viewer_can_clear_the_cache(self):

@@ -128,7 +128,11 @@ Chỉ các giá trị khác với giá trị đang chạy được ghi vào file
 {"thumbs": 13004800, "previews": 188743680}
 ```
 
-`POST /api/admin/cache/clear` (body `{}`, là route ghi như trên) xóa mọi ảnh thu nhỏ và ảnh xem trước trong thư mục đó và trả `200` với cùng dạng, là số byte còn lại. File đang được làm hay đang được gửi cho một trình xem ở lại, nên con số có thể chưa về 0. Ảnh gốc và thư mục `.thumbs`, `.previews` mà bản cũ để trong thư mục ảnh không bị đụng tới. Mỗi ảnh được làm lại khi có người hỏi tới. Cả hai route chỉ dành cho trang quản trị. Ở cổng album chúng trả `404`.
+`POST /api/admin/cache/clear` (body `{}`, là route ghi như trên) xóa mọi ảnh thu nhỏ và ảnh xem trước trong thư mục đó và trả `200` với cùng dạng, là số byte còn lại. File đang được làm hay đang được gửi cho một trình xem ở lại, nên con số có thể chưa về 0. Ảnh gốc và thư mục `.thumbs`, `.previews` mà bản cũ để trong thư mục ảnh không bị đụng tới. Mỗi ảnh được làm lại khi có người hỏi tới.
+
+`POST /api/admin/cache/open` (body `{}`, là route ghi như trên) mở thư mục `cache` trong Finder hoặc Explorer, tạo nó trước nếu chưa có, và trả `204`; không mở được thì `500`.
+
+Cả ba route chỉ dành cho trang quản trị. Ở cổng album chúng trả `404`.
 
 `POST /api/folder/choose` (body `{}`) mở hộp thoại chọn thư mục trên máy này. Bấm hủy thì trả `200` với `{"changed": false}`. Chọn xong thì server chuyển sang thư mục đó, nhớ nó cho lần sau, và trả `200` với `{"changed": true, "saved": true}` cộng các trường của `GET /api/folder`. `saved` là `false` khi đã chuyển nhưng không ghi được vào file cấu hình, nên lần chạy sau không nhớ thư mục này; trang quản trị báo điều đó. Mọi luồng `/events` nhận `folder-changed`. `403` khi chạy `--no-ftp`, `409` khi một hộp thoại đang mở, `500` khi không dùng được thư mục đã chọn.
 

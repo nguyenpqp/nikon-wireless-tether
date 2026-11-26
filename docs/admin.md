@@ -35,6 +35,8 @@ Hai mức dung lượng tính chung cho mọi thư mục ảnh và mọi album. 
 
 Nút **Xóa ảnh thu nhỏ và xem trước** xóa hết ảnh thu nhỏ và ảnh xem trước trong thư mục `cache` cạnh chương trình. Ảnh gốc không bị đụng tới. Bấm được cả khi đang chụp hay đang có người xem album. Ảnh đang được gửi hay đang được làm đúng lúc đó được giữ lại, nên con số sau khi xóa có thể chưa về hẳn 0. Mỗi ảnh được làm lại khi có người xem, nên lưới ảnh có thể chậm hơn một lúc.
 
+Nút **Mở thư mục cache** mở thư mục `cache` đó trong Finder hoặc Explorer trên máy tính này, tạo lại thư mục nếu nó đã bị xóa. Không mở được thì dòng ghi chú cạnh nút báo lỗi.
+
 Cổng album nằm trong cửa sổ **Chia sẻ album** (xem [Đổi cổng album](sharing.md#đổi-cổng-album)).
 
 ## Lưu cài đặt

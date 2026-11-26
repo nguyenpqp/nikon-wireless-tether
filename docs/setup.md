@@ -78,7 +78,7 @@ Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 256, t
 - Bản cũ để ảnh thu nhỏ và ảnh xem trước trong thư mục ẩn `.thumbs` và `.previews` ngay trong thư mục ảnh. Bản này không đọc, không sửa và không xóa chúng. Muốn lấy lại chỗ trống thì xóa tay hai thư mục đó, ảnh gốc nằm ngoài chúng nên không mất gì.
 - Ảnh mới từ máy ảnh có ngay ảnh thu nhỏ và ảnh xem trước. Ảnh có sẵn trong thư mục chỉ được làm khi một trình xem cần tới.
 - Ảnh xem trước của mọi thư mục cộng lại giữ tối đa `preview_cache_mb` MB (mặc định 256 MB, khoảng 2.300 ảnh), ảnh thu nhỏ tối đa `thumb_cache_mb` MB (mặc định 128 MB, khoảng 15.000 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa trước, xem lại thì được làm lại. Ảnh mới xem gần đây của thư mục máy ảnh đang gửi vào bị xóa sau cùng.
-- Xóa cả thư mục `cache` lúc chương trình đã tắt cũng an toàn, hoặc bấm **Xóa ảnh thu nhỏ và xem trước** trong **Cài đặt khác** khi đang chạy.
+- Xóa cả thư mục `cache` lúc chương trình đã tắt cũng an toàn, hoặc bấm **Xóa ảnh thu nhỏ và xem trước** trong **Cài đặt khác** khi đang chạy. Nút **Mở thư mục cache** cạnh đó mở thư mục này.
 - Ảnh gốc không bao giờ bị xóa hay tính vào các mức này.
 
 Trình xem hiện mọi ảnh JPEG có trong thư mục đã chọn, mới nhất ở đầu dải ảnh, và ảnh mới nhất được mở lớn. Ảnh mới từ máy ảnh được thêm vào ngay. Muốn bắt đầu một buổi chụp trống, chọn hoặc tạo một thư mục mới trong hộp thoại khi khởi động.

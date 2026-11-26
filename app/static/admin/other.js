@@ -49,6 +49,16 @@ $("cache-clear").onclick = async () => {
   }
 };
 
+$("cache-open").onclick = async () => {
+  setNote(CACHE_BOX, "");
+  try {
+    const r = await fetch("/api/admin/cache/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!r.ok) throw new Error(String(r.status));
+  } catch {
+    setNote(CACHE_BOX, "Không mở được thư mục cache.", "error");
+  }
+};
+
 function openOther() {
   setNote(CACHE_BOX, "");
   $("cache-usage").textContent = "Đang đọc dung lượng đang dùng…";

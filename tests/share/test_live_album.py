@@ -204,7 +204,8 @@ class LiveAlbumTests(AlbumCase):
 
     def test_a_file_copied_into_another_album_shows_up(self):
         stream = self.stream(self.link(self.a, "events"))
-        write_photos(self.root / "incoming", ["A_0003.JPG"], seed=13)
+        (self.root / "incoming").mkdir()
+        (self.root / "incoming" / "A_0003.JPG").write_bytes(make_jpeg(seed=13, size=(400, 300)))
         shutil.copy2(self.root / "incoming" / "A_0003.JPG", self.a_dir / "A_0003.JPG")
         name, data = stream.next(timeout=5)
         self.assertEqual((name, data["name"]), ("photo-added", "A_0003.JPG"))

@@ -4,7 +4,7 @@ import json
 import queue
 from dataclasses import asdict, dataclass
 
-from ..library.model import Added, FellBehind, FolderChanged
+from ..library.model import Added, FellBehind, FolderChanged, Inserted
 from .access import Role
 
 
@@ -91,6 +91,8 @@ class EventStream:
                     event, data = "folder-changed", {"name": item.name, "epoch": item.epoch}
                 elif isinstance(item, Added):
                     event, data = "photo-added", {**item.photo.to_dict(), "epoch": item.epoch}
+                elif isinstance(item, Inserted):
+                    event, data = "photo-inserted", {**item.photo.to_dict(), "epoch": item.epoch, "next_epoch": item.next_epoch, "total": item.total}
                 else:
                     event, data = "photos-deleted", asdict(item)
                 self._write_event(event, data)

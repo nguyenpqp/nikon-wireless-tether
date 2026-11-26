@@ -37,7 +37,7 @@ class LargeFolderTests(AppCase):
         self.seed(25)
         newest = self.page("?limit=10")
         self.assertEqual((newest["total"], [p["index"] for p in newest["photos"]]), (25, list(range(15, 25))))
-        self.assertEqual(set(newest["photos"][0]), {"index", "name", "received_at", "bytes"})
+        self.assertEqual(set(newest["photos"][0]), {"index", "name", "taken", "version", "bytes"})
         seen: list[dict] = []
         before = 25
         while before > 0:

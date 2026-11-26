@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 PAGE_DEFAULT, PAGE_MAX = 200, 1000
 # The viewer asks for its liked photos in pieces this size, which keeps each URL a few KB long for any proxy on the way.
 NAMES_MAX = 100
-# The page adds ?v=<received_at>, so a photo replaced under the same name gets a new URL and caching is safe.
+# The page adds ?v=<version>, so a photo replaced under the same name gets a new URL and caching is safe.
 # Long shoots on phones: a browser may keep a photo for a few hours of stepping back and forth, not for good.
 # private also keeps a proxy from serving an album's photo after its link changed.
 IMAGE_CACHE = "private, max-age=21600"

@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -60,7 +61,7 @@ def temp_cache(test: unittest.TestCase) -> RenditionCache:
     return RenditionCache(Path(tmp.name))
 
 
-def make_jpeg(seed: int = 0, size=(1200, 800), orientation: int | None = None) -> bytes:
+def make_jpeg(seed: int = 0, size=(1200, 800), orientation: int | None = None, taken: datetime | None = None) -> bytes:
     rng = random.Random(seed)
     # As busy as a real Z5II photo, whose renditions come out near the middle of their byte caps.
     base = Image.frombytes("RGB", (24, 16), rng.randbytes(24 * 16 * 3)).resize(size, Image.BICUBIC)
@@ -74,6 +75,9 @@ def make_jpeg(seed: int = 0, size=(1200, 800), orientation: int | None = None) -
     ifd[0x8827] = 400
     ifd[0x920A] = IFDRational(50, 1)
     ifd[0xA434] = "NIKKOR Z 50mm f/1.8 S"
+    if taken is not None:
+        ifd[0x9003] = taken.strftime("%Y:%m:%d %H:%M:%S")
+        ifd[0x9291] = f"{taken.microsecond // 10000:02d}"
     buf = io.BytesIO()
     base.save(buf, "JPEG", quality=90, exif=exif)
     return buf.getvalue()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import bisect
 import logging
 import os
 import queue
@@ -9,15 +10,17 @@ import time
 import uuid
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import BinaryIO, Literal, TypeVar
 
-from .exif import describe
+from .exif import capture_time, describe
 from .cache import RenditionCache
 from .files import cut_off_before, folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
-from .model import RENDITIONS, Added, Deleted, Details, FellBehind, FolderChanged, IncompleteJpeg, Photo, Rendition, Unreadable
+from .model import RENDITIONS, Added, Deleted, Details, FellBehind, FolderChanged, IncompleteJpeg, Inserted, Photo, Rendition, Unreadable
 from .render import _acquired, _is_fresh, _mark_served, _partial, _rendered
 
 log = logging.getLogger(__name__)
@@ -26,6 +29,7 @@ STILL_ARRIVING_SECONDS = 60
 RENDER_SLOTS_PER_KIND = max(1, (os.cpu_count() or 2) // 2)
 DETAILS_KEPT = 1000
 EVENTS_KEPT = 1000
+CAPTURE_READERS = 8
 
 T = TypeVar("T")
 Read = Literal["header", "pixels"]
@@ -83,9 +87,9 @@ class PhotoLibrary:
         try:
             details = self._decode(path.name, "header", _signature(stat), lambda: describe(path))
         except Unreadable:
-            # Listed all the same, as a later scan lists it without opening it, and shown as a photo that cannot be drawn.
+            # Listed all the same, as a later scan lists it without decoding it, and shown as a photo that cannot be drawn.
             details = None
-        size = stat.st_size
+        taken, version, size = _taken(capture_time(path), stat), _version(stat), stat.st_size
         with self._lock:
             if not same_dir(path.parent, self.directory):
                 if not move_in:
@@ -97,17 +101,28 @@ class PhotoLibrary:
             existing = self._by_name.get(path.name)
             if existing is not None and existing.bytes == size:
                 return existing
+            key = (taken, path.name)
             # Another FTP server can resume an upload cut off before this launch, and viewers must keep their place on the photo.
-            index = len(self._photos) if existing is None else existing.index
-            photo = Photo(index=index, name=path.name, received_at=time.time(), bytes=size)
-            if existing is None:
-                self._photos.append(photo)
-            else:
+            in_place = existing is not None and self._fits(existing.index, key)
+            if existing is not None and not in_place:
+                self._unlist_locked([existing])
+            index = existing.index if in_place else bisect.bisect(self._photos, key, key=_order)
+            photo = Photo(index=index, name=path.name, taken=taken, version=version, bytes=size)
+            if in_place:
                 self._photos[index] = photo
+            else:
+                self._photos.insert(index, photo)
             self._by_name[photo.name] = photo
             if details is not None:
                 self._remember(photo.name, details)
-            self._publish_locked(Added(self.epoch, photo))
+            if in_place or index == len(self._photos) - 1:
+                self._publish_locked(Added(self.epoch, photo))
+            else:
+                for i in range(index + 1, len(self._photos)):
+                    moved = self._photos[i] = replace(self._photos[i], index=i)
+                    self._by_name[moved.name] = moved
+                epoch, self.epoch = self.epoch, uuid.uuid4().hex[:12]
+                self._publish_locked(Inserted(epoch, self.epoch, photo, len(self._photos)))
         log.info("new photo %s", photo.name)
         return photo
 
@@ -117,26 +132,33 @@ class PhotoLibrary:
         if len(self._details) > DETAILS_KEPT:
             self._details.popitem(last=False)
 
+    def _fits(self, index: int, key: tuple[float, str]) -> bool:
+        before = index == 0 or _order(self._photos[index - 1]) < key
+        after = index == len(self._photos) - 1 or key < _order(self._photos[index + 1])
+        return before and after
+
     def _unlist(self, epoch: str, deleted: list[Photo]) -> None:
         with self._lock:
-            if self.epoch != epoch:
-                return
-            # A photo can leave the listing by two ways at once, such as a poll and a viewer both finding its file gone.
-            listed = {id(p) for p in self._photos}
-            deleted = [p for p in deleted if id(p) in listed]
-            if not deleted:
-                return
-            gone = {id(p) for p in deleted}
-            self._photos = [replace(p, index=i) for i, p in enumerate(p for p in self._photos if id(p) not in gone)]
-            self._by_name = {p.name: p for p in self._photos}
-            for p in deleted:
-                if p.name not in self._by_name:
-                    self._details.pop(p.name, None)
-                    for read in ("header", "pixels"):
-                        self._unreadable.pop((p.name, read), None)
-            self.epoch = uuid.uuid4().hex[:12]
-            event = Deleted(epoch, self.epoch, tuple(p.index for p in deleted), len(self._photos))
-            self._publish_locked(event)
+            if self.epoch == epoch:
+                self._unlist_locked(deleted)
+
+    def _unlist_locked(self, deleted: list[Photo]) -> None:
+        # A photo can leave the listing by two ways at once, such as a poll and a viewer both finding its file gone.
+        listed = {id(p) for p in self._photos}
+        deleted = [p for p in deleted if id(p) in listed]
+        if not deleted:
+            return
+        gone = {id(p) for p in deleted}
+        self._photos = [replace(p, index=i) for i, p in enumerate(p for p in self._photos if id(p) not in gone)]
+        self._by_name = {p.name: p for p in self._photos}
+        for p in deleted:
+            if p.name not in self._by_name:
+                self._details.pop(p.name, None)
+                for read in ("header", "pixels"):
+                    self._unreadable.pop((p.name, read), None)
+        epoch, self.epoch = self.epoch, uuid.uuid4().hex[:12]
+        event = Deleted(epoch, self.epoch, tuple(p.index for p in deleted), len(self._photos))
+        self._publish_locked(event)
 
     def _publish_locked(self, event: object) -> None:
         for q in list(self._subscribers):
@@ -372,8 +394,27 @@ def _remove_renditions(targets: list[Path]) -> None:
                 log.warning("cannot remove %s: %s", leftover, err)
 
 
+def _order(photo: Photo) -> tuple[float, str]:
+    return photo.taken, photo.name
+
+
+def _taken(captured: datetime | None, stat: os.stat_result) -> float:
+    if captured is not None:
+        try:
+            # The camera's clock has no zone, so it is read as this PC's local time.
+            return captured.timestamp()
+        except (OverflowError, OSError, ValueError):
+            # Out of the local clock's range, as before 1970 on Windows, or at the very edges of years 1 and 9999.
+            pass
+    return stat.st_mtime
+
+
+def _version(stat: os.stat_result) -> str:
+    return "%d-%d" % _signature(stat)
+
+
 def _scan(directory: Path) -> list[Photo]:
-    found = []
+    found: dict[str, os.stat_result] = {}
     now = time.time()
     for entry in list_jpegs(directory):
         try:
@@ -387,6 +428,14 @@ def _scan(directory: Path) -> list[Photo]:
         except OSError as err:
             log.warning("skipping %s: %s", entry.name, err)
             continue
-        found.append((stat.st_mtime, entry.name, stat.st_size))
-    found.sort()
-    return [Photo(index=i, name=name, received_at=mtime, bytes=size) for i, (mtime, name, size) in enumerate(found)]
+        found[entry.name] = stat
+    with ThreadPoolExecutor(CAPTURE_READERS) as pool:
+        reads = {name: pool.submit(capture_time, directory / name) for name in found}
+    captured = {}
+    for name, read in reads.items():
+        try:
+            captured[name] = read.result()
+        except OSError as err:
+            log.warning("cannot read when %s was taken: %s", name, err)
+    photos = (Photo(index=0, name=name, taken=_taken(captured.get(name), stat), version=_version(stat), bytes=stat.st_size) for name, stat in found.items())
+    return [replace(p, index=i) for i, p in enumerate(sorted(photos, key=_order))]

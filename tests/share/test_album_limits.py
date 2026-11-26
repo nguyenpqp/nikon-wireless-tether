@@ -109,7 +109,7 @@ class AlbumBoundsTests(AlbumCase):
             mine = self.open_stream(self.a, "198.51.100.1")
             theirs = self.open_stream(self.b, "198.51.100.2")
             self.assertEqual(self.open_stream(self.a, "198.51.100.1").status, 429)
-        write_photos(self.a_dir, ["A_0003.JPG"], seed=13)
+        (self.a_dir / "A_0003.JPG").write_bytes(make_jpeg(seed=13, size=(400, 300)))
         write_photos(self.b_dir, ["B_0002.JPG"], seed=21)
         self.assert_hears_a_new_photo(mine)
         self.assert_hears_a_new_photo(theirs)

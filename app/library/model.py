@@ -45,7 +45,8 @@ class Exif:
 class Photo:
     index: int
     name: str
-    received_at: float
+    taken: float
+    version: str
     bytes: int
 
     def to_dict(self) -> dict:
@@ -66,6 +67,14 @@ class Details:
 class Added:
     epoch: str
     photo: Photo
+
+
+@dataclass(frozen=True)
+class Inserted:
+    epoch: str
+    next_epoch: str
+    photo: Photo
+    total: int
 
 
 @dataclass(frozen=True)

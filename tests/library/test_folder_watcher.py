@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -210,7 +211,7 @@ class FolderWatcherTests(unittest.TestCase):
 
     def test_listed_photo_finished_later_by_another_ftp_server_is_announced_in_its_place(self):
         """With --no-ftp the folder is listed while another server may still be writing a photo it resumes later; viewers must not keep the cut-off copy."""
-        payload = make_jpeg(seed=8)
+        payload = make_jpeg(seed=8, taken=datetime(2026, 11, 20, 9, 30))
         target = self.dir / "DSC_0012.JPG"
         target.write_bytes(payload[: len(payload) // 2])
         os.utime(target, (time.time() - 3600,) * 2)
@@ -230,7 +231,7 @@ class FolderWatcherTests(unittest.TestCase):
         self.assertEqual(sub.get_nowait().photo, photo)
         self.assertTrue(sub.empty())
         self.assertEqual((photo.index, photo.bytes), (cut.index, len(payload)), "viewers keep their place, so the photo keeps its index")
-        self.assertNotEqual(photo.received_at, cut.received_at, "image URLs carry received_at, and browsers cache them for good")
+        self.assertNotEqual(photo.version, cut.version, "image URLs carry the version, and browsers cache them for good")
         self.assertEqual(self.library.details(photo.name)[1].exif.model, "NIKON Z5_2")
 
 

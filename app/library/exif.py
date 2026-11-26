@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import errno
 import logging
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
+from typing import BinaryIO
 
 from PIL import Image
 
@@ -19,7 +22,9 @@ _TAG_EXPOSURE_TIME = 0x829A
 _TAG_F_NUMBER = 0x829D
 _TAG_ISO = 0x8827
 _TAG_ISO_SPEED = 0x8833
+_TAG_DATE_TIME_ORIGINAL = 0x9003
 _TAG_FOCAL_LENGTH = 0x920A
+_TAG_SUB_SEC_TIME_ORIGINAL = 0x9291
 _TAG_LENS_MODEL = 0xA434
 
 
@@ -81,6 +86,49 @@ def decoded(path: Path) -> Iterator[Image.Image]:
     except Exception as err:
         # Such as DecompressionBombError for a header that claims too many pixels, or struct.error from broken EXIF.
         raise Unreadable(f"{path.name}: {type(err).__name__}: {err}") from err
+
+
+def capture_time(path: Path) -> datetime | None:
+    with path.open("rb") as f:
+        segment = _exif_segment(f)
+    if segment is None:
+        return None
+    try:
+        exif = Image.Exif()
+        exif.load(segment)
+        ifd = exif.get_ifd(_IFD_EXIF)
+    except Exception:
+        # Maker-written EXIF is untrusted, as in read_exif.
+        return None
+    original, fraction = _text(ifd.get(_TAG_DATE_TIME_ORIGINAL)), _text(ifd.get(_TAG_SUB_SEC_TIME_ORIGINAL))
+    try:
+        # A camera whose clock was never set writes zeros or spaces here.
+        taken = datetime.strptime(original or "", "%Y:%m:%d %H:%M:%S")
+    except ValueError:
+        return None
+    if fraction and fraction.isdecimal():
+        taken = taken.replace(microsecond=int(fraction[:6].ljust(6, "0")))
+    return taken
+
+
+def _exif_segment(f: BinaryIO) -> bytes | None:
+    if f.read(2) != b"\xff\xd8":
+        return None
+    while True:
+        head = f.read(4)
+        # The Exif segment comes before the start of scan (0xDA), if at all.
+        if len(head) < 4 or head[0] != 0xFF or head[1] in (0xD9, 0xDA):
+            return None
+        size = int.from_bytes(head[2:], "big") - 2
+        if size < 0:
+            return None
+        if head[1] != 0xE1:
+            f.seek(size, os.SEEK_CUR)
+            continue
+        body = f.read(size)
+        # XMP comes in an APP1 segment too.
+        if body.startswith(b"Exif\x00\x00"):
+            return body
 
 
 def describe(path: Path) -> Details:

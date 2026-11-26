@@ -4,7 +4,7 @@ import logging
 import queue
 import threading
 
-from .model import RENDITIONS, Added, FolderChanged, Rendition, Unreadable
+from .model import RENDITIONS, Added, FolderChanged, Inserted, Rendition, Unreadable
 from .photo_library import PhotoLibrary
 
 log = logging.getLogger(__name__)
@@ -40,7 +40,7 @@ class Prerenderer:
                 return
             if isinstance(event, FolderChanged):
                 pending = []
-            elif isinstance(event, Added):
+            elif isinstance(event, (Added, Inserted)):
                 pending += [(kind, event.photo.name) for kind in reversed(RENDITIONS)]
                 del pending[:-PRERENDER_KEPT_PHOTOS * len(RENDITIONS)]
 

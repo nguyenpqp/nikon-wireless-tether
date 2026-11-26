@@ -372,8 +372,8 @@ class PhotoLibrary:
 
 def _same_folder(directory: Path, listed: os.stat_result) -> bool:
     found = os.stat(directory)
-    # A drive attached again after another disk keeps its folders' inodes under a new st_dev.
-    return found.st_dev == listed.st_dev or found.st_ino == listed.st_ino
+    # A drive attached again after another disk keeps its folders under a new st_dev, and inodes are numbered per drive.
+    return found.st_dev == listed.st_dev or (found.st_ino, found.st_birthtime) == (listed.st_ino, listed.st_birthtime)
 
 
 def _signature(stat: os.stat_result) -> tuple[int, int]:

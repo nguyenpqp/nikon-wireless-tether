@@ -291,7 +291,7 @@ pyftpdlib gỡ một phiên khỏi vòng lặp trong lúc chờ trả lời mộ
 
 `RATE_BURST` đủ cho một lần lướt nhanh qua lưới 3000 ảnh, khoảng 200 ảnh thu nhỏ mỗi giây trong 15 giây. Một điện thoại đang xem lưới giữ khoảng 6 kết nối.
 
-`raise_open_file_limit` nâng giới hạn file mở (macOS cho process mở từ Terminal 256) lên `2 * (2 * MAX_CONNECTIONS + FTP_CONNECTIONS) + 64`, vì mỗi kết nối có thể đang gửi một file. Windows không tính socket là file mở nên bỏ qua bước này.
+`raise_open_file_limit` nâng giới hạn file mở (macOS cho process mở từ Terminal 256) lên `OPEN_FILES` = 4096, hoặc tới giới hạn cứng nếu nó thấp hơn, vì mỗi kết nối có thể đang gửi một file. Windows không tính socket là file mở nên bỏ qua bước này.
 
 Một luồng `/events` giữ một thread của server tới khi đóng. Khi không có gì để gửi, nó ghi `: heartbeat` mỗi `HEARTBEAT_SECONDS` (15 giây), nên client đã biến mất sẽ làm lần ghi thất bại và trả thread về.
 

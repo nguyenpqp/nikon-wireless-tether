@@ -8,7 +8,6 @@ import threading
 import webbrowser
 from pathlib import Path
 
-from app.camera.ftp import FTP_CONNECTIONS
 from app.camera.settings import CONFLICT, PREVIEW_CACHE_MB, THUMB_CACHE_MB, InvalidSettings, Settings, parse_settings
 from app.camera.station import Station
 from app.library.model import PREVIEW, THUMB
@@ -17,7 +16,6 @@ from app.library.photo_library import PhotoLibrary
 from app.library.prerender import Prerenderer
 from app.library.watcher import FolderWatcher
 from app.server.events import ShareChanged
-from app.server.servers import MAX_CONNECTIONS
 from app.share.albums import Albums
 from app.share.sharing import Share
 from app.share.tailscale import Tailscale
@@ -25,6 +23,7 @@ from app.system.config import ConfigFile
 from app.system.folder_dialog import choose_folder
 from app.system.netaddr import local_ipv4_addresses
 
+OPEN_FILES = 4096
 DEFAULT_DIR = Path.home() / "Pictures" / "NikonTether"
 CONFIG_PATH = Path.home() / ".nikon-tether.json"
 # Beside the program, so one folder holds every thumbnail and preview and deleting it frees them all.
@@ -233,12 +232,10 @@ def raise_open_file_limit() -> None:
     except ImportError:
         # Windows does not count sockets as open files.
         return
-    # Every connection may be sending a file, or receiving one over FTP; the viewer and the album listener each take MAX_CONNECTIONS.
-    needed = 2 * (2 * MAX_CONNECTIONS + FTP_CONNECTIONS) + 64
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
-    if soft == resource.RLIM_INFINITY or soft >= needed:
+    target = OPEN_FILES if hard == resource.RLIM_INFINITY else min(OPEN_FILES, hard)
+    if soft == resource.RLIM_INFINITY or soft >= target:
         return
-    target = needed if hard == resource.RLIM_INFINITY else min(needed, hard)
     try:
         resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
     except (ValueError, OSError) as err:

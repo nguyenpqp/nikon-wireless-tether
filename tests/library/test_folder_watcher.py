@@ -21,10 +21,8 @@ from app.library.watcher import FolderWatcher  # noqa: E402
 from tests.support import AppCase, make_jpeg, setUpModule, temp_cache, wait_until  # noqa: E402
 
 
-# A mount point left behind is another folder on another disk, while a drive attached again after another one keeps
-# its folders' inodes under a new st_dev.
 SAME = (0, 0)
-STAND_IN = (1, 1)
+LEFT_MOUNT_POINT = (1, 1)
 REMOUNTED = (4, 0)
 
 
@@ -85,9 +83,8 @@ class FolderWatcherTests(unittest.TestCase):
         os.utime(path, (time.time() - age,) * 2)
         return path
 
-    def folder_on(self, *disks: tuple[int, int]):
-        """Each stat of the folder reads as moved by the next (st_dev, st_ino) offsets, the last ones for good."""
-        real, offsets = os.stat, itertools.chain(disks, itertools.repeat(disks[-1]))
+    def folder_on(self, *offsets_per_stat: tuple[int, int]):
+        real, offsets = os.stat, itertools.chain(offsets_per_stat, itertools.repeat(offsets_per_stat[-1]))
 
         def stat(path, *args, **kwargs):
             found = real(path, *args, **kwargs)
@@ -164,13 +161,13 @@ class FolderWatcherTests(unittest.TestCase):
         shutil.move(self.dir / "DSC_0001.JPG", moved / "DSC_0001.JPG")
         watcher = FolderWatcher(self.library)
 
-        with self.folder_on(STAND_IN):
+        with self.folder_on(LEFT_MOUNT_POINT):
             watcher.poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
         self.assertTrue(all(r.exists() for r in renditions), "its thumbnail and preview wait for the share too")
 
         self.put("DSC_0101.JPG", seed=32)
-        with self.folder_on(STAND_IN):
+        with self.folder_on(LEFT_MOUNT_POINT):
             watcher.poll()
             watcher.poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG", "DSC_0101.JPG"], "the next shot lands in the mount point")
@@ -179,13 +176,12 @@ class FolderWatcherTests(unittest.TestCase):
         self.put("DSC_0001.JPG", seed=31)
         self.library.scan()
         (self.dir / "DSC_0001.JPG").unlink()
-        for disks in ([SAME, STAND_IN], [STAND_IN, SAME]):
+        for disks in ([SAME, LEFT_MOUNT_POINT], [LEFT_MOUNT_POINT, SAME]):
             with self.subTest(disks=disks), self.folder_on(*disks):
                 FolderWatcher(self.library).poll()
             self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
 
     def test_photo_deleted_after_the_drive_is_plugged_back_in_on_a_new_disk_number_leaves_the_listing(self):
-        """A drive plugged back in after another disk keeps its folders on a new st_dev, and photos deleted from it then stayed listed for the rest of the run."""
         for i in range(2):
             self.put(f"DSC_000{i}.JPG", seed=31 + i, age=100 - i)
         self.library.scan()

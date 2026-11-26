@@ -282,9 +282,9 @@ class Albums:
         self._albums = albums
 
     def _keep_shooting_locked(self) -> None:
-        """The folder the camera uploads into always has an album."""
+        """The folder the camera uploads into has an album while it is not missing."""
         folder = self.camera.directory
-        if _for_folder(self._albums.values(), folder) is not None:
+        if self.camera.missing or _for_folder(self._albums.values(), folder) is not None:
             return
         album = _new_album(folder)
         albums = {**self._albums, album.id: album}

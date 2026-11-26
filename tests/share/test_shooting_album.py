@@ -8,6 +8,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from app.library.watcher import FolderWatcher  # noqa: E402
 from tests.share.case import ShareCase, Stream, request, setUpModule, write_photos  # noqa: E402
 from tests.support import post_from_viewer, wait_until  # noqa: E402
 
@@ -211,6 +212,23 @@ class SavedAlbumTests(ShareCase):
         self.share.act("on", {})
         for path in ("api/photos", "photos/CAM_0001.JPG", "thumbs/CAM_0001.JPG"):
             self.assertEqual(self.album_get(f"/a/{'s' * 24}/{path}"), 200, path)
+
+    def test_a_receive_folder_saved_in_another_spelling_gets_no_second_album_while_it_is_missing(self):
+        """A gone folder cannot be compared on disk, and a second album would stay after it comes back, with a link nobody has."""
+        if not (self.root / "CAMERA").exists():
+            self.skipTest("the disk tells upper and lower case apart")
+        old = {"id": "0123abcd", "name": "Studio", "folder": str(self.root / "CAMERA"), "secret": "s" * 24}
+        self.restart_with({"albums": [old]})
+        admin = Stream(self.lan.port, "/events")
+        self.addCleanup(admin.close)
+        away = self.root / "unplugged"
+        self.camera_dir.rename(away)
+        self.addCleanup(lambda: away.exists() and away.rename(self.camera_dir))
+        FolderWatcher(self.camera).poll()
+        while admin.next()[0] != "share":
+            pass
+        self.assertEqual([a["id"] for a in self.share.state()["albums"]], ["0123abcd"])
+        self.assertEqual([a["id"] for a in self.saved()["albums"]], ["0123abcd"])
 
 
 if __name__ == "__main__":

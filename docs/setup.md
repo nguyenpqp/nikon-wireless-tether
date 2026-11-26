@@ -72,7 +72,7 @@ Mức tối đa của ảnh xem trước (khóa `preview_cache_mb`, mặc địn
 ### Ảnh được lưu thế nào
 
 - Ảnh vào thẳng thư mục đã chọn (không chia thư mục theo ngày).
-- Trùng tên không bao giờ ghi đè, file sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`... Ngoại lệ duy nhất là file cùng tên rỗng (0 byte) còn lại từ trước lần chạy này, khi máy tắt hay mất điện giữa lúc nhận. File đó được thay bằng file máy ảnh gửi lại, để ảnh giữ đúng tên.
+- Trùng tên không bao giờ ghi đè, file sau được đổi thành `DSC_0001-1.JPG`, `DSC_0001-2.JPG`...
 - Chỉ JPEG hiện trong trình xem. File khác vẫn được giữ trong thư mục nhưng không hiện.
 - File tải dở (mất kết nối giữa chừng) bị xóa và không bao giờ vào danh sách.
 - Ảnh thu nhỏ và ảnh xem trước cạnh dài 1500px nằm trong thư mục `cache` cạnh chương trình (cạnh `tether.py`), không nằm trong thư mục ảnh. Thư mục ảnh chỉ có ảnh gốc. Mỗi ảnh thu nhỏ không quá 15 KB và mỗi ảnh xem trước không quá 200 KB.

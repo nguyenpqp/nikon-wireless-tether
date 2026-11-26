@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-import stat
 import threading
 import time
 from collections.abc import Callable
@@ -72,21 +71,6 @@ class _LibraryAuthorizer(DummyAuthorizer):
         return os.path.realpath(self.library.directory)
 
 
-def _removed_empty_leftover(path: Path, since: float) -> bool:
-    """Removes an empty file last written before since, which a crash mid-upload leaves and no upload of this run still holds.
-
-    Only an empty one: a file whose tail lacks the end marker may be a whole photo with data written after it."""
-    try:
-        found = path.lstat()
-        if stat.S_ISREG(found.st_mode) and not found.st_size and found.st_mtime < since:
-            path.unlink()
-            return True
-    except OSError as err:
-        if not isinstance(err, FileNotFoundError):
-            log.warning("cannot replace %s: %s", path.name, err)
-    return False
-
-
 class _Lockout:
     """Failed logins per IP. Only evaluated guesses count, so a lock ends LOCKOUT_SECONDS after the guess that set it, however often the camera retries."""
 
@@ -116,7 +100,6 @@ class _Lockout:
 class _TetherHandler(FTPHandler):
     library: PhotoLibrary
     user: str
-    started_at: float
     on_camera: Callable[[CameraEvent], None]
     lockout: _Lockout
 
@@ -193,9 +176,7 @@ class _TetherHandler(FTPHandler):
             self.respond("550 Invalid file name.")
             return None
         if mode == "w":
-            path = Path(file)
-            if not (is_photo_name(path.name) and _removed_empty_leftover(path, self.started_at)):
-                file = str(unused_path(path))
+            file = str(unused_path(Path(file)))
         return super().ftp_STOR(file, mode)
 
     def on_file_received(self, file):
@@ -233,7 +214,6 @@ class FtpService:
         authorizer.add_user(user, password, str(library.directory), perm=_PERMISSIONS)
         handler = type("Handler", (_TetherHandler,), {})
         handler.library = library
-        handler.started_at = time.time()
         handler.user = user
         handler.on_camera = staticmethod(on_camera)
         handler.authorizer = authorizer

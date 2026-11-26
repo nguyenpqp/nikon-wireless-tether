@@ -9,7 +9,7 @@ function pickOnceKnown(i, show) {
   });
 }
 
-function select(i) {
+function select(i, { previewFirst = false } = {}) {
   cut();
   wanted = i;
   const p = state.photos[i];
@@ -17,7 +17,7 @@ function select(i) {
   const changed = state.current !== i;
   state.current = i;
   if (i === state.total - 1) state.unseenNew = false;
-  if (changed || !showing) showImage(p);
+  if (changed || !showing) showImage(p, { previewFirst });
   for (const list of lists) list.mark();
   stripList.reveal(i, false);
   renderChrome();
@@ -49,7 +49,7 @@ function dropShowing() {
   hideSaveHint();
 }
 
-function showImage(p) {
+function showImage(p, { previewFirst = false } = {}) {
   // Shown again on opening, since select() shows whenever nothing is showing.
   if (viewName() === "grid") return;
   const now = performance.now();
@@ -76,17 +76,19 @@ function showImage(p) {
     });
     const cached = await fullCached(p);
     if (showing !== shown) return;
-    if (cached) {
+    // A strip pick changes photo on the preview, since holding for a 24 MP decode reads as a slow click.
+    if (cached && !previewFirst) {
       shown.previewDone = true;
       loadFull(shown);
       warmNeighbours(p);
       return;
     }
-    letGo();
+    // Held on the old photo until the preview lands, so a strip pick never shows a thumbnail before a cached original.
+    if (!cached || shown.sharpness) letGo();
     sharpen(shown, previewUrl(p), 1, (ok) => {
       shown.previewDone = true;
       if (ok) keepDecoded(previewUrl(p));
-      if (shown.fullWanted) loadFull(shown);
+      if (shown.fullWanted || cached) loadFull(shown);
       fullIfQuick(shown);
       if (!ok) return;
       wantFull();

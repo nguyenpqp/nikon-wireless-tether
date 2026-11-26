@@ -128,7 +128,6 @@ class ShootingAlbumTests(ShareCase):
             self.assertIn("Link này không dùng được nữa".encode(), body, "only an album that can come back says it is off")
 
     def test_a_new_link_that_could_not_be_saved_is_not_saved_by_a_later_save(self):
-        """The page said nothing changed, so the link already sent out must still open after a restart."""
         album = self.shooting()
         with mock.patch("app.system.config.os.fsync", side_effect=OSError(5, "I/O error")):
             self.assertEqual(self.act("albums/link", {"id": album["id"]}), (500, {"error": "unsaved"}))
@@ -217,7 +216,6 @@ class SavedAlbumTests(ShareCase):
             self.assertEqual(self.album_get(f"/a/{'s' * 24}/{path}"), 200, path)
 
     def test_a_receive_folder_saved_in_another_spelling_gets_no_second_album_while_it_is_missing(self):
-        """A gone folder cannot be compared on disk, and a second album would stay after it comes back, with a link nobody has."""
         self.restart_with_another_spelling()
         admin = Stream(self.lan.port, "/events")
         self.addCleanup(admin.close)

@@ -80,7 +80,6 @@ class ReceiveFolderMissingTests(AdminCase):
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0100.JPG"])
 
     def save_during_thu_lai(self, ftp_change: dict) -> None:
-        """Thử lại clears the loss before its hook brings FTP back, so a save from the page can land in between."""
         self.unplug()
         self.away.rename(self.photos)
         bring_back = self.library.on_missing

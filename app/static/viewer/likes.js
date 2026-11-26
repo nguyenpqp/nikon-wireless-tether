@@ -27,17 +27,7 @@ function useLikes(id) {
   for (const list of lists) list.mark();
 }
 
-// Another tab of the same album may have changed the list since; without storage the set lives as long as the page.
-function rereadLikes() {
-  const names = readLikes();
-  if (!names) return;
-  if ([...names].some((n) => !likes.names.has(n))) lookup = {};
-  likes.names = names;
-  likes.version++;
-}
-
 function changeLikes(change) {
-  rereadLikes();
   change(likes.names);
   store(likes.key, JSON.stringify([...likes.names]));
 }
@@ -115,7 +105,6 @@ function toggleLike(p) {
 
 function setFilter(on) {
   if (on === likes.filter) return;
-  if (on) rereadLikes();
   likes.filter = on;
   // A failed lookup gets a fresh try when the viewer turns the filter on again.
   if (on && !lookup.ok) lookup = {};
@@ -154,24 +143,13 @@ $("liked-only").onclick = () => {
   store(filterKey(), likes.filter ? "1" : "0");
 };
 
-// A request takes a few KB of names at most, and never more than the server's NAMES_MAX.
+// Never more than the server's NAMES_MAX in one request.
 const ASK_NAMES = 100;
-const ASK_CHARS = 4000;
 function asks(names) {
   const parts = [];
-  let part = [];
-  let chars = 0;
-  for (const name of names) {
-    const q = `name=${encodeURIComponent(name)}`;
-    if (part.length === ASK_NAMES || (part.length && chars + q.length > ASK_CHARS)) {
-      parts.push(part.join("&"));
-      part = [];
-      chars = 0;
-    }
-    part.push(q);
-    chars += q.length + 1;
+  for (let i = 0; i < names.length; i += ASK_NAMES) {
+    parts.push(names.slice(i, i + ASK_NAMES).map((name) => `name=${encodeURIComponent(name)}`).join("&"));
   }
-  if (part.length) parts.push(part.join("&"));
   return parts;
 }
 

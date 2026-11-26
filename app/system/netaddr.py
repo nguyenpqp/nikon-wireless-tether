@@ -9,9 +9,8 @@ from typing import NamedTuple
 
 log = logging.getLogger(__name__)
 
-# Probe targets for the UDP-connect trick. No packet is sent; the OS only picks the
-# outgoing interface. Only the fallback uses the whole list.
-_PROBE_TARGETS = ("8.8.8.8", "192.168.1.1", "192.168.0.1", "10.0.0.1", "172.16.0.1")
+# Connecting a UDP socket here sends no packet; the OS only picks the default-route interface.
+_PROBE_TARGET = "8.8.8.8"
 
 _AF_INET = 2
 # Same values on macOS and Linux.
@@ -165,41 +164,20 @@ def _usable(address: str) -> bool:
     return not address.startswith(("127.", "169.254.", "0."))
 
 
-def _outgoing_address(target: str) -> str | None:
+def _default_route_address() -> str | None:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
-            s.connect((target, 9))
+            s.connect((_PROBE_TARGET, 9))
             return s.getsockname()[0]
         except OSError:
             return None
-
-
-def _default_route_address() -> str | None:
-    return _outgoing_address(_PROBE_TARGETS[0])
-
-
-def _probed_addresses() -> list[str]:
-    found: list[str] = []
-
-    def add(ip: str | None) -> None:
-        if ip and _usable(ip) and ip not in found:
-            found.append(ip)
-
-    for target in _PROBE_TARGETS:
-        add(_outgoing_address(target))
-    try:
-        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
-            add(info[4][0])
-    except socket.gaierror:
-        pass
-    return found
 
 
 def local_ipv4_addresses() -> list[str]:
     """The PC's IPv4 addresses, the default-route one first.
 
     Read from the interface list so a camera access point is found even when it has no
-    gateway and another subnet. The UDP probes only run if that read fails.
+    gateway and another subnet.
     """
     try:
         found: list[str] = []
@@ -208,11 +186,8 @@ def local_ipv4_addresses() -> list[str]:
                 if interface.address not in found:
                     found.append(interface.address)
     except Exception:
-        log.warning("Không đọc được danh sách card mạng, dùng cách dò địa chỉ", exc_info=True)
-        return _probed_addresses()
-    if not found:
-        # An unsupported sockaddr layout (BSD) decodes to nothing without raising.
-        return _probed_addresses()
+        log.warning("Không đọc được danh sách card mạng", exc_info=True)
+        return []
     first = _default_route_address()
     if first in found:
         found.remove(first)

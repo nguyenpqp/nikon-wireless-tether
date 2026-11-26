@@ -17,8 +17,7 @@ def iface(address, up=True, loopback=False, tunnel=False):
 
 def listed(interfaces, default_route=None):
     with mock.patch("app.system.netaddr._read_interfaces", return_value=interfaces), \
-            mock.patch("app.system.netaddr._default_route_address", return_value=default_route), \
-            mock.patch("app.system.netaddr._probed_addresses", side_effect=AssertionError("probe fallback used")):
+            mock.patch("app.system.netaddr._default_route_address", return_value=default_route):
         return netaddr.local_ipv4_addresses()
 
 
@@ -55,25 +54,13 @@ class ListingTests(unittest.TestCase):
         self.assertEqual(listed([iface("192.168.1.20"), iface("192.168.1.20")]), ["192.168.1.20"])
 
 
-class FallbackTests(unittest.TestCase):
-    def test_a_failed_native_read_falls_back_to_the_probes_instead_of_showing_no_address(self):
-        with mock.patch("app.system.netaddr._read_interfaces", side_effect=OSError("boom")), \
-                mock.patch("app.system.netaddr._probed_addresses", return_value=["192.168.1.20"]) as probed, \
-                self.assertLogs("app.system.netaddr", "WARNING"):
-            self.assertEqual(netaddr.local_ipv4_addresses(), ["192.168.1.20"])
-        probed.assert_called_once()
-
-    def test_an_empty_native_read_falls_back_too(self):
-        """A platform whose struct layout we mis-decode returns nothing without raising; the probes still find an address."""
-        with mock.patch("app.system.netaddr._read_interfaces", return_value=[]), \
-                mock.patch("app.system.netaddr._probed_addresses", return_value=["192.168.1.20"]):
-            self.assertEqual(netaddr.local_ipv4_addresses(), ["192.168.1.20"])
-
-    def test_a_platform_without_the_native_api_falls_back_too(self):
-        with mock.patch("app.system.netaddr._read_interfaces", side_effect=AttributeError("no getifaddrs")), \
-                mock.patch("app.system.netaddr._probed_addresses", return_value=["10.0.0.7"]), \
-                self.assertLogs("app.system.netaddr", "WARNING"):
-            self.assertEqual(netaddr.local_ipv4_addresses(), ["10.0.0.7"])
+class FailedReadTests(unittest.TestCase):
+    def test_a_failed_native_read_is_logged_and_lists_no_address(self):
+        """A broken read must not stop the launch or the admin page; they show no address instead."""
+        for failure in (OSError("boom"), AttributeError("no getifaddrs")):
+            with self.subTest(failure=failure), mock.patch("app.system.netaddr._read_interfaces", side_effect=failure), \
+                    self.assertLogs("app.system.netaddr", "WARNING"):
+                self.assertEqual(netaddr.local_ipv4_addresses(), [])
 
 
 class NativeReadTests(unittest.TestCase):

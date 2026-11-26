@@ -6,7 +6,7 @@ import os
 import re
 import threading
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,9 +18,6 @@ from .render import _PARTIAL
 log = logging.getLogger(__name__)
 
 TRIM_TO_FRACTION = 0.9
-# The camera folder's most recently served renditions, up to this share of each cap, go last,
-# so a large album browsed by visitors cannot push out the shoot that is coming in, nor the shoot every album.
-CAMERA_FOLDER_SHARE = 0.5
 _KEY = re.compile(r"[0-9a-f]{16}")
 
 
@@ -59,14 +56,9 @@ class RenditionCache:
         self._known: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
         self._trimming = False
         self._trim_again = False
-        self._camera: Callable[[], Path] | None = None
         self._claims: dict[str, _Claim] = {}
         self._claims_lock = threading.Lock()
         self._sweeping = threading.Lock()
-
-    def favour(self, camera: Callable[[], Path]) -> None:
-        """The folder whose renditions the trim removes last: the one the camera uploads into."""
-        self._camera = camera
 
     def target(self, kind: Rendition, source: Path) -> Path:
         return self.root / kind.dir / _key(source.parent) / source.name
@@ -113,7 +105,7 @@ class RenditionCache:
     def clear(self) -> dict[Rendition, Usage]:
         """Removes every rendition no request is making or sending, and returns what is left."""
         with self._sweeping:
-            left = {kind: self._trim_kind(kind, 0, None) for kind in RENDITIONS}
+            left = {kind: self._trim_kind(kind, 0) for kind in RENDITIONS}
             with self._lock:
                 # Renders that finished during the sweep are in neither count, so the next one recounts.
                 self._known = dict.fromkeys(RENDITIONS)
@@ -140,17 +132,15 @@ class RenditionCache:
                 self._trim_again = False
 
     def trim(self) -> None:
-        camera = self._camera
-        favoured = _key(camera()) if camera is not None else None
         with self._sweeping:
             for kind in RENDITIONS:
                 with self._lock:
                     cap = self._caps[kind]
-                total = self._trim_kind(kind, cap, favoured).bytes
+                total = self._trim_kind(kind, cap).bytes
                 with self._lock:
                     self._known[kind] = total
 
-    def _trim_kind(self, kind: Rendition, cap: float, favoured: str | None) -> Usage:
+    def _trim_kind(self, kind: Rendition, cap: float) -> Usage:
         """The files and bytes of this kind left after removing the least recently served down to TRIM_TO_FRACTION of cap."""
         found, partials = self._listed(kind)
         for path in partials:
@@ -158,7 +148,7 @@ class RenditionCache:
         total = sum(f.size for f in found)
         left = Counter(f.folder for f in found)
         if total > cap:
-            for cached in _eviction_order(found, favoured, cap * CAMERA_FOLDER_SHARE):
+            for cached in sorted(found, key=lambda f: f.served_ns):
                 if total <= cap * TRIM_TO_FRACTION:
                     break
                 if self._evict(cached.path):
@@ -224,14 +214,3 @@ def _key_folders(kind_dir: Path) -> list[Path]:
     except OSError as err:
         log.warning("cannot list %s: %s", kind_dir, err)
         return []
-
-
-def _eviction_order(found: list[_Cached], favoured: str | None, reserve: float) -> list[_Cached]:
-    """Least recently served first, except the camera folder's newest, up to reserve bytes, which go last."""
-    kept, kept_bytes = set(), 0
-    for cached in sorted((f for f in found if f.path.parent.name == favoured), key=lambda f: f.served_ns, reverse=True):
-        if kept_bytes + cached.size > reserve:
-            break
-        kept.add(cached.path)
-        kept_bytes += cached.size
-    return sorted(found, key=lambda f: (f.path in kept, f.served_ns))

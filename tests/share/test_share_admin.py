@@ -18,7 +18,7 @@ from tests.support import free_port, post_from_viewer, wait_until  # noqa: E402
 
 class AlbumCacheCapTests(ShareCase):
     def check_one_cap_holds_across_every_folder(self, kind: Rendition, key: str, low_mb: int):
-        """Every album shares the cap the admin sets, so opening more albums cannot fill the disk, and the shoot coming in goes last."""
+        """Every album shares the cap the admin sets, so opening more albums cannot fill the disk; whatever its folder, the one served longest ago goes first."""
         raw = {"http_port": free_port(), "preview_cache_mb": 256, "thumb_cache_mb": 128, "ftp": None}
         station = Station(self.camera, parse_settings(raw, False), self.share.config, lambda: [], host="127.0.0.1", share=self.share)
         station.start()
@@ -41,8 +41,8 @@ class AlbumCacheCapTests(ShareCase):
         album_b = cached(b_dir, "B_0001.JPG", 1002)
         status, body = post_from_viewer(station.viewer.port, "/api/admin/settings", body=json.dumps({**raw, key: low_mb}).encode())
         self.assertEqual(status, 200, body)
-        self.assertTrue(wait_until(lambda: not album_a.exists()), "the album served longest ago goes first")
-        self.assertEqual((shoot.exists(), album_b.exists()), (True, True), "the shoot's own goes last though served before both")
+        self.assertTrue(wait_until(lambda: not shoot.exists()), "the shoot's own goes first, served before both albums'")
+        self.assertEqual((album_a.exists(), album_b.exists()), (True, True))
 
     def test_the_preview_cap_holds_across_every_folder(self):
         self.check_one_cap_holds_across_every_folder(PREVIEW, "preview_cache_mb", 100)

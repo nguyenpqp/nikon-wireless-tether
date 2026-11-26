@@ -96,7 +96,6 @@ class Station:
 
     def start(self) -> None:
         """Raises OSError when a port is taken, with nothing left running."""
-        self.library.cache.favour(lambda: self.library.directory)
         self.library.on_missing = self._ftp_follows_folder
         self._set_caps(_cache_mb(self.settings))
         if self.settings.ftp is not None and not self.library.missing:

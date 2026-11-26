@@ -78,7 +78,7 @@ Mức tối đa của ảnh xem trước (khóa `preview_cache_mb`, mặc địn
 - Ảnh thu nhỏ và ảnh xem trước cạnh dài 1500px nằm trong thư mục `cache` cạnh chương trình (cạnh `tether.py`), không nằm trong thư mục ảnh. Thư mục ảnh chỉ có ảnh gốc. Mỗi ảnh thu nhỏ không quá 15 KB và mỗi ảnh xem trước không quá 200 KB.
 - Bản cũ để ảnh thu nhỏ và ảnh xem trước trong thư mục ẩn `.thumbs` và `.previews` ngay trong thư mục ảnh. Bản này không đọc, không sửa và không xóa chúng. Muốn lấy lại chỗ trống thì xóa tay hai thư mục đó, ảnh gốc nằm ngoài chúng nên không mất gì.
 - Ảnh mới từ máy ảnh có ngay ảnh thu nhỏ và ảnh xem trước. Ảnh có sẵn trong thư mục chỉ được làm khi một trình xem cần tới.
-- Ảnh xem trước của mọi thư mục cộng lại giữ tối đa `preview_cache_mb` MB (mặc định 128 MB, khoảng 1.150 ảnh), ảnh thu nhỏ tối đa `thumb_cache_mb` MB (mặc định 64 MB, khoảng 7.500 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa trước, xem lại thì được làm lại. Ảnh mới xem gần đây của thư mục máy ảnh đang gửi vào bị xóa sau cùng.
+- Ảnh xem trước của mọi thư mục cộng lại giữ tối đa `preview_cache_mb` MB (mặc định 128 MB, khoảng 1.150 ảnh), ảnh thu nhỏ tối đa `thumb_cache_mb` MB (mặc định 64 MB, khoảng 7.500 ảnh). Vượt mức thì các ảnh lâu nhất chưa được xem bị xóa trước, xem lại thì được làm lại.
 - Xóa cả thư mục `cache` lúc chương trình đã tắt cũng an toàn, hoặc bấm **Xóa ảnh thu nhỏ và xem trước** trong **Cài đặt khác** khi đang chạy. Nút **Mở thư mục cache** cạnh đó mở thư mục này.
 - Ảnh gốc không bao giờ bị xóa hay tính vào các mức này.
 

@@ -37,7 +37,7 @@ Chương trình là một process Python duy nhất, không có database và kh�
 | `app/static/` | Giao diện, không framework: `index.html` (HTML), `css/`, `viewer/` (trình xem, trang quản trị và trang album) và `admin/` (menu bánh răng, cài máy ảnh, chia sẻ, cài đặt khác, đổi thư mục), mỗi file một phần. |
 | `app/static/qrcode.js` | qrcode-generator 1.4.4 (MIT), vẽ mã QR trên trang quản trị. |
 
-Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `RenditionCache` được tạo trước thư viện ảnh, ở `CACHE_DIR` (thư mục `cache` cạnh `tether.py`). Không tạo được thư mục đó thì chương trình dừng và in lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh thu nhỏ và ảnh xem trước đã lưu có hiệu lực và cache biết thư mục nào là thư mục máy ảnh (`RenditionCache.favour`). `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.
+Thứ tự khởi động trong `tether.main` có lý do. Cài đặt được kiểm tra trước hộp thoại chọn thư mục, để cài đặt sai không bắt người dùng chọn thư mục rồi mới báo lỗi. `RenditionCache` được tạo trước thư viện ảnh, ở `CACHE_DIR` (thư mục `cache` cạnh `tether.py`). Không tạo được thư mục đó thì chương trình dừng và in lỗi. `Prerenderer` được tạo trước `Station` để không lỡ ảnh nào, nhưng chỉ chạy sau `Station.start()`, khi mức dung lượng ảnh thu nhỏ và ảnh xem trước đã lưu có hiệu lực. `Share.start()` chạy sau cùng, nên cổng album trùng cổng khác chỉ hiện lỗi trên thẻ chia sẻ, không làm hỏng lần chạy.
 
 ## Thread và thứ chúng dùng chung
 
@@ -164,10 +164,9 @@ Mọi rendition nằm ở `cache/<dir>/<khóa>/<tên ảnh>` (`RenditionCache.ta
 
 ### Xóa bớt cache theo lần xem gần nhất
 
-Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào atime và giữ nguyên mtime, vì mtime là thứ `_is_fresh` so với ảnh gốc. `RenditionCache.trim` cộng cỡ mọi file của một loại, ở mọi thư mục khóa. Vượt `cap` thì nó xóa theo thứ tự của `_eviction_order` cho tới khi tổng còn dưới `TRIM_TO_FRACTION` (90%) của `cap`.
+Mỗi lần trả một file cache có sẵn, `_mark_served` ghi giờ đó vào atime và giữ nguyên mtime, vì mtime là thứ `_is_fresh` so với ảnh gốc. `RenditionCache.trim` cộng cỡ mọi file của một loại, ở mọi thư mục khóa. Vượt `cap` thì nó xóa theo atime, cũ nhất trước, cho tới khi tổng còn dưới `TRIM_TO_FRACTION` (90%) của `cap`. Thư mục nào cũng như nhau, kể cả thư mục máy ảnh: ảnh mới tới vừa được làm nên atime của nó mới nhất.
 
-- Các file mới xem gần nhất của thư mục máy ảnh (`favour`, do `Station.start` đặt bằng thư mục của thư viện máy ảnh), cộng lại tới `CAMERA_FOLDER_SHARE` (50%) của `cap`, bị xóa sau cùng. Mọi file khác, kể cả phần còn lại của thư mục máy ảnh, đi theo atime, cũ nhất trước.
-- Lý do. Một mức chung mà xóa thuần theo atime thì một album lớn đang được lướt đẩy hết ảnh của buổi chụp đang tới, thứ mọi điện thoại ở sự kiện đang xem. Còn xóa thư mục máy ảnh sau cùng hẳn thì một buổi chụp lớn chiếm cả mức, và mỗi ảnh album vừa làm bị xóa ngay ở lượt trim sau. Nửa mức cho thư mục máy ảnh tránh cả hai. Mức nhỏ nhất của ảnh thu nhỏ (32 MiB) cho nửa đó hơn 1.100 ảnh kể cả khi mọi file to tới `max_bytes`, đủ cho 500 ảnh `Prerenderer` làm sẵn. Ảnh xem trước ở mức nhỏ nhất (100 MiB) giữ khoảng 460 ảnh cỡ trung bình trong nửa đó, và ảnh mới làm có atime mới nhất nên phần còn lại cũng giữ chúng trước.
+- Một album lớn đang được lướt có thể đẩy ra cả những ảnh của buổi chụp đang tới mà chưa ai xem lại. Ảnh đó được làm lại khi có người hỏi tới.
 - `LEFT_FOLDER_SHARE` của bản trước (thư mục vừa rời đi giữ 10% mức) không còn. Nó có vì mỗi thư mục từng giữ đủ cả hai mức. Với một mức chung, số thư mục đã mở không làm tổng lớn thêm, và file của thư mục không còn ai mở có atime cũ nên đi trước.
 
 - Trim chạy trên thread `rendition-trim`, nên không request nào phải chờ. Mọi mức đổi cùng một lần gọi `set_caps` dùng chung một lượt trim. Nó chạy lúc khởi động (`Station.start` đặt mức qua `RenditionCache.set_caps`), khi `set_caps` đổi mức, và khi một file mới đẩy tổng đã biết (`RenditionCache._known`) qua mức hay khi chưa có tổng đó. `PhotoLibrary._render` báo mỗi file mới qua `RenditionCache.added`. Đổi thư mục không cần trim, vì mức không tính theo thư mục.

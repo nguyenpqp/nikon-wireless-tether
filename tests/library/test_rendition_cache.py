@@ -109,29 +109,6 @@ class RenditionCacheTests(AppCase):
         self.assertEqual({p.parent for p in kept}, {self.rendition_path(PREVIEW, other_names[0], other).parent},
                          "the folder served longest ago went first though it is another library's")
 
-    def test_the_camera_folder_keeps_its_newest_renditions_while_albums_go_first(self):
-        """Visitors browsing an old album must not push out the shoot coming in, which every phone at the event is looking at."""
-        names = self.seed(self.photos_dir, [f"DSC_{i:04d}.JPG" for i in range(2)])
-        self.library.scan()
-        self.library.cache.favour(lambda: self.library.directory)
-        other = self.root / "album"
-        other_names = self.seed(other, [f"ALB_{i:04d}.JPG" for i in range(4)], seed=30)
-        other_library = self.other_library(other)
-        for name in names:
-            self.assertEqual(self.http_get(f"/previews/{name}")[0], 200)
-        time.sleep(0.01)
-        for name in other_names:
-            with other_library.rendition(other_library.path(name), PREVIEW):
-                pass
-        shoot = [self.rendition_path(PREVIEW, name) for name in names]
-        album = [self.rendition_path(PREVIEW, name, other) for name in other_names]
-        # Room for a little over half the album once the shoot's two previews, under its reserved share, are kept.
-        cap = sum(p.stat().st_size for p in shoot + album) * 8 // 10
-        self.library.cache.set_caps({PREVIEW: cap})
-        self.assertTrue(wait_until(lambda: not album[0].exists()))
-        self.assertTrue(all(p.exists() for p in shoot), "the shoot's renditions stay though served before the album's")
-        self.assertTrue(album[-1].exists(), "within the albums the one served last stays")
-
     def usage_on_disk(self) -> dict[str, dict[str, int]]:
         found = {kind.dir: [p for p in (self.library.cache.root / kind.dir).rglob("*") if p.is_file()] for kind in RENDITIONS}
         return {kind: {"files": len(files), "bytes": sum(p.stat().st_size for p in files)} for kind, files in found.items()}

@@ -86,8 +86,9 @@ function guardClose(dialog, form, closeButton) {
   closeButton.onclick = close;
   closeOnBackdrop(dialog, close);
   // Esc is no user activation, so after one prevented cancel the browser sends the next one uncancelable; cancelling the keydown stops the close request.
-  dialog.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !dirty(form)) return;
+  // The listener sits on document because focus can fall to the body while the dialog is open.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !dialog.open || $("confirm").open || !dirty(form)) return;
     e.preventDefault();
     close();
   });

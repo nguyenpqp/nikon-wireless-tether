@@ -42,14 +42,18 @@ function renderCacheUsage() {
 }
 
 let usageAsked = 0;
+let trimFollowed = 0;
 
 const underCaps = () => cacheUsage && Object.entries(CACHE_CAPS).every(([kind, capKey]) => cacheUsage[kind].bytes <= admin.settings[capKey] * BYTES_PER_MB);
 
 // A lower cap is trimmed in the background, so read again until the usage fits, for a few seconds at most.
 async function followTrim() {
-  for (let tries = 5; tries > 0 && !underCaps(); tries--) {
+  const followed = ++trimFollowed;
+  for (let tries = 5; tries > 0; tries--) {
     await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (followed !== trimFollowed || !$("other").open) return;
     await refreshCacheUsage();
+    if (underCaps()) return;
   }
 }
 
@@ -69,10 +73,14 @@ $("cache-clear").onclick = async () => {
   button.disabled = true;
   setNote(CACHE_BOX, "Đang xóa…");
   usageAsked++;
+  trimFollowed++;
   try {
     const r = await fetch("/api/admin/cache/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (!r.ok) throw new Error(String(r.status));
-    showCacheUsage(await r.json());
+    const left = await r.json();
+    // A read that started during the sweep may answer after it with files the sweep then removed.
+    usageAsked++;
+    showCacheUsage(left);
     setNote(CACHE_BOX, "Đã xóa. Ảnh được làm lại khi có người xem.", "done");
   } catch {
     setNote(CACHE_BOX, "Không xóa được, thử lại sau giây lát.", "error");

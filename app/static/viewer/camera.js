@@ -23,7 +23,7 @@ function renderCameraStatus() {
   $("camera-text").textContent = CAMERA_TEXT[camera.state](camera);
   const newest = state.photos[state.total - 1];
   $("camera-photo").hidden = !newest;
-  if (newest) $("camera-photo").textContent = `Ảnh mới nhất: ${newest.name}, ${clock(newest.received_at)}`;
+  if (newest) $("camera-photo").textContent = `Ảnh mới nhất: ${newest.name}, ${clock(newest.taken)}`;
 }
 
 const hhmm = (seconds) => new Date(seconds * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });

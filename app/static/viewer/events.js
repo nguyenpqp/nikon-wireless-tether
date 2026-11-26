@@ -17,9 +17,11 @@ function connect(listed) {
   };
   es.addEventListener("photo-added", (e) => {
     const p = JSON.parse(e.data);
-    useEpoch(p.epoch);
+    // Its index counts the photos inserted before it.
+    applyInserts();
+    if (p.epoch !== state.epoch) return sync();
     const known = state.photos[p.index];
-    if (known?.name === p.name && known.received_at !== p.received_at) return replacePhoto(p);
+    if (known?.name === p.name && known.version !== p.version) return replacePhoto(p);
     const onNewest = state.total > 0 && document.activeElement === gridList.tile(state.total - 1);
     grow(Math.max(state.total, p.index + 1), [p]);
     if (onNewest) gridList.tile(state.total - 1)?.focus({ preventScroll: true });
@@ -30,8 +32,14 @@ function connect(listed) {
       renderCameraStatus();
     }
   });
+  es.addEventListener("photo-inserted", (e) => {
+    const d = JSON.parse(e.data);
+    if (d.epoch === state.epoch || d.epoch === inserts.at(-1)?.next_epoch) return queueInsert(d);
+    if (d.next_epoch !== state.epoch) sync();
+  });
   es.addEventListener("photos-deleted", (e) => {
     const d = JSON.parse(e.data);
+    applyInserts();
     if (d.next_epoch === state.epoch) return;
     if (d.epoch === state.epoch) return removePhotos(d);
     useEpoch(d.next_epoch);

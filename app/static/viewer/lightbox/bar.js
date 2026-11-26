@@ -90,7 +90,7 @@ const ymd = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((v) => S
 function renderInfo(p) {
   const info = p.details ?? {};
   const e = info.exif ?? {};
-  const d = new Date(p.received_at * 1000);
+  const d = new Date(p.taken * 1000);
   const time = `${ymd(d)} · ${d.toLocaleTimeString("vi-VN")}`;
   $("filename").textContent = p.name;
   $("filename").title = p.name;

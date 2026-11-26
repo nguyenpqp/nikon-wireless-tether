@@ -64,27 +64,8 @@ function removePhotos({ indexes, next_epoch, total }) {
   forgetLikes(indexes);
   const focused = document.activeElement?.closest(".thumb");
   if (gone.has(state.total - 1)) state.unseenNew = false;
-  const photos = [];
-  state.photos.forEach((p, i) => {
-    const j = moved(i);
-    if (j === null) return;
-    p.index = j;
-    photos[j] = p;
-  });
   const shown = state.current;
-  state.photos = photos;
-  state.total = total;
-  state.epoch = next_epoch;
-  pages.clear();
-  state.current = shown === null ? null : moved(shown);
-  wanted = state.current;
-  lists.forEach((list, k) => {
-    // An empty list never renders, so remapped spacers would keep the old height.
-    if (total === 0) return list.reset();
-    list.remap(moved);
-    const a = anchors[k];
-    list.restore(a && !a.top ? { ...a, index: near(a.index) } : null);
-  });
+  renumber({ next_epoch, total }, anchors, moved, near);
   // A removed tile that had the focus leaves it on the page body, where the next Tab starts over from the top.
   if (focused && !focused.isConnected && admin.on && viewName() === "grid") $("admin-open").focus({ preventScroll: true });
   if (shown !== null && gone.has(shown)) {
@@ -96,6 +77,56 @@ function removePhotos({ indexes, next_epoch, total }) {
   }
   for (const list of lists) list.mark();
   renderChrome();
+}
+
+const INSERT_MS = 2000;
+let inserts = [];
+let insertTimer = 0;
+function queueInsert(d) {
+  inserts.push(d);
+  insertTimer ||= setTimeout(applyInserts, INSERT_MS);
+}
+
+function applyInserts() {
+  clearTimeout(insertTimer);
+  insertTimer = 0;
+  const from = inserts.findIndex((d) => d.epoch === state.epoch);
+  const batch = inserts.slice(from);
+  inserts = [];
+  if (from >= 0) insertPhotos(batch);
+}
+
+// Each insert's index is in the listing the insert before it led to.
+function insertPhotos(batch) {
+  const later = (i, from) => batch.slice(from).reduce((j, d) => (j < d.index ? j : j + 1), i);
+  const moved = (i) => later(i, 0);
+  const added = batch.map((d, k) => ({ ...d, index: later(d.index, k + 1) }));
+  renumber(batch.at(-1), lists.map((list) => list.anchor()), moved, moved, added);
+  renderChrome();
+}
+
+function renumber({ next_epoch, total }, anchors, moved, near, added = []) {
+  const photos = [];
+  state.photos.forEach((p, i) => {
+    const j = moved(i);
+    if (j === null) return;
+    p.index = j;
+    photos[j] = p;
+  });
+  for (const p of added) photos[p.index] = p;
+  state.photos = photos;
+  state.total = total;
+  state.epoch = next_epoch;
+  pages.clear();
+  state.current = state.current === null ? null : moved(state.current);
+  wanted = state.current;
+  lists.forEach((list, k) => {
+    // An empty list never renders, so remapped spacers would keep the old height.
+    if (total === 0) return list.reset();
+    list.remap(moved);
+    const a = anchors[k];
+    list.restore(a && !a.top ? { ...a, index: near(a.index) } : null);
+  });
 }
 
 // On load the arrow keys and Enter start from the newest photo; touch screens get no ring, and a focus the user already placed is kept.
@@ -113,7 +144,7 @@ function useEpoch(epoch) {
 
 // The same folder listed anew, as when the camera moves on from an album's folder, keeps its photos where the viewer had them.
 // Another folder can hold the same file names, so a new folder starts over.
-async function findPlace(folder, epoch) {
+async function findPlace(folder) {
   if (likes.key !== `likes:${folder.id}`) return null;
   const shown = state.photos[state.current] ?? null;
   const anchors = lists.map((list) => list.anchor()).map((a) => (a?.top ? a : a && { ...a, name: state.photos[a.index]?.name }));
@@ -121,22 +152,22 @@ async function findPlace(folder, epoch) {
   if (!names.size) return null;
   try {
     const found = await getJson(`api/photos?${asks(names)[0]}`);
-    if (found.epoch !== epoch || found.id !== folder.id) return null;
-    return { shown, anchors, at: new Map(found.photos.map((p) => [p.name, p])) };
+    if (found.id !== folder.id) return null;
+    return { epoch: found.epoch, shown, anchors, at: new Map(found.photos.map((p) => [p.name, p])) };
   } catch {
     return null;
   }
 }
 
 // Returns the lists' anchors in the new listing, or null when the page starts over.
-function usePlace(epoch, { shown, anchors, at }) {
+function usePlace({ epoch, shown, anchors, at }) {
   const now = shown && at.get(shown.name);
   if (shown && !now) {
     useEpoch(epoch);
     return null;
   }
   if (!shown) resetPhotos();
-  else if (now.received_at === shown.received_at) {
+  else if (now.version === shown.version) {
     shown.index = now.index;
     resetPhotos(shown);
   } else {
@@ -158,17 +189,21 @@ function sync() {
 }
 
 async function syncNow() {
+  applyInserts();
   try {
     let asked, folder, page, place;
     do {
       asked = state.epoch;
       [folder, page] = await Promise.all([getJson("api/folder"), getJson(`api/photos?limit=${PAGE}`)]);
-      place = page.epoch === state.epoch ? null : await findPlace(folder, page.epoch);
+      place = page.epoch === state.epoch ? null : await findPlace(folder);
       // A delete or a folder change landed while this was in flight, so the folder may be stale too;
       // and a viewer who moved to another photo meanwhile is looked up again.
-    } while ((state.epoch !== asked && page.epoch !== state.epoch) || (place && place.shown !== (state.photos[state.current] ?? null)));
+    } while (
+      (state.epoch !== asked && page.epoch !== state.epoch) ||
+      (place && (place.epoch !== page.epoch || place.shown !== (state.photos[state.current] ?? null)))
+    );
     let anchors = null;
-    if (place && page.epoch !== state.epoch) anchors = usePlace(page.epoch, place);
+    if (place && page.epoch !== state.epoch) anchors = usePlace(place);
     else useEpoch(page.epoch);
     // After the old listing is gone, so a restored liked-only filter or a mode change never picks from the previous folder.
     renderFolder(folder);

@@ -157,6 +157,7 @@ function tileList(el, pick) {
       render();
       setPos(lineStart(seq.count() - 1 - seq.rank(a.index)) - a.offset);
       a.pos = pos();
+      anchor = a;
     }
     render();
   }

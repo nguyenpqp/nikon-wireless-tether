@@ -23,7 +23,7 @@ function store(key, value) {
 }
 
 // A page cannot see the device's files, so the page remembers what it downloaded until it reloads.
-const downloadKey = (p) => `${p.name}|${p.received_at}`;
+const downloadKey = (p) => `${p.name}|${p.version}`;
 const downloaded = new Set();
 
 const MODES = ["single", "grid"];

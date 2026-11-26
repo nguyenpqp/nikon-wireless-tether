@@ -1,6 +1,6 @@
-const fullUrl = (p) => `photos/${encodeURIComponent(p.name)}?v=${p.received_at}`;
-const thumbUrl = (p) => `thumbs/${encodeURIComponent(p.name)}?v=${p.received_at}`;
-const previewUrl = (p) => `previews/${encodeURIComponent(p.name)}?v=${p.received_at}`;
+const fullUrl = (p) => `photos/${encodeURIComponent(p.name)}?v=${p.version}`;
+const thumbUrl = (p) => `thumbs/${encodeURIComponent(p.name)}?v=${p.version}`;
+const previewUrl = (p) => `previews/${encodeURIComponent(p.name)}?v=${p.version}`;
 const detailsUrl = (p) => `api/photos/${encodeURIComponent(p.name)}`;
 
 // With every connection taken the server answers 503 and Retry-After at once, and an album link over its request rate 429.
@@ -109,7 +109,7 @@ function replacePhoto(p) {
   // Kept until the new details arrive, so the photo on screen keeps its size meanwhile.
   p.details = state.photos[p.index].details;
   state.photos[p.index] = p;
-  // Tile image URLs carry the old received_at.
+  // Tile image URLs carry the old version.
   for (const list of lists) list.rebuild(p.index);
   if (state.current === p.index) showImage(p);
   renderChrome();

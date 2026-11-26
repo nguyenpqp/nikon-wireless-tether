@@ -104,13 +104,3 @@ function grow(total, entries) {
 
 // A hidden grid cancels the animation, and showing it again would replay it on every tile still marked.
 for (const type of ["animationend", "animationcancel"]) grid.addEventListener(type, (e) => e.target.classList.remove("fresh"));
-
-function replacePhoto(p) {
-  // Kept until the new details arrive, so the photo on screen keeps its size meanwhile.
-  p.details = state.photos[p.index].details;
-  state.photos[p.index] = p;
-  // Tile image URLs carry the old version.
-  for (const list of lists) list.rebuild(p.index);
-  if (state.current === p.index) showImage(p);
-  renderChrome();
-}

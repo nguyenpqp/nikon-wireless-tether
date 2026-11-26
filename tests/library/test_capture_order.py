@@ -89,17 +89,24 @@ class CaptureOrderTests(AppCase):
         self.assertEqual(name, "photo-inserted", "a page shows only a photo newer than all as new")
         self.assertEqual((inserted["name"], inserted["index"], inserted["epoch"], inserted["next_epoch"], inserted["total"]), ("OLD_0002.JPG", 1, epoch, listed["epoch"], 4))
 
-    def test_a_photo_saved_again_with_a_capture_time_that_keeps_its_place_is_replaced_where_it_is(self):
-        """Leaving and coming back would cost the photo its like and move the viewer off it, though the order is the same."""
+    def test_a_photo_saved_again_leaves_and_comes_back_where_its_new_capture_time_puts_it(self):
+        """Pages hold photos by index, so a saved-over file is announced as gone and then as a new photo, in capture order."""
         epoch = self.scan(("A.JPG", 0), ("B.JPG", 10), ("C.JPG", 20))
         sse = SSEClient(self.web.port)
         self.addCleanup(sse.close)
 
-        self.copy_by_hand("B.JPG", make_jpeg(seed=11, size=(1000, 700), taken=at(11)), mtime=at(11))
+        self.copy_by_hand("A.JPG", make_jpeg(seed=11, size=(1000, 700), taken=at(15)), mtime=at(15))
+        name, deleted, _ = sse.events.get(timeout=5)
+        self.assertEqual((name, deleted["indexes"], deleted["epoch"], deleted["total"]), ("photos-deleted", [0], epoch, 2))
+        name, inserted, _ = sse.events.get(timeout=5)
+        self.assertEqual((name, inserted["name"], inserted["index"], inserted["epoch"], inserted["total"]),
+                         ("photo-inserted", "A.JPG", 1, deleted["next_epoch"], 3))
+        self.assertEqual([p["name"] for p in self.json_get("/api/photos")["photos"]], ["B.JPG", "A.JPG", "C.JPG"])
+
+        self.copy_by_hand("C.JPG", make_jpeg(seed=21, size=(1000, 700), taken=at(25)), mtime=at(25))
+        self.assertEqual(sse.events.get(timeout=5)[0], "photos-deleted")
         name, added, _ = sse.events.get(timeout=5)
-        self.assertEqual(name, "photo-added", added)
-        self.assertEqual((added["name"], added["index"], added["epoch"], added["taken"]), ("B.JPG", 1, epoch, at(11).timestamp()))
-        self.assertTrue(sse.events.empty(), "nothing else was announced")
+        self.assertEqual((name, added["name"], added["index"]), ("photo-added", "C.JPG", 2))
 
     def test_shots_of_the_same_second_keep_the_order_they_were_taken_in(self):
         """A burst fills a second with frames, and a file counter that wraps mid-burst names the later frame lower."""

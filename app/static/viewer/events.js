@@ -20,8 +20,6 @@ function connect(listed) {
     // Its index counts the photos inserted before it.
     applyInserts();
     if (p.epoch !== state.epoch) return sync();
-    const known = state.photos[p.index];
-    if (known?.name === p.name && known.version !== p.version) return replacePhoto(p);
     const onNewest = state.total > 0 && document.activeElement === gridList.tile(state.total - 1);
     grow(Math.max(state.total, p.index + 1), [p]);
     if (onNewest) gridList.tile(state.total - 1)?.focus({ preventScroll: true });

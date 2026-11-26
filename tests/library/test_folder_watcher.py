@@ -117,6 +117,7 @@ class FolderWatcherTests(unittest.TestCase):
         watcher.poll()
         watcher.poll()
 
+        self.assertIsInstance(sub.get_nowait(), Deleted)
         event = sub.get_nowait()
         self.assertIsInstance(event, Added)
         self.assertEqual((event.photo.index, event.photo.bytes), (before.index, before.bytes))
@@ -242,7 +243,7 @@ class FolderWatcherTests(unittest.TestCase):
             events.append(sub.get_nowait())
         self.assertEqual([type(e) for e in events if isinstance(e, (Added, Deleted))], [])
 
-    def test_listed_photo_finished_later_by_another_ftp_server_is_announced_in_its_place(self):
+    def test_listed_photo_finished_later_by_another_ftp_server_is_announced_again(self):
         """With --no-ftp the folder is listed while another server may still be writing a photo it resumes later; viewers must not keep the cut-off copy."""
         payload = make_jpeg(seed=8, taken=datetime(2026, 11, 20, 9, 30))
         target = self.dir / "DSC_0012.JPG"
@@ -261,9 +262,10 @@ class FolderWatcherTests(unittest.TestCase):
         watcher.poll()
 
         [photo] = self.library.list()
+        self.assertIsInstance(sub.get_nowait(), Deleted)
         self.assertEqual(sub.get_nowait().photo, photo)
         self.assertTrue(sub.empty())
-        self.assertEqual((photo.index, photo.bytes), (cut.index, len(payload)), "viewers keep their place, so the photo keeps its index")
+        self.assertEqual(photo.bytes, len(payload))
         self.assertNotEqual(photo.version, cut.version, "image URLs carry the version, and browsers cache them for good")
         self.assertEqual(self.library.details(photo.name)[1].exif.model, "NIKON Z5_2")
 

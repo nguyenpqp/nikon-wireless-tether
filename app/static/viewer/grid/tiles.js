@@ -239,13 +239,6 @@ function tileList(el, pick) {
     indexOf: (b) => [...tiles].find(([, t]) => t === b)?.[0] ?? null,
     lanes: () => (geo = measure())?.lanes ?? 1,
     shown: () => [...tiles.keys()],
-    rebuild: (i) => {
-      const b = tiles.get(i);
-      if (!b) return;
-      tiles.delete(i);
-      drop(b);
-      render();
-    },
   };
 }
 

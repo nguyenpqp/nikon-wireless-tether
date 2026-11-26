@@ -108,21 +108,15 @@ class PhotoLibrary:
             existing = self._by_name.get(path.name)
             if existing is not None and existing.version == version:
                 return existing
-            key = (taken, path.name)
-            # Another FTP server can resume an upload cut off before this launch, and viewers must keep their place on the photo.
-            in_place = existing is not None and self._fits(existing.index, key)
-            if existing is not None and not in_place:
+            if existing is not None:
                 self._unlist_locked([existing])
-            index = existing.index if in_place else bisect.bisect(self._photos, key, key=_order)
+            index = bisect.bisect(self._photos, (taken, path.name), key=_order)
             photo = Photo(index=index, name=path.name, taken=taken, version=version, bytes=size)
-            if in_place:
-                self._photos[index] = photo
-            else:
-                self._photos.insert(index, photo)
+            self._photos.insert(index, photo)
             self._by_name[photo.name] = photo
             if details is not None:
                 self._remember(photo.name, details)
-            if in_place or index == len(self._photos) - 1:
+            if index == len(self._photos) - 1:
                 self._publish_locked(Added(self.epoch, photo))
             else:
                 for i in range(index + 1, len(self._photos)):
@@ -138,11 +132,6 @@ class PhotoLibrary:
         self._details.move_to_end(name)
         if len(self._details) > DETAILS_KEPT:
             self._details.popitem(last=False)
-
-    def _fits(self, index: int, key: tuple[float, str]) -> bool:
-        before = index == 0 or _order(self._photos[index - 1]) < key
-        after = index == len(self._photos) - 1 or key < _order(self._photos[index + 1])
-        return before and after
 
     def unlist(self, directory: Path, deleted: list[Photo]) -> None:
         with self._lock:

@@ -183,37 +183,45 @@
         <h2 id="other-title">Cài đặt khác</h2>
         <button id="other-close" class="barbtn" type="button" autofocus title="Đóng" aria-label="Đóng phần cài đặt khác"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
       </div>
-      <div class="setup-card">
-        <form id="other-form" class="settings" novalidate>
+      <form id="other-form" class="settings" novalidate>
+        <div class="setup-card">
           <div class="field">
             <label for="f-http-port">Cổng trang quản trị</label>
             <input id="f-http-port" inputmode="numeric" autocomplete="off">
             <span class="rule">1 đến 65535. Chỉ máy tính này dùng cổng này, ở <span id="v-admin-url"></span>. Đổi cổng thì trang này tự chuyển sang cổng mới. Máy ảnh và link album không dùng cổng này.</span>
             <span class="err" data-for="http_port"></span>
           </div>
-          <div class="field">
-            <label for="f-preview-cache">Dung lượng ảnh xem trước (MB)</label>
-            <input id="f-preview-cache" inputmode="numeric" autocomplete="off">
-            <span class="rule">100 đến 1024. Mức này tính chung cho ảnh xem trước của mọi thư mục. Khi vượt mức, ảnh xem trước lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 256 MB chứa khoảng 2.300 ảnh.</span>
-            <span class="err" data-for="preview_cache_mb"></span>
-          </div>
-          <div class="field">
-            <label for="f-thumb-cache">Dung lượng ảnh thu nhỏ (MB)</label>
-            <input id="f-thumb-cache" inputmode="numeric" autocomplete="off">
-            <span class="rule">32 đến 512. Mức này tính chung cho ảnh thu nhỏ của mọi thư mục. Khi vượt mức, ảnh thu nhỏ lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa. 128 MB chứa khoảng 15.000 ảnh.</span>
+        </div>
+        <section id="cache-box" class="setup-card" aria-labelledby="cache-title">
+          <h3 id="cache-title">Cache ảnh</h3>
+          <p class="rule">Ảnh thu nhỏ và ảnh xem trước được làm từ ảnh gốc, nằm trong thư mục cache cạnh chương trình, tính chung cho mọi thư mục. Khi vượt mức tối đa, ảnh lâu nhất chưa ai xem bị xóa và được làm lại khi cần. Ảnh gốc không bao giờ bị xóa.</p>
+          <div class="field cache-kind" data-kind="thumbs">
+            <div class="cache-head"><span class="cache-name">Ảnh thu nhỏ</span><span class="cache-count"></span></div>
+            <div class="cache-meter" aria-hidden="true"><span></span></div>
+            <div class="cache-cap">
+              <span class="cache-used"></span>
+              <label class="pair">Tối đa <input id="f-thumb-cache" inputmode="numeric" autocomplete="off" aria-label="Tối đa cho ảnh thu nhỏ (MB)" aria-describedby="r-thumb-cache"> MB</label>
+            </div>
+            <span id="r-thumb-cache" class="rule">32 đến 512 MB. 128 MB chứa khoảng 15.000 ảnh.</span>
             <span class="err" data-for="thumb_cache_mb"></span>
           </div>
-          <div class="form-end">
-            <button id="other-save" type="submit" disabled>Lưu và áp dụng</button>
-            <span id="other-note" class="note" aria-live="polite"></span>
+          <div class="field cache-kind" data-kind="previews">
+            <div class="cache-head"><span class="cache-name">Ảnh xem trước</span><span class="cache-count"></span></div>
+            <div class="cache-meter" aria-hidden="true"><span></span></div>
+            <div class="cache-cap">
+              <span class="cache-used"></span>
+              <label class="pair">Tối đa <input id="f-preview-cache" inputmode="numeric" autocomplete="off" aria-label="Tối đa cho ảnh xem trước (MB)" aria-describedby="r-preview-cache"> MB</label>
+            </div>
+            <span id="r-preview-cache" class="rule">100 đến 1024 MB. 256 MB chứa khoảng 2.300 ảnh.</span>
+            <span class="err" data-for="preview_cache_mb"></span>
           </div>
-        </form>
-        <div id="cache-box">
-          <p id="cache-usage" aria-live="polite"></p>
-          <span class="rule">Ảnh thu nhỏ và ảnh xem trước nằm trong thư mục cache cạnh chương trình. Xóa chúng không đụng tới ảnh gốc, và mỗi ảnh được làm lại khi có người xem.</span>
           <div class="form-end"><button id="cache-clear" class="pill" type="button">Xóa ảnh thu nhỏ và xem trước</button><button id="cache-open" class="pill" type="button">Mở thư mục cache</button><span id="cache-note" class="note" aria-live="polite"></span></div>
+        </section>
+        <div class="form-end">
+          <button id="other-save" type="submit" disabled>Lưu và áp dụng</button>
+          <span id="other-note" class="note" aria-live="polite"></span>
         </div>
-      </div>
+      </form>
     </div>
   </dialog>
   <div id="veil"></div>

@@ -66,7 +66,7 @@ Nếu không ghi được `~/.nikon-tether.json` (thư mục nhà chỉ cho đ�
 
 `--user`, `--password`, `--ftp-port`, `--passive-ports` và `--http-port` chỉ có tác dụng cho lần chạy đó và không được lưu. Riêng `--share-port` được lưu (khóa `share_port`), như khi đổi **Cổng album** trong cửa sổ **Chia sẻ album**. Không có cờ thì chương trình dùng giá trị đã lưu từ trang quản trị (khóa `user`, `password`, `ftp_port`, `passive_ports`, `http_port` trong `~/.nikon-tether.json`), chưa lưu thì dùng mặc định `nikon`, 2121, 60000-60100, 8080.
 
-Dung lượng ảnh xem trước (khóa `preview_cache_mb`, mặc định 256, tối đa 1024) và dung lượng ảnh thu nhỏ (khóa `thumb_cache_mb`, mặc định 128, tối đa 512) không có cờ. Chúng chỉ đổi được ở **Cài đặt khác** trên trang quản trị hoặc trong file cấu hình. Giá trị không hợp lệ (ví dụ sửa tay file cấu hình) làm chương trình dừng và in ra ô nào sai. Riêng `preview_cache_mb` lớn hơn 1024, như 1048576 mà bản cũ cho phép, được hạ xuống 1024 và ghi lại vào file, để chương trình vẫn chạy.
+Mức tối đa của ảnh xem trước (khóa `preview_cache_mb`, mặc định 256, tối đa 1024) và của ảnh thu nhỏ (khóa `thumb_cache_mb`, mặc định 128, tối đa 512) không có cờ. Chúng chỉ đổi được ở ô **Tối đa** của phần **Cache ảnh** trong **Cài đặt khác** trên trang quản trị hoặc trong file cấu hình. Giá trị không hợp lệ (ví dụ sửa tay file cấu hình) làm chương trình dừng và in ra ô nào sai. Riêng `preview_cache_mb` lớn hơn 1024, như 1048576 mà bản cũ cho phép, được hạ xuống 1024 và ghi lại vào file, để chương trình vẫn chạy.
 
 ### Ảnh được lưu thế nào
 

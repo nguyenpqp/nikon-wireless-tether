@@ -8,15 +8,32 @@ function fillOtherForm() {
   const { http_port, preview_cache_mb, thumb_cache_mb } = admin.settings;
   $("v-admin-url").textContent = `http://localhost:${http_port}`;
   fillForm(OTHER_FORM, { "f-http-port": http_port, "f-preview-cache": preview_cache_mb, "f-thumb-cache": thumb_cache_mb });
+  renderCacheUsage();
 }
 
 const CACHE_BOX = { note: $("cache-note") };
-const megabytes = (bytes) => (bytes / (1 << 20)).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+const CACHE_CAPS = { thumbs: "thumb_cache_mb", previews: "preview_cache_mb" };
+const MB = 1 << 20;
+const megabytes = (bytes) => (bytes / MB).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+
+// undefined while the first read is on its way, null when it failed.
+let cacheUsage;
 
 function showCacheUsage(usage) {
-  $("cache-usage").textContent = usage
-    ? `Đang dùng ${megabytes(usage.thumbs)} MB ảnh thu nhỏ, ${megabytes(usage.previews)} MB ảnh xem trước.`
-    : "Chưa đọc được dung lượng đang dùng.";
+  cacheUsage = usage;
+  renderCacheUsage();
+}
+
+// The cap shown is the saved one, so an unsaved edit does not move the meter.
+function renderCacheUsage() {
+  for (const [kind, capKey] of Object.entries(CACHE_CAPS)) {
+    const row = document.querySelector(`.cache-kind[data-kind="${kind}"]`);
+    const used = cacheUsage?.[kind];
+    const cap = admin.settings?.[capKey];
+    row.querySelector(".cache-count").textContent = used ? `${used.files.toLocaleString("vi-VN")} ảnh` : cacheUsage === null ? "Chưa đọc được" : "Đang đọc…";
+    row.querySelector(".cache-used").textContent = used ? `Đang dùng ${megabytes(used.bytes)}${cap ? ` / ${cap}` : ""} MB` : "";
+    row.querySelector(".cache-meter span").style.width = used && cap ? `${Math.min(100, (used.bytes / (cap * MB)) * 100)}%` : "0";
+  }
 }
 
 let usageAsked = 0;
@@ -61,7 +78,7 @@ $("cache-open").onclick = async () => {
 
 function openOther() {
   setNote(CACHE_BOX, "");
-  $("cache-usage").textContent = "Đang đọc dung lượng đang dùng…";
+  showCacheUsage(undefined);
   refreshCacheUsage();
   $("other").showModal();
   refreshSettings((saved) => {
@@ -102,4 +119,6 @@ $("other-form").onsubmit = async (e) => {
   admin.addresses = data.addresses;
   fillOtherForm();
   showSaved(OTHER_FORM, data.saved, "Đã lưu.");
+  // A lower cap is trimmed down in the background, so read the usage again once that has had time to run.
+  if (Object.values(CACHE_CAPS).some((key) => data.settings[key] !== before[key])) setTimeout(refreshCacheUsage, 1000);
 };

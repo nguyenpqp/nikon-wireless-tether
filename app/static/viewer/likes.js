@@ -29,6 +29,7 @@ function useLikes(id) {
 
 function changeLikes(change) {
   change(likes.names);
+  likes.version++;
   store(likes.key, JSON.stringify([...likes.names]));
 }
 

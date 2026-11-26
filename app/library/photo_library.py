@@ -372,8 +372,9 @@ class PhotoLibrary:
 
 def _same_folder(directory: Path, listed: os.stat_result) -> bool:
     found = os.stat(directory)
+    born = _born(found)
     # A drive attached again after another disk keeps its folders under a new st_dev, and inodes are numbered per drive.
-    return found.st_dev == listed.st_dev or 0 not in _born(found) and _born(found) == _born(listed)
+    return found.st_dev == listed.st_dev or 0 not in born and born == _born(listed)
 
 
 def _born(found: os.stat_result) -> tuple[int, float]:

@@ -161,7 +161,7 @@ async function findPlace(folder) {
   const names = new Set([shown?.name, ...anchors.map((a) => a?.name)].filter(Boolean));
   if (!names.size) return null;
   try {
-    const found = await getJson(`api/photos?${asks(names)[0]}`);
+    const found = await getJson(`api/photos?${asks([...names])[0]}`);
     if (found.id !== folder.id) return null;
     return { epoch: found.epoch, shown, anchors, at: new Map(found.photos.map((p) => [p.name, p])) };
   } catch {

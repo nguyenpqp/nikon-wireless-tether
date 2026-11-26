@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 class AdminApi:
-    """Mixed into _Handler, which supplies self.server, self.scope and the _send helpers, and FolderApi's _folder_dialog."""
+    """Mixed into _Handler, which supplies self.server, self.scope and the _send helpers, and FolderApi's _folder_dialog and _reveal."""
 
     def _send_settings(self, tail: str):
         self._send_json(200, self.server.station.admin_settings())

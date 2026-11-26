@@ -187,9 +187,19 @@ function usePlace({ epoch, shown, anchors, at }) {
 }
 
 // One at a time: a busy server's retries can outlast a resync or a reconnect, which would ask for the same lists beside them.
+// A call while one is in flight may carry news that listing predates, so one more follows it.
 let syncing = null;
+let syncAgain = false;
 function sync() {
-  return (syncing ??= syncNow().finally(() => (syncing = null)));
+  if (syncing) syncAgain = true;
+  return (syncing ??= syncUntilCurrent().finally(() => (syncing = null)));
+}
+
+async function syncUntilCurrent() {
+  do {
+    syncAgain = false;
+    await syncNow();
+  } while (syncAgain);
 }
 
 async function syncNow() {

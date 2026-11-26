@@ -79,28 +79,28 @@ class ReceiveFolderMissingTests(AdminCase):
         self.login(self.ftp_port).voidcmd("NOOP")
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0100.JPG"])
 
-    def save_during_thu_lai(self, ftp_change: dict) -> tuple[int, dict]:
+    def save_during_thu_lai(self, ftp_change: dict) -> None:
         """Thử lại clears the loss before its hook brings FTP back, so a save from the page can land in between."""
         self.unplug()
         self.away.rename(self.photos)
         bring_back = self.library.on_missing
-        saved = []
+        replies = []
 
         def hook(missing: bool) -> None:
-            saved.append(self.save({}, ftp_change))
+            replies.append(self.save({}, ftp_change)[0])
             bring_back(missing)
 
         self.library.on_missing = hook
         self.assertEqual(self.retry(), 200)
-        return saved[0]
+        self.assertEqual(replies, [200])
 
     def test_new_ftp_settings_saved_during_thu_lai_run_on_the_same_port(self):
-        self.assertEqual(self.save_during_thu_lai({"password": "other-pw"})[0], 200)
+        self.save_during_thu_lai({"password": "other-pw"})
         self.login(self.ftp_port, USER, "other-pw").voidcmd("NOOP")
 
     def test_new_ftp_settings_saved_during_thu_lai_run_on_a_new_port(self):
         new_port = free_port()
-        self.assertEqual(self.save_during_thu_lai({"password": "other-pw", "port": new_port})[0], 200)
+        self.save_during_thu_lai({"password": "other-pw", "port": new_port})
         self.login(new_port, USER, "other-pw").voidcmd("NOOP")
         self.assertTrue(refused(self.ftp_port))
 

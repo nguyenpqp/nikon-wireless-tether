@@ -186,6 +186,12 @@ class SavedAlbumTests(ShareCase):
         self.old_config = saved
         self.share = self.make_share()
 
+    def restart_with_another_spelling(self) -> None:
+        if not (self.root / "CAMERA").exists():
+            self.skipTest("the disk tells upper and lower case apart")
+        old = {"id": "0123abcd", "name": "Studio", "folder": str(self.root / "CAMERA"), "secret": "s" * 24}
+        self.restart_with({"albums": [old]})
+
     def test_an_album_already_on_the_shooting_folder_keeps_working(self):
         old = {"id": "0123abcd", "name": "Studio", "folder": str(self.camera_dir), "secret": "s" * 24}
         self.restart_with({"albums": [old]})
@@ -204,10 +210,7 @@ class SavedAlbumTests(ShareCase):
         self.assertEqual([a["id"] for a in self.share.state()["albums"]], ["4567cdef"])
 
     def test_another_spelling_of_a_folder_is_the_same_folder(self):
-        if not (self.root / "CAMERA").exists():
-            self.skipTest("the disk tells upper and lower case apart")
-        old = {"id": "0123abcd", "name": "Studio", "folder": str(self.root / "CAMERA"), "secret": "s" * 24}
-        self.restart_with({"albums": [old]})
+        self.restart_with_another_spelling()
         self.assertEqual([(a["id"], a["shooting"]) for a in self.share.state()["albums"]], [("0123abcd", True)])
         self.share.act("on", {})
         for path in ("api/photos", "photos/CAM_0001.JPG", "thumbs/CAM_0001.JPG"):
@@ -215,10 +218,7 @@ class SavedAlbumTests(ShareCase):
 
     def test_a_receive_folder_saved_in_another_spelling_gets_no_second_album_while_it_is_missing(self):
         """A gone folder cannot be compared on disk, and a second album would stay after it comes back, with a link nobody has."""
-        if not (self.root / "CAMERA").exists():
-            self.skipTest("the disk tells upper and lower case apart")
-        old = {"id": "0123abcd", "name": "Studio", "folder": str(self.root / "CAMERA"), "secret": "s" * 24}
-        self.restart_with({"albums": [old]})
+        self.restart_with_another_spelling()
         admin = Stream(self.lan.port, "/events")
         self.addCleanup(admin.close)
         away = self.root / "unplugged"

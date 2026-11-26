@@ -5,7 +5,6 @@ import logging
 import os
 import re
 import threading
-import time
 from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
@@ -23,8 +22,6 @@ TRIM_TO_FRACTION = 0.9
 # so a large album browsed by visitors cannot push out the shoot that is coming in, nor the shoot every album.
 CAMERA_FOLDER_SHARE = 0.5
 _KEY = re.compile(r"[0-9a-f]{16}")
-# A render writes its .tmp in well under this; another copy of the program sharing the folder holds no claim here to protect it.
-PARTIAL_STALE_SECONDS = 60
 
 
 @dataclass
@@ -81,7 +78,7 @@ class RenditionCache:
     @contextmanager
     def claim(self, target: Path) -> Iterator[_Claim]:
         """Trimming and clearing skip the file until the block ends; its lock lets one thread make it while others wait."""
-        key = _claim_key(target)
+        key = str(target)
         with self._claims_lock:
             claim = self._claims.setdefault(key, _Claim())
             claim.users += 1
@@ -186,13 +183,12 @@ class RenditionCache:
                         if not entry.is_file(follow_symlinks=False):
                             continue
                         path = folder / entry.name
+                        if entry.name.endswith(_PARTIAL):
+                            partials.append(path)
+                            continue
                         try:
                             stat = entry.stat(follow_symlinks=False)
                         except OSError:
-                            continue
-                        if entry.name.endswith(_PARTIAL):
-                            if stat.st_mtime < time.time() - PARTIAL_STALE_SECONDS:
-                                partials.append(path)
                             continue
                         found.append(_Cached(stat.st_atime_ns, path, stat.st_size, folder))
             except FileNotFoundError:
@@ -202,7 +198,7 @@ class RenditionCache:
         return found, partials
 
     def _remove_if_empty_and_unclaimed(self, folder: Path) -> None:
-        inside = _claim_key(folder) + os.sep
+        inside = str(folder) + os.sep
         with self._claims_lock:
             if any(key.startswith(inside) for key in self._claims):
                 return
@@ -211,7 +207,7 @@ class RenditionCache:
 
     def _evict(self, path: Path, partial_of: Path | None = None) -> bool:
         with self._claims_lock:
-            if _claim_key(partial_of or path) in self._claims:
+            if str(partial_of or path) in self._claims:
                 return False
             try:
                 path.unlink(missing_ok=True)
@@ -219,11 +215,6 @@ class RenditionCache:
                 log.warning("cannot remove %s: %s", path, err)
                 return False
         return True
-
-
-def _claim_key(target: Path) -> str:
-    # The cache's disk may ignore case where the photos' does not, and then IMG.JPG and img.jpg share one file, so they share one claim too.
-    return str(target).casefold()
 
 
 def _key_folders(kind_dir: Path) -> list[Path]:

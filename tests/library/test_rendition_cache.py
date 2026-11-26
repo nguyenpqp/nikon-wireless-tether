@@ -200,17 +200,6 @@ class RenditionCacheTests(AppCase):
         self.assertTrue(all(sum(used["bytes"] for used in d.values()) <= busiest for d in left), "only what a request held stayed")
         self.assertEqual(post_from_viewer(self.web.port, "/api/admin/cache/clear"), (200, {kind.dir: {"files": 0, "bytes": 0} for kind in RENDITIONS}))
 
-    def test_names_that_differ_only_in_case_share_one_claim(self):
-        """The cache's disk may ignore case where the photos' does not, and two renders into one file must not swap halves."""
-        cache = self.library.cache
-        upper, lower = cache.target(THUMB, self.photos_dir / "IMG.JPG"), cache.target(THUMB, self.photos_dir / "img.jpg")
-        with cache.claim(upper) as held, cache.claim(lower) as other:
-            self.assertIs(held.lock, other.lock)
-            lower.parent.mkdir(parents=True, exist_ok=True)
-            lower.write_bytes(b"being sent")
-            cache.clear()
-            self.assertTrue(lower.exists(), "a clear skips the file while either name holds it")
-
     @unittest.skipIf(sys.platform == "win32", "making a symlink needs extra rights on Windows")
     def test_clear_never_deletes_through_a_linked_kind_folder(self):
         """Clearing deletes what it lists, so a thumbs folder linked elsewhere by hand must not lose that folder's files."""
@@ -285,22 +274,6 @@ class RenditionCacheTests(AppCase):
             with library.rendition(library.path(names[0]), THUMB) as path:
                 self.assertTrue(path.exists())
         self.assertTrue(swept)
-
-    def test_a_second_copy_of_the_program_never_deletes_a_render_being_written(self):
-        """Two copies may share the cache with no claims between them, and a sweep there must not take a file this one is still writing."""
-        other = self.root / "other"
-        names = self.seed(other, ["OTH_0001.JPG"])
-        library = self.other_library(other)
-        second = RenditionCache(library.cache.root)
-        real_replace = os.replace
-
-        def swept_then_replaced(src, dst):
-            second.clear()
-            return real_replace(src, dst)
-
-        with mock.patch("app.library.photo_library.os.replace", swept_then_replaced):
-            with library.rendition(library.path(names[0]), THUMB) as path:
-                self.assertTrue(path.exists())
 
     def test_renditions_are_found_again_after_a_restart(self):
         """A restart must not render a whole shoot again, which keeps a core busy for minutes."""

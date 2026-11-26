@@ -9,9 +9,6 @@ from typing import NamedTuple
 
 log = logging.getLogger(__name__)
 
-# Connecting a UDP socket here sends no packet; the OS only picks the default-route interface.
-_PROBE_TARGET = "8.8.8.8"
-
 _AF_INET = 2
 # Same values on macOS and Linux.
 _IFF_UP, _IFF_LOOPBACK, _IFF_POINTOPOINT, _IFF_RUNNING = 0x1, 0x8, 0x10, 0x40
@@ -167,7 +164,8 @@ def _usable(address: str) -> bool:
 def _default_route_address() -> str | None:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         try:
-            s.connect((_PROBE_TARGET, 9))
+            # Connecting a UDP socket sends no packet; the OS only picks the default-route interface.
+            s.connect(("8.8.8.8", 9))
             return s.getsockname()[0]
         except OSError:
             return None

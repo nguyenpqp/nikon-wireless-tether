@@ -35,53 +35,30 @@ function renderCacheUsage() {
     let usedText = "";
     if (used) usedText = `Đang dùng ${megabytes(used.bytes)}${cap ? ` / ${cap.toLocaleString("vi-VN")}` : ""} MB`;
     const countBox = row.querySelector(".cache-count");
-    // Rewriting the same count would have a screen reader read it again on every save and every follow-up read.
+    // Rewriting the same count would have a screen reader read it again on every save and every read.
     if (countBox.textContent !== count) countBox.textContent = count;
     row.querySelector(".cache-used").textContent = usedText;
     row.querySelector(".cache-meter span").style.width = used && cap ? `${Math.min(100, (used.bytes / (cap * BYTES_PER_MB)) * 100)}%` : "0";
   }
 }
 
-let usageAsked = 0;
-let trimFollowed = 0;
-
-const underCaps = () => cacheUsage && Object.entries(CACHE_CAPS).every(([kind, capKey]) => cacheUsage[kind].bytes <= admin.settings[capKey] * BYTES_PER_MB);
-
-// A lower cap is trimmed in the background, so read again until the usage fits, for a few seconds at most.
-async function followTrim() {
-  const followed = ++trimFollowed;
-  for (let tries = 5; tries > 0; tries--) {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    if (followed !== trimFollowed || !$("other").open) return;
-    await refreshCacheUsage();
-    if (underCaps()) return;
-  }
-}
-
 async function refreshCacheUsage() {
-  const asked = ++usageAsked;
   let usage = null;
   try {
     const r = await fetch("/api/admin/cache", { cache: "no-store" });
     if (r.ok) usage = await r.json();
   } catch {}
-  // A clear pressed meanwhile already showed newer numbers.
-  if (asked === usageAsked) showCacheUsage(usage);
+  showCacheUsage(usage);
 }
 
 $("cache-clear").onclick = async () => {
   const button = $("cache-clear");
   button.disabled = true;
   setNote(CACHE_BOX, "Đang xóa…");
-  usageAsked++;
-  trimFollowed++;
   try {
     const r = await fetch("/api/admin/cache/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     if (!r.ok) throw new Error(String(r.status));
-    const left = await r.json();
-    // A read that started during the sweep may answer after it with files the sweep then removed.
-    usageAsked++;
-    showCacheUsage(left);
+    showCacheUsage(await r.json());
     setNote(CACHE_BOX, "Đã xóa. Ảnh được làm lại khi có người xem.", "done");
   } catch {
     setNote(CACHE_BOX, "Không xóa được, thử lại sau giây lát.", "error");
@@ -144,5 +121,5 @@ $("other-form").onsubmit = async (e) => {
   admin.addresses = data.addresses;
   fillOtherForm();
   showSaved(OTHER_FORM, data.saved, "Đã lưu.");
-  if (Object.values(CACHE_CAPS).some((key) => data.settings[key] !== before[key])) followTrim();
+  if (Object.values(CACHE_CAPS).some((key) => data.settings[key] !== before[key])) refreshCacheUsage();
 };

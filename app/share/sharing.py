@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ..camera.station import _bind, _listening_on_loopback
 from ..server.servers import AlbumServer
-from ..system.config import ConfigFile
+from ..system.config import ConfigFile, save_or_warn
 from .albums import Albums, Refusal
 from .tailscale import Remote, Tailscale
 
@@ -108,18 +108,9 @@ class Share:
     def _turn_on(self) -> Remote:
         with self._lock:
             self._listen_locked()
-            # Kiểm tra lại turns on what is already on, and must still reach Funnel when the settings file is read-only.
-            if self.server is not None and not (self.on and self.config.get("share_port") == self.port):
-                try:
-                    self.config.update(share_on=True, share_port=self.port)
-                except OSError:
-                    # The card still says off, so nothing may answer on the album port.
-                    if not self.on:
-                        self.server.stop()
-                        self.server = None
-                    raise
             if self.server is not None:
                 self.on = True
+                save_or_warn(self.config, share_on=True, share_port=self.port)
         # The LAN links work without Tailscale; the page explains what Funnel still needs.
         return self._follow()
 

@@ -102,14 +102,17 @@ class FunnelTests(ShareCase):
         self.assertTrue(wait_until(lambda: self.serve() == {}), "the program's Funnel is gone")
         self.assertTrue(wait_until(lambda: json.loads(self.config_path.read_text())["share_funnel"] is None), "and is not retried again")
 
-    def test_a_failed_save_leaves_nothing_listening(self):
-        """The card says off when the settings file cannot be written, so the album port must not answer either."""
+    def test_sharing_turns_on_for_this_run_when_it_cannot_be_saved(self):
+        """A read-only home folder only costs the next launch its memory of sharing, as with every other setting."""
         album = self.add_album(self.a_dir)
-        with mock.patch.object(ConfigFile, "update", side_effect=PermissionError("read-only")):
-            self.assertEqual(self.act("on"), (500, {"error": "unsaved"}))
-        self.assertFalse(self.state()["listening"])
-        with self.assertRaises(OSError):
-            self.album_get(f"/a/{album['secret']}/")
+        with mock.patch.object(ConfigFile, "update", side_effect=PermissionError("read-only")), \
+                self.assertLogs("app.system.config", "WARNING"):
+            status, state = self.act("on")
+        self.assertEqual((status, state["on"], state["listening"]), (200, True, True))
+        self.assertEqual(self.album_get(f"/a/{album['secret']}/"), 200)
+
+    def test_turning_off_closes_the_album_port_even_when_it_cannot_be_saved(self):
+        album = self.add_album(self.a_dir)
         self.act("on")
         with mock.patch.object(ConfigFile, "update", side_effect=PermissionError("read-only")):
             self.assertEqual(self.act("off"), (500, {"error": "unsaved"}))
@@ -154,7 +157,7 @@ class FunnelTests(ShareCase):
         self.assertTrue(self.state()["on"])
         self.assertIs(json.loads(self.config_path.read_text())["share_on"], True)
 
-    def test_checking_again_needs_no_save_when_sharing_is_on(self):
+    def test_checking_again_reaches_funnel_when_the_settings_file_is_read_only(self):
         """Kiểm tra lại turns on what is already on; a read-only settings file must not stop it reaching Funnel."""
         self.set_node({**READY, "BackendState": "Stopped"})
         self.assertEqual(self.act("on")[1]["remote"]["state"], "stopped")

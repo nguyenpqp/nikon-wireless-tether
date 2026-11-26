@@ -27,6 +27,8 @@ class Share:
         self.tailscale = tailscale
         self.host = host
         self.on = config.get("share_on") is True
+        funnel = config.get("share_funnel")
+        self._funnel_port = funnel if type(funnel) is int else None
         self.server: AlbumServer | None = None
         self.error: str | None = None
         self._lock = threading.Lock()
@@ -162,13 +164,14 @@ class Share:
             return self._remember(switch(self.port, self._funnel()))
 
     def _funnel(self) -> int | None:
-        port = self.config.get("share_funnel")
-        return port if type(port) is int else None
+        return self._funnel_port
 
     def _remember(self, remote: Remote) -> Remote:
         saved = self._funnel()
         funnel = self.port if remote.state == "on" else None if remote.state == "off" else saved
         if funnel != saved:
+            # Kept even when the save fails, since Funnel already points there for the rest of this run.
+            self._funnel_port = funnel
             try:
                 self.config.update(share_funnel=funnel)
             except OSError as err:

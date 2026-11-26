@@ -76,6 +76,18 @@ class AlbumPortTests(ShareCase):
         self.assertEqual(self.proxy(), f"http://127.0.0.1:{new}")
         self.assertEqual(self.saved()["share_funnel"], new)
 
+    def test_funnel_follows_the_album_even_when_saving_where_it_points_failed(self):
+        """Funnel already points at the album port, so a failed save must not leave it behind on the port that closes."""
+        with mock.patch("app.system.config.os.fsync", side_effect=OSError(5, "I/O error")):
+            self.act("on")
+        self.assertEqual(self.proxy(), f"http://127.0.0.1:{self.port}")
+        new = free_ports(1)[0]
+
+        status, state = self.move(new)
+
+        self.assertEqual((status, state["remote"]["state"]), (200, "on"))
+        self.assertEqual(self.proxy(), f"http://127.0.0.1:{new}")
+
     def test_a_busy_port_is_refused_and_the_old_one_keeps_serving(self):
         self.act("on")
         calls = len(self.tailscale_calls())

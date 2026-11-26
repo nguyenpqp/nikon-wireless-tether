@@ -15,7 +15,7 @@ from contextlib import contextmanager, suppress
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
-from typing import BinaryIO, Literal, TypeVar
+from typing import BinaryIO
 
 from .exif import capture_time, describe
 from .cache import RenditionCache
@@ -31,9 +31,6 @@ DETAILS_KEPT = 1000
 EVENTS_KEPT = 1000
 CAPTURE_READERS = 8
 
-T = TypeVar("T")
-Read = Literal["header", "pixels"]
-
 
 class PhotoLibrary:
     def __init__(self, directory: Path, cache: RenditionCache):
@@ -45,9 +42,6 @@ class PhotoLibrary:
         self._photos: list[Photo] = []
         self._by_name: dict[str, Photo] = {}
         self._details: OrderedDict[str, Details] = OrderedDict()
-        # The (mtime_ns, size) a photo had when Pillow failed on it, so it is not decoded again until the file changes.
-        # Keyed by what was read too: a photo whose pixels are broken can still have a readable header.
-        self._unreadable: dict[tuple[str, Read], tuple[int, int]] = {}
         self._subscribers: set[queue.Queue] = set()
         self._lock = threading.Lock()
         self._render_slots = {kind: threading.BoundedSemaphore(RENDER_SLOTS_PER_KIND) for kind in RENDITIONS}
@@ -87,7 +81,6 @@ class PhotoLibrary:
         self._photos = found
         self._by_name = {p.name: p for p in found}
         self._details = OrderedDict()
-        self._unreadable = {}
         if announce:
             self._publish_locked(FolderChanged(folder_name(directory), self.epoch))
 
@@ -98,8 +91,9 @@ class PhotoLibrary:
             raise IncompleteJpeg(path.name)
         stat = path.stat()
         try:
-            details = self._decode(path.name, "header", _signature(stat), lambda: describe(path))
-        except Unreadable:
+            details = describe(path)
+        except Unreadable as err:
+            log.warning("cannot read %s: %s", path.name, err)
             # Listed all the same, as a later scan lists it without decoding it, and shown as a photo that cannot be drawn.
             details = None
         taken, version, size = _taken(capture_time(path), stat), _version(stat), stat.st_size
@@ -169,8 +163,6 @@ class PhotoLibrary:
         for p in deleted:
             if p.name not in self._by_name:
                 self._details.pop(p.name, None)
-                for read in ("header", "pixels"):
-                    self._unreadable.pop((p.name, read), None)
         epoch, self.epoch = self.epoch, uuid.uuid4().hex[:12]
         event = Deleted(epoch, self.epoch, tuple(p.index for p in deleted), len(self._photos))
         self._publish_locked(event)
@@ -241,12 +233,10 @@ class PhotoLibrary:
         if known is None:
             path = directory / name
             try:
-                known = self._decode(name, "header", _signature(path.stat()), lambda: describe(path))
+                known = describe(path)
             except FileNotFoundError:
                 raise KeyError(name)
-            except Unreadable:
-                return photo, Details()
-            except OSError as err:
+            except (Unreadable, OSError) as err:
                 log.warning("cannot read %s: %s", name, err)
                 return photo, Details()
             with self._lock:
@@ -267,26 +257,25 @@ class PhotoLibrary:
     @contextmanager
     def rendition(self, source: Path, kind: Rendition, abandoned: Callable[[], bool] | None = None) -> Iterator[Path]:
         """Yields the rendition of a photo found by path(), made if missing or stale; trimming skips it until the block ends."""
-        name = source.name
         target = self.cache.target(kind, source)
         with self.cache.claim(target) as claim:
             if not _is_fresh(target, source, kind):
                 # One lock per file, so a request from the viewer never waits behind the prerenderer's work on another photo.
                 with _acquired(claim.lock, abandoned):
                     if not _is_fresh(target, source, kind):
-                        self._render(name, source, target, kind, abandoned)
+                        self._render(source, target, kind, abandoned)
             else:
                 _mark_served(target)
             yield target
 
-    def _render(self, name: str, source: Path, target: Path, kind: Rendition, abandoned: Callable[[], bool] | None) -> None:
-        signature = _signature(source.stat())
-
-        def render() -> bytes:
-            with _acquired(self._render_slots[kind], abandoned):
-                return _rendered(source, kind)
-
-        data = self._decode(name, "pixels", signature, render)
+    def _render(self, source: Path, target: Path, kind: Rendition, abandoned: Callable[[], bool] | None) -> None:
+        made_from = source.stat().st_mtime_ns
+        with _acquired(self._render_slots[kind], abandoned):
+            try:
+                data = _rendered(source, kind)
+            except Unreadable as err:
+                log.warning("cannot read %s: %s", source.name, err)
+                raise
         partial = _partial(target)
         try:
             out = _created(partial)
@@ -302,24 +291,7 @@ class PhotoLibrary:
                 partial.unlink(missing_ok=True)
             raise
         self.cache.added(kind, len(data))
-        os.utime(target, ns=(time.time_ns(), signature[0]))
-
-    def _decode(self, name: str, what: Read, signature: tuple[int, int], read: Callable[[], T]) -> T:
-        """A file that failed once fails at once, before waiting for a render slot, until its signature changes."""
-        with self._lock:
-            if self._unreadable.get((name, what)) == signature:
-                raise Unreadable(f"{name}: failed before")
-        try:
-            return read()
-        except Unreadable as err:
-            log.warning("cannot read %s: %s", name, err)
-            with self._lock:
-                self._unreadable[(name, what)] = signature
-            raise
-
-
-def _signature(stat: os.stat_result) -> tuple[int, int]:
-    return stat.st_mtime_ns, stat.st_size
+        os.utime(target, ns=(time.time_ns(), made_from))
 
 
 def _created(partial: Path) -> BinaryIO:
@@ -354,7 +326,7 @@ def _taken(captured: datetime | None, stat: os.stat_result) -> float:
 
 
 def _version(stat: os.stat_result) -> str:
-    return "%d-%d" % _signature(stat)
+    return "%d-%d" % (stat.st_mtime_ns, stat.st_size)
 
 
 def _scan(directory: Path) -> list[Photo]:

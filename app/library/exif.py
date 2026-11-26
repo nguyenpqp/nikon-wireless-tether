@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import errno
 import logging
 import os
 from collections.abc import Iterator
@@ -80,9 +79,6 @@ def decoded(path: Path) -> Iterator[Image.Image]:
         if err.errno is not None:
             raise
         raise Unreadable(f"{path.name}: {err}") from err
-    except MemoryError as err:
-        # Too many large renders at once, which a later try may not hit; an errno marks it as worth retrying.
-        raise OSError(errno.ENOMEM, f"{path.name}: out of memory") from err
     except Exception as err:
         # Such as DecompressionBombError for a header that claims too many pixels, or struct.error from broken EXIF.
         raise Unreadable(f"{path.name}: {type(err).__name__}: {err}") from err

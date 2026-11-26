@@ -83,16 +83,13 @@ class BadFileTests(AppCase):
         self.assertEqual(self.http_get("/photos/DSC_HUGE.JPG")[0], 200, "the camera's file itself is still there to download")
         self.assertEqual(self.http_get("/thumbs/DSC_0001.JPG")[0], 200)
 
-    def test_photo_with_broken_exif_fails_once_and_leaves_no_partial_render(self):
-        """Every view decoded such a photo again and left a .tmp behind; one failure is enough until the file changes."""
+    def test_photo_with_broken_exif_fails_on_every_view_and_leaves_no_partial_render(self):
+        """Every view of such a photo once left a .tmp behind."""
         path = self.put("DSC_0002.JPG", exif_that_breaks_rotation())
         self.library.scan()
 
-        with self.assertLogs("app", logging.WARNING) as logs:
-            statuses = [self.http_get(f"/{kind}/DSC_0002.JPG")[0] for kind in ("thumbs", "previews", "thumbs", "previews")]
-            self.json_get("/api/photos/DSC_0002.JPG")
+        statuses = [self.http_get(f"/{kind}/DSC_0002.JPG")[0] for kind in ("thumbs", "previews", "thumbs", "previews")]
         self.assertEqual(statuses, [500] * 4)
-        self.assertEqual(len(logs.records), 1, [r.getMessage() for r in logs.records])
         leftovers = [p.name for p in self.library.cache.root.rglob("*") if p.is_file()]
         self.assertEqual(leftovers, [])
 
@@ -106,7 +103,8 @@ class BadFileTests(AppCase):
         self.put("DSC_0003.JPG", whole[: scan + 200] + b"\xff\xd8" * 50 + whole[scan + 400 :])
         self.library.scan()
 
-        self.assertEqual(self.http_get("/thumbs/DSC_0003.JPG")[0], 500)
+        with self.assertLogs("app.library.photo_library", logging.WARNING):
+            self.assertEqual(self.http_get("/thumbs/DSC_0003.JPG")[0], 500)
         details = self.json_get("/api/photos/DSC_0003.JPG")
         self.assertEqual((details["width"], details["exif"]["model"]), (600, "NIKON Z5_2"))
 

@@ -9,8 +9,8 @@ const hints = { [-1]: $("hint-prev"), [1]: $("hint-next") };
 const calmQuery = matchMedia("(prefers-reduced-motion: reduce)");
 const calm = () => calmQuery.matches;
 const tween = (el, keyframes) => el.animate(keyframes, { duration: MOTION_MS, easing: EASE });
-// The outer thirds step; a tap in the middle third only counts toward a double tap.
-const sideOf = (x) => (x < scroller.clientWidth / 3 ? -1 : x > (scroller.clientWidth * 2) / 3 ? 1 : 0);
+// The outer quarters step; a tap in the middle half only counts toward a double tap.
+const sideOf = (x) => (x < scroller.clientWidth / 4 ? -1 : x > (scroller.clientWidth * 3) / 4 ? 1 : 0);
 
 // The slide, open or close on screen. Each element already holds its end state, so cutting it short only drops the animations.
 let moving = null;

@@ -99,7 +99,7 @@ const endPress = (e) => {
     return toggleZoom(x, y);
   }
   const tap = (lastTap = { x, y, t: e.timeStamp, timer: 0 });
-  // Kept where a single tap does nothing (zoomed in, or the middle third), so that a second one zooms.
+  // Kept where a single tap does nothing (zoomed in, or the middle half), so that a second one zooms.
   const side = sideOf(x);
   if (press.zoomed || !side) return;
   // A step that comes due while a finger is down waits for it to lift, so a press that becomes a swipe or a pinch never also steps.

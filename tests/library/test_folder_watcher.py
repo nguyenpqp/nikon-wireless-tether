@@ -25,6 +25,8 @@ SAME = (0, 0, 0)
 LEFT_MOUNT_POINT = (1, 1, 1)
 REMOUNTED = (4, 0, 0)
 OTHER_DRIVE = (4, 0, 1)
+NO_BIRTH_TIME = (0, 0, None)
+OTHER_DRIVE_NO_BIRTH_TIME = (4, 0, None)
 
 
 class FolderWatcherTests(unittest.TestCase):
@@ -92,7 +94,7 @@ class FolderWatcherTests(unittest.TestCase):
             if Path(path) != self.dir:
                 return found
             dev, ino, birth = next(offsets)
-            return os.stat_result((found.st_mode, found.st_ino + ino, found.st_dev + dev, *tuple(found)[3:]), {"st_birthtime": found.st_birthtime + birth})
+            return os.stat_result((found.st_mode, found.st_ino + ino, found.st_dev + dev, *tuple(found)[3:]), {"st_birthtime": 0 if birth is None else found.st_birthtime + birth})
 
         return mock.patch.object(os, "stat", stat)
 
@@ -187,6 +189,17 @@ class FolderWatcherTests(unittest.TestCase):
             FolderWatcher(self.library).poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
         self.assertTrue(all(r.exists() for r in renditions))
+
+    def test_another_drive_whose_folder_has_no_birth_time_keeps_the_listing(self):
+        """An ExFAT or FAT32 root has none, and the root of two such drives has the same inode."""
+        self.put("DSC_0001.JPG", seed=31)
+        with self.folder_on(NO_BIRTH_TIME):
+            self.library.scan()
+        (self.dir / "DSC_0001.JPG").unlink()
+
+        with self.folder_on(OTHER_DRIVE_NO_BIRTH_TIME):
+            FolderWatcher(self.library).poll()
+        self.assertEqual([p.name for p in self.library.list()], ["DSC_0001.JPG"])
 
     def test_share_that_drops_or_returns_while_the_poll_reads_it_keeps_the_listing(self):
         self.put("DSC_0001.JPG", seed=31)

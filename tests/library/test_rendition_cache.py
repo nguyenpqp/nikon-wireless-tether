@@ -286,24 +286,6 @@ class RenditionCacheTests(AppCase):
         cache.clear()
         self.assertEqual([p for p in cache.root.rglob("*") if p.parent != cache.root], [])
 
-    def test_a_render_makes_its_folder_again_when_another_copy_removes_it(self):
-        """Another copy of the program sharing the cache holds none of this one's claims, so its trim may take a folder a render has just made."""
-        other = self.root / "other"
-        names = self.seed(other, ["OTH_0001.JPG"])
-        library = self.other_library(other)
-        real_unlink, swept = Path.unlink, []
-
-        def swept_before_written(path, missing_ok=False):
-            if path.name.endswith(".tmp") and not swept:
-                swept.append(path)
-                path.parent.rmdir()
-            return real_unlink(path, missing_ok=missing_ok)
-
-        with mock.patch.object(Path, "unlink", swept_before_written):
-            with library.rendition(library.path(names[0]), THUMB) as path:
-                self.assertTrue(path.exists())
-        self.assertTrue(swept)
-
     def test_renditions_are_found_again_after_a_restart(self):
         """A restart must not render a whole shoot again, which keeps a core busy for minutes."""
         names = self.seed(self.photos_dir, ["DSC_0001.JPG", "DSC_0002.JPG"])

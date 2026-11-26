@@ -277,11 +277,7 @@ class PhotoLibrary:
                 log.warning("cannot read %s: %s", source.name, err)
                 raise
         partial = _partial(target)
-        try:
-            out = _created(partial)
-        except OSError:
-            # Any error, since macOS may report the folder removed under this open as EINVAL, and another thread may have made it again before a check.
-            out = _created(partial)
+        out = _created(partial)
         try:
             with out:
                 out.write(data)

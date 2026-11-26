@@ -93,7 +93,7 @@ const endPress = (e) => {
   // A long-press is how iOS saves the photo, so it never steps or counts toward a double tap.
   if (e.timeStamp - press.t > 500) return;
   // A double tap is detected here for mouse and touch alike, because touch browsers do not reliably send dblclick.
-  if (lastTap && e.timeStamp - lastTap.t < DOUBLE_TAP_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < 30) {
+  if (lastTap && e.timeStamp - lastTap.t < DOUBLE_TAP_MS && Math.hypot(x - lastTap.x, y - lastTap.y) < 30 && onPhoto(x, y)) {
     clearTimeout(lastTap.timer);
     lastTap = null;
     return toggleZoom(x, y);

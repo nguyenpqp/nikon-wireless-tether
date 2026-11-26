@@ -378,7 +378,7 @@ def _same_folder(directory: Path, listed: os.stat_result) -> bool:
 
 
 def _born(found: os.stat_result) -> tuple[int, float]:
-    # 0 where it is unknown: FAT roots and some network drives have neither, and Windows before Python 3.12 has no birth time.
+    # 0 where it is unknown: an ExFAT or FAT32 root has no birth time, some network drives report inode 0, and Windows before Python 3.12 has no birth time.
     return found.st_ino, getattr(found, "st_birthtime", 0)
 
 

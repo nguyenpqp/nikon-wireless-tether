@@ -373,7 +373,12 @@ class PhotoLibrary:
 def _same_folder(directory: Path, listed: os.stat_result) -> bool:
     found = os.stat(directory)
     # A drive attached again after another disk keeps its folders under a new st_dev, and inodes are numbered per drive.
-    return found.st_dev == listed.st_dev or (found.st_ino, found.st_birthtime) == (listed.st_ino, listed.st_birthtime)
+    return found.st_dev == listed.st_dev or 0 not in _born(found) and _born(found) == _born(listed)
+
+
+def _born(found: os.stat_result) -> tuple[int, float]:
+    # 0 where it is unknown: FAT roots and some network drives have neither, and Windows before Python 3.12 has no birth time.
+    return found.st_ino, getattr(found, "st_birthtime", 0)
 
 
 def _signature(stat: os.stat_result) -> tuple[int, int]:

@@ -41,7 +41,7 @@ class PhotoLibrary:
         self.cache = cache
         self.directory.mkdir(parents=True, exist_ok=True)
         self.epoch = ""
-        self._device = 0
+        self._folder = os.stat(self.directory)
         self._photos: list[Photo] = []
         self._by_name: dict[str, Photo] = {}
         self._details: OrderedDict[str, Details] = OrderedDict()
@@ -66,10 +66,10 @@ class PhotoLibrary:
     def _replace(self, directory: Path, announce: bool) -> None:
         found = _scan(directory)
         # After the scan, which is what mounts an automounted folder.
-        device = _device(directory)
+        folder = os.stat(directory)
         with self._lock:
             self.directory = directory
-            self._device = device
+            self._folder = folder
             self.epoch = uuid.uuid4().hex[:12]
             self._photos = found
             self._by_name = {p.name: p for p in found}
@@ -347,16 +347,16 @@ class PhotoLibrary:
             return
         with self._unlisting:
             with self._lock:
-                current, device = self.epoch == epoch, self._device
+                current, folder = self.epoch == epoch, self._folder
             if not current:
                 return
             try:
                 # A share that drops can leave its mount point behind as an empty folder on another disk.
-                if _device(directory) != device:
+                if not _same_folder(directory, folder):
                     return
                 # Read again by exact name: a file put back since the poll stays, and one renamed only in case leaves.
                 names = {entry.name for entry in list_jpegs(directory)}
-                if _device(directory) != device:
+                if not _same_folder(directory, folder):
                     return
             except OSError:
                 # A whole folder gone is more likely an unplugged drive that comes back than photos deleted.
@@ -370,8 +370,10 @@ class PhotoLibrary:
             _remove_renditions(self.cache.targets(directory / p.name))
 
 
-def _device(directory: Path) -> int:
-    return os.stat(directory).st_dev
+def _same_folder(directory: Path, listed: os.stat_result) -> bool:
+    found = os.stat(directory)
+    # A drive attached again after another disk keeps its folders' inodes under a new st_dev.
+    return found.st_dev == listed.st_dev or found.st_ino == listed.st_ino
 
 
 def _signature(stat: os.stat_result) -> tuple[int, int]:

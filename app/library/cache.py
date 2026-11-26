@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 from .model import RENDITIONS, Rendition
 from .render import _PARTIAL
@@ -38,6 +39,11 @@ class _Cached:
     path: Path
     size: int
     folder: Path
+
+
+class Usage(NamedTuple):
+    files: int
+    bytes: int
 
 
 def _key(directory: Path) -> str:
@@ -107,11 +113,12 @@ class RenditionCache:
             self._caps |= caps
             self._trim_soon_locked()
 
-    def usage(self) -> dict[Rendition, int]:
-        return {kind: sum(f.size for f in self._listed(kind)[0]) for kind in RENDITIONS}
+    def usage(self) -> dict[Rendition, Usage]:
+        listed = {kind: self._listed(kind)[0] for kind in RENDITIONS}
+        return {kind: Usage(len(found), sum(f.size for f in found)) for kind, found in listed.items()}
 
-    def clear(self) -> dict[Rendition, int]:
-        """Removes every rendition no request is making or sending, and returns the bytes left."""
+    def clear(self) -> dict[Rendition, Usage]:
+        """Removes every rendition no request is making or sending, and returns what is left."""
         with self._sweeping:
             left = {kind: self._trim_kind(kind, 0, None) for kind in RENDITIONS}
             with self._lock:
@@ -148,7 +155,7 @@ class RenditionCache:
                     cap = self._caps[kind]
                     self._landed_during_count[kind] = 0
                 try:
-                    total = self._trim_kind(kind, cap, favoured)
+                    total = self._trim_kind(kind, cap, favoured).bytes
                 except BaseException:
                     with self._lock:
                         landed, self._landed_during_count[kind] = self._landed_during_count[kind], None
@@ -164,8 +171,8 @@ class RenditionCache:
                     if landed and total + landed > self._caps[kind]:
                         self._trim_soon_locked()
 
-    def _trim_kind(self, kind: Rendition, cap: float, favoured: str | None) -> int:
-        """The bytes of this kind left after removing the least recently served down to TRIM_TO_FRACTION of cap."""
+    def _trim_kind(self, kind: Rendition, cap: float, favoured: str | None) -> Usage:
+        """The files and bytes of this kind left after removing the least recently served down to TRIM_TO_FRACTION of cap."""
         found, partials = self._listed(kind)
         for path in partials:
             self._evict(path, path.with_name(path.name.removesuffix(_PARTIAL)))
@@ -181,7 +188,7 @@ class RenditionCache:
         for folder in _key_folders(self.root / kind.dir):
             if not left[folder]:
                 self._remove_if_empty_and_unclaimed(folder)
-        return total
+        return Usage(left.total(), total)
 
     def _listed(self, kind: Rendition) -> tuple[list[_Cached], list[Path]]:
         found, partials = [], []

@@ -103,7 +103,7 @@ class RenditionCacheTests(AppCase):
         self.assertEqual(len(previews()), 8)
         cap = sum(p.stat().st_size for p in previews()) // 2
         self.library.cache.set_caps({PREVIEW: cap})
-        self.assertTrue(wait_until(lambda: self.library.cache.usage()[PREVIEW] <= cap), previews())
+        self.assertTrue(wait_until(lambda: self.library.cache.usage()[PREVIEW].bytes <= cap), previews())
         kept = previews()
         self.assertTrue(kept)
         self.assertEqual({p.parent for p in kept}, {self.rendition_path(PREVIEW, other_names[0], other).parent},
@@ -132,22 +132,30 @@ class RenditionCacheTests(AppCase):
         self.assertTrue(all(p.exists() for p in shoot), "the shoot's renditions stay though served before the album's")
         self.assertTrue(album[-1].exists(), "within the albums the one served last stays")
 
+    def on_disk(self) -> dict[str, dict[str, int]]:
+        found = {kind.dir: [p for p in (self.library.cache.root / kind.dir).rglob("*") if p.is_file()] for kind in RENDITIONS}
+        return {kind: {"files": len(files), "bytes": sum(p.stat().st_size for p in files)} for kind, files in found.items()}
+
     def test_usage_counts_every_rendition_and_clear_empties_the_cache(self):
-        """The admin sees how much the cache takes and gets it back with one button, while the photos stay."""
+        """The admin sees how many renditions the cache holds and how much they take, and gets it back with one button, while the photos stay."""
         names = self.seed(self.photos_dir, ["DSC_0001.JPG", "DSC_0002.JPG", "DSC_0003.JPG"])
         self.library.scan()
         self.render_all(names)
-        expected = {kind.dir: sum(self.rendition_path(kind, n).stat().st_size for n in names) for kind in RENDITIONS}
-        self.assertTrue(all(expected.values()))
+        self.assertEqual(self.http_get(f"/thumbs/{names[0]}")[0], 200)
+        expected = self.on_disk()
+        self.assertEqual({kind: used["files"] for kind, used in expected.items()}, {THUMB.dir: 3, PREVIEW.dir: 3}, "one file per photo, however often it is served")
+        self.assertTrue(all(used["bytes"] for used in expected.values()))
         self.assertEqual(self.json_get("/api/admin/cache"), expected)
         originals = {name: (self.photos_dir / name).read_bytes() for name in names}
 
-        self.assertEqual(post_from_viewer(self.web.port, "/api/admin/cache/clear"), (200, {THUMB.dir: 0, PREVIEW.dir: 0}))
-        self.assertEqual(self.json_get("/api/admin/cache"), {THUMB.dir: 0, PREVIEW.dir: 0})
+        empty = {kind.dir: {"files": 0, "bytes": 0} for kind in RENDITIONS}
+        self.assertEqual(post_from_viewer(self.web.port, "/api/admin/cache/clear"), (200, empty))
+        self.assertEqual(self.json_get("/api/admin/cache"), empty)
         self.assertEqual(self.cached_files(), [])
         self.assertEqual({name: (self.photos_dir / name).read_bytes() for name in names}, originals)
-        self.render_all(names)
-        self.assertEqual(self.json_get("/api/admin/cache"), expected, "renditions are made again when asked")
+        self.render_all(names[:2])
+        self.assertEqual(self.json_get("/api/admin/cache"), self.on_disk(), "renditions are made again when asked")
+        self.assertEqual(self.json_get("/api/admin/cache")[THUMB.dir]["files"], 2)
 
     def test_only_this_viewer_can_clear_the_cache(self):
         """Any web page open in the PC's browser reaches loopback too, and must not empty the cache behind the admin's back."""
@@ -189,8 +197,8 @@ class RenditionCacheTests(AppCase):
         self.assertEqual(set(replies), {(200, True)})
         self.assertEqual([p for p in self.cached_files() if p.name.endswith(".tmp")], [])
         busiest = max(PREVIEW.max_bytes, THUMB.max_bytes) * 3
-        self.assertTrue(all(sum(d.values()) <= busiest for d in left), "only what a request held stayed")
-        self.assertEqual(post_from_viewer(self.web.port, "/api/admin/cache/clear"), (200, {THUMB.dir: 0, PREVIEW.dir: 0}))
+        self.assertTrue(all(sum(used["bytes"] for used in d.values()) <= busiest for d in left), "only what a request held stayed")
+        self.assertEqual(post_from_viewer(self.web.port, "/api/admin/cache/clear"), (200, {kind.dir: {"files": 0, "bytes": 0} for kind in RENDITIONS}))
 
     def test_names_that_differ_only_in_case_share_one_claim(self):
         """The cache's disk may ignore case where the photos' does not, and two renders into one file must not swap halves."""
@@ -226,7 +234,7 @@ class RenditionCacheTests(AppCase):
                     pass
 
         render_all()
-        cap = cache.usage()[THUMB] - 1
+        cap = cache.usage()[THUMB].bytes - 1
         cache.clear()
         self.assertTrue(wait_until(lambda: not cache._trimming), "the trims those renders started are still running")
         listed, rendered = cache._listed, []
@@ -240,7 +248,7 @@ class RenditionCacheTests(AppCase):
 
         with mock.patch.object(cache, "_listed", rendering_while_listed):
             cache.set_caps({THUMB: cap})
-            self.assertTrue(wait_until(lambda: rendered and cache.usage()[THUMB] <= cap), cache.usage())
+            self.assertTrue(wait_until(lambda: rendered and cache.usage()[THUMB].bytes <= cap), cache.usage())
 
     def test_a_rendition_made_during_a_trim_is_in_the_total_the_next_render_adds_to(self):
         """A render outside any trim adds to the total the last trim stored, so that total must already hold what landed while it counted."""
@@ -274,7 +282,7 @@ class RenditionCacheTests(AppCase):
             cache.set_caps({THUMB: cap})
             self.assertTrue(wait_until(lambda: not armed.is_set() and not cache._trimming))
         render(names[4])
-        self.assertTrue(wait_until(lambda: cache.usage()[THUMB] <= cap, timeout=2), (cache.usage()[THUMB], cap))
+        self.assertTrue(wait_until(lambda: cache.usage()[THUMB].bytes <= cap, timeout=2), (cache.usage()[THUMB].bytes, cap))
 
 
     def test_renditions_made_while_a_trim_counts_a_known_total_still_count_toward_the_cap(self):
@@ -310,7 +318,7 @@ class RenditionCacheTests(AppCase):
                 armed.set()
                 cache.set_caps({THUMB: cap})
                 self.assertTrue(wait_until(lambda: not armed.is_set() and not cache._trimming))
-        self.assertLessEqual(cache.usage()[THUMB], cap)
+        self.assertLessEqual(cache.usage()[THUMB].bytes, cap)
 
     def test_a_shoot_rendered_during_a_trim_under_the_cap_starts_no_second_one(self):
         """A pass after every pass would trim back to back for the whole shoot and slow the renders it competes with."""
@@ -345,7 +353,7 @@ class RenditionCacheTests(AppCase):
         for name in names[:3]:
             with library.rendition(library.path(name), THUMB):
                 pass
-        cap = cache.usage()[THUMB] * 3 // 2
+        cap = cache.usage()[THUMB].bytes * 3 // 2
         cache.set_caps({THUMB: cap})
         self.assertTrue(wait_until(lambda: not cache._trimming), "the trim set_caps started is still running")
         listed, failed = cache._listed, []
@@ -363,7 +371,7 @@ class RenditionCacheTests(AppCase):
         with mock.patch.object(cache, "_listed", failing_after_renders), self.assertLogs("app.library.cache", "ERROR"):
             cache.set_caps({THUMB: cap})
             self.assertTrue(wait_until(lambda: failed and not cache._trimming))
-        self.assertLessEqual(cache.usage()[THUMB], cap)
+        self.assertLessEqual(cache.usage()[THUMB].bytes, cap)
 
     def test_a_render_that_cannot_be_written_leaves_no_partial_file(self):
         """A full disk fails a write halfway, and a partial file is in no count, so it would hold space past the cap."""
@@ -435,7 +443,7 @@ class RenditionCacheTests(AppCase):
                 for kind in RENDITIONS:
                     with restarted.rendition(restarted.path(name), kind) as path:
                         self.assertEqual(path.read_bytes(), before[path])
-        self.assertEqual(restarted.cache.usage(), {kind: sum(len(b) for p, b in before.items() if p.parts[-3] == kind.dir) for kind in RENDITIONS})
+        self.assertEqual({kind: used.bytes for kind, used in restarted.cache.usage().items()}, {kind: sum(len(b) for p, b in before.items() if p.parts[-3] == kind.dir) for kind in RENDITIONS})
 
     def test_a_photo_replaced_under_its_name_is_rendered_again(self):
         """A rendition is fresh only for the very file it was made from, wherever the cache now keeps it."""

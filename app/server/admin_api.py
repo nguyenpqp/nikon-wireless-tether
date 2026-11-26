@@ -4,6 +4,7 @@ import json
 import logging
 
 from ..camera.settings import INVALID, Busy, InvalidSettings
+from ..library.cache import Usage
 from ..library.model import Rendition
 from ..system import folder_dialog
 
@@ -20,10 +21,10 @@ class AdminApi:
         self._send_json(200, {"camera": self.server.station.camera_status()})
 
     def _send_cache(self, tail: str):
-        self._send_json(200, _bytes_by_kind(self.scope.library.cache.usage()))
+        self._send_json(200, _by_kind(self.scope.library.cache.usage()))
 
     def _clear_cache(self, tail: str, body: bytes):
-        self._send_json(200, _bytes_by_kind(self.scope.library.cache.clear()))
+        self._send_json(200, _by_kind(self.scope.library.cache.clear()))
 
     def _open_cache(self, tail: str, body: bytes):
         self._reveal(self.scope.library.cache.root, make=True)
@@ -95,5 +96,5 @@ class AdminApi:
         self._send_json(*self.server.share.act(action, raw))
 
 
-def _bytes_by_kind(found: dict[Rendition, int]) -> dict[str, int]:
-    return {kind.dir: size for kind, size in found.items()}
+def _by_kind(found: dict[Rendition, Usage]) -> dict[str, dict[str, int]]:
+    return {kind.dir: used._asdict() for kind, used in found.items()}

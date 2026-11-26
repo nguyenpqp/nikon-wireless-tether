@@ -122,13 +122,13 @@ Lỗi trả `{"error": "<mã>"}`: `400` `invalid_name` (tên 1 đến 80 ký t�
 
 Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200` với `"saved": false`; lỗi được ghi vào log ở Terminal. Lần lưu sau, kể cả lưu lại đúng các giá trị đó, ghi lại những giá trị chưa ghi được.
 
-`GET /api/admin/cache` trả `200` với số byte ảnh thu nhỏ và ảnh xem trước đang nằm trong thư mục `cache` của chương trình, cộng cho mọi thư mục ảnh. Server đếm lại trên đĩa mỗi lần hỏi.
+`GET /api/admin/cache` trả `200` với số file (`files`) và số byte (`bytes`) của ảnh thu nhỏ và ảnh xem trước đang nằm trong thư mục `cache` của chương trình, cộng cho mọi thư mục ảnh. Mỗi ảnh có tối đa một file mỗi loại. File làm dở (`.tmp`) không được tính. Server đếm lại trên đĩa mỗi lần hỏi, trong một lượt đọc thư mục cho cả số file lẫn số byte.
 
 ```json
-{"thumbs": 13004800, "previews": 188743680}
+{"thumbs": {"files": 1204, "bytes": 13004800}, "previews": {"files": 1530, "bytes": 188743680}}
 ```
 
-`POST /api/admin/cache/clear` (body `{}`, là route ghi như trên) xóa mọi ảnh thu nhỏ và ảnh xem trước trong thư mục đó và trả `200` với cùng dạng, là số byte còn lại. File đang được làm hay đang được gửi cho một trình xem ở lại, nên con số có thể chưa về 0. Ảnh gốc và thư mục `.thumbs`, `.previews` mà bản cũ để trong thư mục ảnh không bị đụng tới. Mỗi ảnh được làm lại khi có người hỏi tới.
+`POST /api/admin/cache/clear` (body `{}`, là route ghi như trên) xóa mọi ảnh thu nhỏ và ảnh xem trước trong thư mục đó và trả `200` với cùng dạng, là số file và số byte còn lại. File đang được làm hay đang được gửi cho một trình xem ở lại, nên con số có thể chưa về 0. Ảnh gốc và thư mục `.thumbs`, `.previews` mà bản cũ để trong thư mục ảnh không bị đụng tới. Mỗi ảnh được làm lại khi có người hỏi tới.
 
 `POST /api/admin/cache/open` (body `{}`, là route ghi như trên) mở thư mục `cache` trong Finder hoặc Explorer, tạo nó trước nếu chưa có, và trả `204`; không mở được thì `500`.
 

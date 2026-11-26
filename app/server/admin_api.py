@@ -25,6 +25,9 @@ class AdminApi:
     def _clear_cache(self, tail: str, body: bytes):
         self._send_json(200, _bytes_by_kind(self.scope.library.cache.clear()))
 
+    def _open_cache(self, tail: str, body: bytes):
+        self._reveal(self.scope.library.cache.root, make=True)
+
     def _send_share(self, tail: str):
         self._send_json(200, self.server.share.state())
 

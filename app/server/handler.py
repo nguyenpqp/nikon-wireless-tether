@@ -195,4 +195,5 @@ _POST_ROUTES = (
     Route("/api/admin/settings", ADMIN, _Handler._apply_settings, server_attr="station"),
     Route("/api/admin/share/", ADMIN, _Handler._act_on_share, server_attr="share"),
     Route("/api/admin/cache/clear", ADMIN, _Handler._clear_cache),
+    Route("/api/admin/cache/open", ADMIN, _Handler._open_cache),
 )

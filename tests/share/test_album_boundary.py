@@ -127,14 +127,14 @@ class AlbumBoundaryTests(AlbumCase):
         self.assertEqual(outside.read_bytes(), b"keep me")
 
     def test_the_cache_routes_are_the_admins_only(self):
-        """A visitor must neither learn how much the program keeps nor empty it for everyone."""
+        """A visitor must neither learn how much the program keeps, nor empty it for everyone, nor pop it open on the PC."""
         a = self.a.secret
         for path in ("/api/admin/cache", f"/a/{a}/api/admin/cache"):
             with self.subTest(path):
                 self.assertEqual(self.get(path)[0], 403 if not path.startswith("/a/") else 404)
         self.assertEqual(self.get(self.link(self.a, "thumbs/A_0001.JPG"))[0], 200)
         target = self.camera.cache.target(THUMB, self.a_dir / "A_0001.JPG")
-        for path in ("/api/admin/cache/clear", f"/a/{a}/api/admin/cache/clear"):
+        for path in ("/api/admin/cache/clear", f"/a/{a}/api/admin/cache/clear", "/api/admin/cache/open", f"/a/{a}/api/admin/cache/open"):
             with self.subTest(path):
                 status, _, _ = self.get(path, method="POST", body=b"{}",
                                         headers={"Content-Type": "application/json", "Origin": f"http://localhost:{self.server.port}"})

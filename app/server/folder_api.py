@@ -57,8 +57,12 @@ class FolderApi:
             self.server.dialog_lock.release()
 
     def _open_folder(self, tail: str, body: bytes):
-        directory = self.scope.library.directory
+        self._reveal(self.scope.library.directory)
+
+    def _reveal(self, directory: Path, make: bool = False):
         try:
+            if make:
+                directory.mkdir(parents=True, exist_ok=True)
             folder_dialog.open_folder(directory)
         except OSError as err:
             log.warning("cannot open %s: %s", directory, err)

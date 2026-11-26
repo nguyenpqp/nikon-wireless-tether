@@ -144,7 +144,6 @@ $("liked-only").onclick = () => {
   store(filterKey(), likes.filter ? "1" : "0");
 };
 
-// Never more than the server's NAMES_MAX in one request.
 const ASK_NAMES = 100;
 function asks(names) {
   const parts = [];

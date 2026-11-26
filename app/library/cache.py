@@ -60,7 +60,6 @@ class RenditionCache:
         self._lock = threading.Lock()
         self._caps = {kind: kind.cap for kind in RENDITIONS}
         self._known: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
-        self._landed_during_count: dict[Rendition, int | None] = dict.fromkeys(RENDITIONS)
         self._trimming = False
         self._trim_again = False
         self._camera: Callable[[], Path] | None = None
@@ -96,9 +95,6 @@ class RenditionCache:
 
     def added(self, kind: Rendition, size: int) -> None:
         with self._lock:
-            if self._landed_during_count[kind] is not None:
-                self._landed_during_count[kind] += size
-                return
             known = self._known[kind]
             if known is None:
                 if not self._trimming:
@@ -153,23 +149,14 @@ class RenditionCache:
             for kind in RENDITIONS:
                 with self._lock:
                     cap = self._caps[kind]
-                    self._landed_during_count[kind] = 0
                 try:
                     total = self._trim_kind(kind, cap, favoured).bytes
                 except BaseException:
                     with self._lock:
-                        landed, self._landed_during_count[kind] = self._landed_during_count[kind], None
-                        known = self._known[kind]
-                        if known is not None:
-                            known = self._known[kind] = known + landed
-                        if landed and (known is None or known > self._caps[kind]):
-                            self._trim_soon_locked()
+                        self._known[kind] = None
                     raise
                 with self._lock:
-                    landed, self._landed_during_count[kind] = self._landed_during_count[kind], None
-                    self._known[kind] = total + landed
-                    if landed and total + landed > self._caps[kind]:
-                        self._trim_soon_locked()
+                    self._known[kind] = total
 
     def _trim_kind(self, kind: Rendition, cap: float, favoured: str | None) -> Usage:
         """The files and bytes of this kind left after removing the least recently served down to TRIM_TO_FRACTION of cap."""

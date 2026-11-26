@@ -53,7 +53,7 @@ Cửa sổ luôn cho biết còn thay đổi chưa lưu hay không:
 - Nút **Lưu và áp dụng** (ở **Cổng album** là **Đổi cổng**) chỉ bấm được khi có ô khác giá trị đã lưu. Gõ lại đúng giá trị đã lưu thì nút tắt lại.
 - Bên cạnh nút hiện **Có thay đổi chưa lưu**. Sau khi lưu, dòng **Đã lưu.** nằm đó cho tới khi bạn sửa tiếp hoặc đóng cửa sổ.
 - Đóng cửa sổ bằng nút ×, phím Esc hoặc bấm ra ngoài khi còn thay đổi chưa lưu thì hiện hỏi **Bỏ thay đổi chưa lưu?**. **Tiếp tục sửa** giữ nguyên các ô; **Bỏ thay đổi** đóng cửa sổ và lần mở sau hiện lại giá trị đã lưu.
-- Khi thông báo nói đã áp dụng nhưng chưa ghi được vào file cài đặt, nút Lưu vẫn bấm được để ghi lại dù chưa sửa ô nào.
+- Khi ghi vào file cài đặt thất bại, dòng đó báo đã áp dụng nhưng chưa ghi được, nên lần chạy sau sẽ dùng giá trị cũ.
 
 Khi đổi cổng trang quản trị, cổng mới được mở trước, rồi trang tự chuyển sang `http://localhost:<cổng mới>` và mở lại cửa sổ **Cài đặt khác**. Cổng cũ được đóng. Link album nằm ở cổng album riêng, nên không đổi.
 

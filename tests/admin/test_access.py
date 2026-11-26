@@ -33,7 +33,7 @@ class AdminAccessTests(AdminCase):
 
     def test_viewer_on_this_computer_reads_settings_and_lan_addresses(self):
         status, body = get_json(self.http_port, "/api/admin/settings")
-        self.assertEqual((status, body), (200, {"settings": self.raw, "addresses": ["192.168.1.20"], "saved": True}))
+        self.assertEqual((status, body), (200, {"settings": self.raw, "addresses": ["192.168.1.20"]}))
 
     def test_addresses_follow_the_network_without_a_restart(self):
         """The card re-reads them while open, so a PC that joins the camera's Wi-Fi shows its new IP."""

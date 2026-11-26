@@ -13,7 +13,7 @@ from ..library.model import PREVIEW, THUMB, Rendition
 from ..library.photo_library import PhotoLibrary
 from ..server.events import CameraChanged
 from ..server.servers import ViewerServer
-from ..system.config import ConfigFile
+from ..system.config import ConfigFile, save_or_warn
 from .ftp import CameraEvent, Disconnected, FtpService, LoggedIn, LoginFailed, Uploaded
 from .settings import (
     CONFLICT,
@@ -93,7 +93,6 @@ class Station:
         self.viewer: ViewerServer | None = None
         self._applying = threading.Lock()
         self._dialog_lock = threading.Lock()
-        self._unsaved: set[str] = set()
 
     def start(self) -> None:
         """Raises OSError when a port is taken, with nothing left running."""
@@ -118,7 +117,7 @@ class Station:
             self.ftp.stop()
 
     def admin_settings(self) -> dict:
-        return {"settings": settings_to_json(self.settings), "addresses": self.addresses(), "saved": not self._unsaved}
+        return {"settings": settings_to_json(self.settings), "addresses": self.addresses()}
 
     def camera_status(self) -> dict:
         camera = self.camera
@@ -143,10 +142,11 @@ class Station:
             status |= {"ip": camera.failed.ip, "at": camera.failed.at, "wrong": camera.failed.wrong}
         return status
 
-    def apply(self, raw: object) -> ViewerServer | None:
+    def apply(self, raw: object) -> tuple[ViewerServer | None, bool]:
         """Raises InvalidSettings with the old servers still running, unless its errors say FTP_DOWN.
 
-        When the web port moved, returns the viewer the request came in on; the caller stops it once its reply is sent.
+        Returns whether the new values reached the config file, and, when the web port moved,
+        the viewer the request came in on, which the caller stops once its reply is sent.
         """
         new = parse_settings(raw, ftp_enabled=self.settings.ftp is not None)
         if not self._applying.acquire(blocking=False):
@@ -155,8 +155,8 @@ class Station:
             old = self.settings
             restart_ftp = new.ftp != old.ftp or self._ftp_down
             changed = new != old or self._ftp_down
-            if not changed and not self._unsaved:
-                return None
+            if not changed:
+                return None, True
             _refuse_ports_held_by_the_other_server(old, new)
             if self.share is not None:
                 _refuse_the_album_port(old, new, self.share.port)
@@ -181,10 +181,9 @@ class Station:
             if caps := {kind: mb for kind, mb in _cache_mb(new).items() if mb != before[kind]}:
                 self._set_caps(caps)
             self.settings = new
-            self._save(old, new)
-            if changed:
-                self._announce()
-            return retired
+            saved = self._save(old, new)
+            self._announce()
+            return retired, saved
         finally:
             self._applying.release()
 
@@ -227,18 +226,10 @@ class Station:
         caps = {kind: value << 20 for kind, value in mb.items()}
         self.library.cache.set_caps(caps)
 
-    def _save(self, old: Settings, new: Settings) -> None:
-        before, values = config_values(old), config_values(new)
-        keys = {key for key, value in values.items() if before[key] != value} | self._unsaved
-        if not keys:
-            return
-        try:
-            self.config.update(**{key: values[key] for key in keys})
-        except OSError:
-            log.exception("the new settings run now but could not be saved to %s for the next launch", self.config.path)
-            self._unsaved = keys
-        else:
-            self._unsaved = set()
+    def _save(self, old: Settings, new: Settings) -> bool:
+        before = config_values(old)
+        changed = {key: value for key, value in config_values(new).items() if before[key] != value}
+        return not changed or save_or_warn(self.config, **changed)
 
     def _swap_ftp(self, old: FtpSettings, new: FtpSettings) -> None:
         stopped = self._ftp_down

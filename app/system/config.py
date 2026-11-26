@@ -39,6 +39,16 @@ class ConfigFile:
                 raise
 
 
+def save_or_warn(config: ConfigFile, **values) -> bool:
+    """Lets a launch, a folder switch or a settings save go on from a read-only home folder, using the values for this run only."""
+    try:
+        config.update(**values)
+    except OSError as err:
+        log.warning("cannot save %s to %s, so the next launch will not remember it: %s", ", ".join(values), config.path, err)
+        return False
+    return True
+
+
 def _read(path: Path) -> dict:
     if not path.exists():
         return {}

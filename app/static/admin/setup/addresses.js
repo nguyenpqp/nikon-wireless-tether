@@ -15,7 +15,7 @@ async function refreshSettings(fill) {
   admin.settings = data.settings;
   admin.addresses = data.addresses;
   renderSetup();
-  fill?.(data.saved);
+  fill?.();
   clearInterval(admin.poll);
   admin.poll = setInterval(pollAddresses, 4000);
 }

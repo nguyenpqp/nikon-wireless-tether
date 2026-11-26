@@ -83,9 +83,8 @@ function openOther() {
   showCacheUsage(undefined);
   refreshCacheUsage();
   $("other").showModal();
-  refreshSettings((saved) => {
+  refreshSettings(() => {
     if (!dirty(OTHER_FORM)) fillOtherForm();
-    if (saved === false) showUnsaved(OTHER_FORM);
   });
 }
 
@@ -108,6 +107,7 @@ $("other-form").onsubmit = async (e) => {
   );
   if (!data) return;
   if (data.settings.http_port !== before.http_port) {
+    if (data.saved === false) alert(UNSAVED_TEXT);
     // Same host name, so the page stays on this computer and keeps being the admin page.
     const next = new URL(location.href);
     next.port = String(data.settings.http_port);

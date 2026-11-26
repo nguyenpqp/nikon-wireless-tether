@@ -1,5 +1,5 @@
 // saved holds each box's value as last saved, so typing the saved value back makes the form clean again.
-const newForm = (form) => ({ saved: {}, retry: false, busy: false, ...form });
+const newForm = (form) => ({ saved: {}, busy: false, ...form });
 
 const SETUP_FORM = newForm({
   fields: {
@@ -19,9 +19,8 @@ const DIRTY_TEXT = "Có thay đổi chưa lưu";
 
 const dirty = (form) => Object.entries(form.saved).some(([id, value]) => $(id).value !== value);
 
-// A disk write still pending (form.retry) keeps Save available on a clean form, since saving again is what retries it.
 function syncSave(form) {
-  form.save.disabled = form.busy || !(form.retry || dirty(form));
+  form.save.disabled = form.busy || !dirty(form);
 }
 
 // After an edit the note states the form's state and replaces whatever the last save said.
@@ -29,8 +28,7 @@ function syncForm(form) {
   if (dirty(form)) setNote(form, DIRTY_TEXT);
   else {
     showErrors(form, {});
-    if (form.retry) setNote(form, UNSAVED_TEXT, "error");
-    else setNote(form, "");
+    setNote(form, "");
   }
   syncSave(form);
 }
@@ -45,21 +43,13 @@ function fillForm(form, values) {
   syncSave(form);
 }
 
-function showUnsaved(form) {
-  form.retry = true;
-  syncForm(form);
-}
-
 function showSaved(form, saved, text) {
-  if (saved === false) return showUnsaved(form);
-  form.retry = false;
-  setNote(form, text, "done");
-  syncSave(form);
+  if (saved === false) setNote(form, UNSAVED_TEXT, "error");
+  else setNote(form, text, "done");
 }
 
 function discardEdits(form) {
   for (const [id, value] of Object.entries(form.saved)) $(id).value = value;
-  form.retry = false;
   syncForm(form);
 }
 
@@ -70,12 +60,8 @@ function fillSettingsForm() {
   }
 }
 
-function fillSetup(saved) {
+function fillSetup() {
   if (!dirty(SETUP_FORM)) fillSettingsForm();
-  if (saved === false) {
-    $("edit").open = true;
-    showUnsaved(SETUP_FORM);
-  }
 }
 
 function showErrors(form, errors) {

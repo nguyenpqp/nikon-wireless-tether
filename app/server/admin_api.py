@@ -40,7 +40,7 @@ class AdminApi:
             self._send_json(400, {"errors": {"": INVALID}})
             return
         try:
-            retired = station.apply(raw)
+            retired, saved = station.apply(raw)
         except InvalidSettings as err:
             self._send_json(400, {"errors": err.errors})
             return
@@ -52,7 +52,7 @@ class AdminApi:
             self._send(500, b"cannot apply the new settings, see the terminal", "text/plain")
             return
         try:
-            self._send_json(200, station.admin_settings())
+            self._send_json(200, {**station.admin_settings(), "saved": saved})
         finally:
             if retired is not None:
                 # The page goes to the new port, and nothing else holds this server any more, so it must stop even if the reply failed.

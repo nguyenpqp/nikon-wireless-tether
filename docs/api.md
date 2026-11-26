@@ -73,10 +73,10 @@ Settings (JSON) có dạng sau. `ftp` là `null` khi chạy với `--no-ftp`. M�
 `GET /api/admin/settings` trả `200`:
 
 ```json
-{"settings": {...settings...}, "addresses": ["192.168.1.20"], "saved": true}
+{"settings": {...settings...}, "addresses": ["192.168.1.20"]}
 ```
 
-`addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address trong cửa sổ **Cài máy ảnh**. `saved` là `false` khi lần lưu gần nhất đã áp dụng nhưng không ghi được vào file cấu hình.
+`addresses` là các IPv4 trong mạng LAN của máy (không có loopback và link-local), dùng cho bước Address trong cửa sổ **Cài máy ảnh**.
 
 `GET /api/admin/status` trả `200` với trạng thái máy ảnh: các trường của sự kiện `camera` trên `/events`, cộng `ip` và `at` (giây Unix) của lần đăng nhập thành công gần nhất khi `state` là `connected` hoặc `idle`. Có thêm trạng thái `login_failed` khi không còn phiên nào mà lần đăng nhập gần nhất bị từ chối, với `ip`, `at` và `wrong` của lần đó; trạng thái này còn tới lần đăng nhập thành công sau. Mật khẩu đã thử không bao giờ có trong đây. Trạng thái về `none` mỗi khi cài đặt FTP đổi, và là `ftp_down` khi server FTP đang dừng (xem mã `ftp_down` bên dưới). Trang quản trị không gọi route này mà đọc cùng dữ liệu đó từ `/events`.
 
@@ -117,12 +117,12 @@ Lỗi trả `{"error": "<mã>"}`: `400` `invalid_name` (tên 1 đến 80 ký t�
 
 `POST /api/admin/settings` với body là settings đầy đủ:
 
-- `200` với cùng body như `GET /api/admin/settings`, khi đã áp dụng xong. Nếu `http_port` đổi, server đã mở cổng mới trước khi trả lời và đóng cổng cũ (kể cả các luồng `/events` đang mở) ngay sau khi trả lời. Trang chuyển sang cổng mới, cùng tên host.
+- `200` với cùng body như `GET /api/admin/settings` cộng `"saved"`, khi đã áp dụng xong. Nếu `http_port` đổi, server đã mở cổng mới trước khi trả lời và đóng cổng cũ (kể cả các luồng `/events` đang mở) ngay sau khi trả lời. Trang chuyển sang cổng mới, cùng tên host.
 - `400` với `{"errors": {"<trường>": "<mã>"}}` khi có lỗi. Cài đặt đang chạy giữ nguyên và server cũ vẫn chạy, trừ khi có mã `ftp_down`. Nếu lỗi xảy ra khi đổi FTP trên cùng cổng, server FTP cũ đã được khởi động lại nên máy ảnh phải đăng nhập lại. Nếu FTP đang dừng từ một lần lưu trước, mọi lần lưu đều thử mở lại nó; còn dừng thì `/api/admin/status` vẫn báo `ftp_down`. Trường là `http_port`, `preview_cache_mb`, `thumb_cache_mb`, `ftp.user`, `ftp.password`, `ftp.port`, `ftp.passive_ports`; `ftp` khi có `ftp` mà FTP đang tắt hoặc ngược lại; `""` cho lỗi của cả lần lưu, với mã `invalid` (body không phải một object JSON), `folder_missing` (không thấy thư mục nhận ảnh, mà FTP cần nó để khởi động lại) hoặc `ftp_down` (server FTP cũ đã dừng để nhường cổng và không mở lại được; máy ảnh không gửi được ảnh cho tới khi một lần lưu sau thành công, kể cả lưu lại đúng các giá trị cũ). Mã là `invalid` (sai quy tắc), `conflict` (trùng cổng khác), `held` (cổng đang được server kia của chính chương trình giữ, ví dụ đổi chỗ cổng FTP và cổng trình xem trong một lần lưu; cổng mới luôn được mở trước khi cổng cũ đóng nên việc này phải làm qua hai lần lưu), `in_use` (cổng đang có chương trình khác dùng), `unavailable` (không mở được cổng vì lý do khác), hoặc `reserved` (`ftp.user` là `anonymous`: pyftpdlib cho tên này đăng nhập với mật khẩu bất kỳ). Trang tự viết câu báo lỗi tiếng Việt từ mã.
 - `409` khi một lần lưu khác đang được áp dụng.
 - `500` với một dòng chữ khi lỗi không lường trước; server cũ đã được mở lại như trước lần lưu, chi tiết nằm trong log ở Terminal.
 
-Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. Nếu ghi file thất bại, cài đặt mới vẫn chạy và trả `200` với `"saved": false`; lỗi được ghi vào log ở Terminal. Lần lưu sau, kể cả lưu lại đúng các giá trị đó, ghi lại những giá trị chưa ghi được.
+Chỉ các giá trị khác với giá trị đang chạy được ghi vào file cấu hình. `saved` là `false` khi ghi file thất bại ở lần lưu này: cài đặt mới vẫn chạy, và lỗi được ghi vào log ở Terminal. Lần lưu sau ghi lại mọi giá trị đang chạy cùng các giá trị nó đổi.
 
 `GET /api/admin/cache` trả `200` với số file (`files`) và số byte (`bytes`) của ảnh thu nhỏ và ảnh xem trước đang nằm trong thư mục `cache` của chương trình, cộng cho mọi thư mục ảnh. Mỗi ảnh có tối đa một file mỗi loại. File làm dở (`.tmp`) không được tính. Server đếm lại trên đĩa mỗi lần hỏi, trong một lượt đọc thư mục cho cả số file lẫn số byte.
 

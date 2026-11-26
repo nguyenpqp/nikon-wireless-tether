@@ -19,7 +19,7 @@ from app.server.events import ShareChanged
 from app.share.albums import Albums
 from app.share.sharing import Share
 from app.share.tailscale import Tailscale
-from app.system.config import ConfigFile
+from app.system.config import ConfigFile, save_or_warn
 from app.system.folder_dialog import choose_folder
 from app.system.netaddr import local_ipv4_addresses
 
@@ -42,16 +42,6 @@ _RULES = {
     "preview_cache_mb": ("", "preview_cache_mb", f"một số MB từ {PREVIEW_CACHE_MB[0]} đến {PREVIEW_CACHE_MB[-1]}"),
     "thumb_cache_mb": ("", "thumb_cache_mb", f"một số MB từ {THUMB_CACHE_MB[0]} đến {THUMB_CACHE_MB[-1]}"),
 }
-
-
-def save_or_warn(config: ConfigFile, **values) -> bool:
-    """Lets a launch or a folder switch go on from a read-only home folder, using the values for this run only."""
-    try:
-        config.update(**values)
-    except OSError as err:
-        logging.warning("cannot save %s to %s, so the next launch will not remember it: %s", ", ".join(values), config.path, err)
-        return False
-    return True
 
 
 def resolve_password(explicit: str | None, config: ConfigFile) -> str:

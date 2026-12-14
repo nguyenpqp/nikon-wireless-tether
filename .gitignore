@@ -2,5 +2,6 @@
 __pycache__/
 *.pyc
 .nstack/
-.claude/
+.claude/*
+!.claude/skills/
 /cache/

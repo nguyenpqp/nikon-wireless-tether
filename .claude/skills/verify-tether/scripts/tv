@@ -1,0 +1,4 @@
+#!/bin/bash
+# Runs tv.py with the app's own .venv (it needs Pillow for the repo's JPEG fixture).
+here="$(cd "$(dirname "$0")" && pwd)"
+exec "$here/../../../../.venv/bin/python" "$here/tv.py" "$@"

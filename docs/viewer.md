@@ -42,7 +42,7 @@ Nút mới nhất (hai mũi tên lên) mờ và không bấm được khi bạn 
 
 Ảnh lớn hiện ảnh xem trước 1500px; ảnh gốc chỉ được tải khi bạn phóng to hoặc khi xem một ảnh quá 1 giây, nên lướt nhanh qua nhiều ảnh không tải ảnh gốc nào. Xem quá 1 giây chỉ tải ảnh gốc khi đường truyền đủ nhanh để nó về trong khoảng 2 giây (đo theo ảnh xem trước hoặc ảnh gốc tải gần nhất; trình duyệt nhớ số đo này cả khi mở lại trang); xem album từ xa qua mạng nhà chậm thì ảnh gốc chỉ tải khi phóng to hoặc bấm **Tải ảnh về**, để ảnh xem trước của mọi người xem không bị chậm theo.
 
-Ảnh đã có ảnh gốc trong bộ nhớ đệm của trình duyệt (đã tải trong 6 giờ qua, kể cả trước khi mở lại trang) thì hiện ngay ảnh gốc, không tải ảnh xem trước.
+Ảnh đã có ảnh gốc trong bộ nhớ đệm của trình duyệt (đã tải trong 6 giờ qua, kể cả trước khi mở lại trang) thì mở từ lưới hiện ngay ảnh gốc, không tải ảnh xem trước. Khi chuyển từ ảnh này sang ảnh khác, trang chờ ảnh xem trước chứ không chờ ảnh gốc, rồi ảnh gốc hiện dần lên.
 
 ## Xoay ảnh cho to nhất trên điện thoại và iPad
 

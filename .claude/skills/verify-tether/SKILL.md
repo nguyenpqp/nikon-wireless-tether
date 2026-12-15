@@ -68,7 +68,7 @@ What it does:
 Exit 0 plus `READY run=<RUN>` means the instance is usable. `--no-ftp` launches viewer-only mode, where the camera status reads `ftp_off` and the folder can't be changed.
 
 Prerequisites, already true on this machine:
-- `.venv` exists. If it doesn't, run `./run.command` once, which builds it, then Ctrl+C.
+- `.venv` exists. In a git worktree, link the main checkout's, as `CLAUDE.md` shows. In the main checkout, build it with `python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt`. Never run `./run.command` for this, since it also starts the user's real instance.
 - `node` is on PATH.
 - The first `tv browse` installs `playwright@1.65.1` into `.nstack/verify-tether/node/`. That version matches the Firefox build (1572) already in `~/Library/Caches/ms-playwright`.
 

@@ -118,7 +118,7 @@ def listening_ports(pid: int) -> set[int]:
 
 def cmd_launch(a) -> None:
     if not PYTHON.exists():
-        die(f"{PYTHON} missing: run ./run.command once (it builds .venv), then retry")
+        die(f"{PYTHON} missing: link or build .venv as SKILL.md's prerequisites say, then retry")
     run = time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}"
     d = RUNS / run
     state, evidence = d / "state", d / "evidence"

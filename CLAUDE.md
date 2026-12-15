@@ -37,8 +37,6 @@ A new git worktree has no `.venv`, and both the tests and `verify-tether` need o
 [ -e .venv ] || ln -s "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.venv" .venv
 ```
 
-`.gitignore` does not cover the link. Do not commit it, and delete it before you remove the worktree.
-
 - Build tests on `tests/support.py` and the `case.py` of their folder. They supply temporary folders, free ports, and the fake Tailscale.
 - A test must never reach the real config file, `cache/`, the `tailscale` CLI, or a folder dialog.
 - There are no JavaScript unit tests. Check a change under `app/static/` with `verify-tether`.

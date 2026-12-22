@@ -100,6 +100,29 @@ class CameraUploadTests(AppCase):
                 self.assertTrue(wait_until(lambda: not target.exists()), "partial file left on disk")
                 self.assertEqual(self.library.list(), [])
 
+    def test_a_whole_photo_with_bytes_after_its_end_is_kept(self):
+        """The camera was already told the upload worked, so deleting one it padded or put data behind loses the shot."""
+        ftp = self.connect_ftp()
+        for name, tail in (("PADDED.JPG", b"\0" * 100), ("TRAILER.JPG", b"data some cameras put after the picture" * 10)):
+            with self.subTest(name):
+                payload = make_jpeg(seed=3) + tail
+                self.upload(ftp, name, payload)
+                self.assertTrue(wait_until(lambda: self.library.has(name)))
+                self.assertEqual((self.photos_dir / name).read_bytes(), payload)
+
+    def test_a_cut_photo_is_deleted_although_its_embedded_thumbnail_is_whole(self):
+        """The thumbnail in the EXIF block has an end marker of its own, which says nothing about the photo."""
+        thumb = make_jpeg(seed=4, size=(160, 120))
+        block = b"Exif\0\0" + thumb
+        photo = make_jpeg(seed=3)
+        payload = photo[:2] + b"\xff\xe1" + (len(block) + 2).to_bytes(2, "big") + block + photo[2:]
+        ftp = self.connect_ftp()
+        for name, cut in (("CUT.JPG", payload[: len(payload) // 2]), ("EMPTY.JPG", b"")):
+            with self.subTest(name):
+                self.upload(ftp, name, cut)
+                self.assertTrue(wait_until(lambda: not (self.photos_dir / name).exists()))
+                self.assertFalse(self.library.has(name))
+
     def test_non_jpeg_upload_is_kept_but_not_listed(self):
         """Sidecar files from the camera must not break the viewer."""
         ftp = self.connect_ftp()

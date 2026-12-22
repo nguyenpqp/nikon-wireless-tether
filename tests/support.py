@@ -174,15 +174,16 @@ class AppCase(unittest.TestCase):
         ftp.storbinary(f"STOR {name}", io.BytesIO(payload))
 
     @contextlib.contextmanager
-    def released_connections(self):
+    def released_connections(self, server: ViewerServer | None = None):
+        server = server or self.web
         released: list[socket.socket] = []
-        shutdown_request = self.web.shutdown_request
+        shutdown_request = server.shutdown_request
 
         def release(request):
             shutdown_request(request)
             released.append(request)
 
-        with mock.patch.object(self.web, "shutdown_request", release):
+        with mock.patch.object(server, "shutdown_request", release):
             yield released
 
     def json_get(self, path: str):

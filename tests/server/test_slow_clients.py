@@ -85,6 +85,30 @@ class SlowClientTests(AppCase):
         time.sleep(0.2)
         self.assertEqual(get_json(viewer.port, "/api/folder")[0], 503, "a third connection from the same address")
 
+    def test_refused_connections_do_not_hold_up_everyone_else(self):
+        """One thread accepts every connection, so a pause for each refused one lets a single device stall the viewer and the albums."""
+        self.enterContext(mock.patch("app.server.servers.CONNECTIONS_PER_ADDRESS", 1))
+        self.enterContext(mock.patch("app.server.servers.is_loopback", return_value=False))
+        viewer = self.small_viewer(4)
+        self.connect(viewer.port)
+        time.sleep(0.2)
+        start = time.monotonic()
+        for _ in range(100):
+            self.connect(viewer.port)
+        self.assertEqual(get_json(viewer.port, "/api/folder")[0], 503)
+        self.assertLess(time.monotonic() - start, 2)
+
+    def test_refused_connections_are_all_closed(self):
+        self.enterContext(mock.patch("app.server.servers.CONNECTIONS_PER_ADDRESS", 1))
+        self.enterContext(mock.patch("app.server.servers.is_loopback", return_value=False))
+        viewer = self.small_viewer(4)
+        self.connect(viewer.port)
+        time.sleep(0.2)
+        with self.released_connections(viewer) as released:
+            for _ in range(5):
+                self.connect(viewer.port)
+            self.assertTrue(wait_until(lambda: len(released) == 5))
+
     def test_the_pcs_own_browser_has_no_per_address_cap(self):
         """The admin page and Funnel's proxy, which carries every album visitor, both connect from loopback."""
         self.enterContext(mock.patch("app.server.servers.CONNECTIONS_PER_ADDRESS", 1))

@@ -171,6 +171,26 @@ class BadFileTests(AppCase):
         self.assertEqual(Image.open(io.BytesIO(body)).convert("RGB").getpixel((5, 5))[2] > 200, True, "the thumb shows the blue copy")
 
 
+    def test_only_jpeg_content_is_decoded(self):
+        """A file named .jpg may hold anything, and each other format is one more decoder open to whoever wrote it."""
+        for kind in ("PNG", "TIFF", "GIF", "BMP"):
+            with self.subTest(kind):
+                buf = io.BytesIO()
+                Image.new("RGB", (300, 200)).save(buf, kind)
+                self.put(f"{kind}.JPG", buf.getvalue() + b"\xff\xd9")
+                self.library.scan()
+                self.assertEqual(self.http_get(f"/thumbs/{kind}.JPG")[0], 500)
+
+    def test_a_jpeg_holding_several_pictures_is_still_drawn(self):
+        """Nikon Z cameras store a second preview behind the photo, which Pillow opens as MPO."""
+        buf = io.BytesIO()
+        Image.new("RGB", (300, 200)).save(buf, "MPO", save_all=True, append_images=[Image.new("RGB", (150, 100))])
+        self.put("MULTI.JPG", buf.getvalue())
+        self.library.scan()
+        self.assertEqual(self.http_get("/thumbs/MULTI.JPG")[0], 200)
+        self.assertEqual(self.json_get("/api/photos/MULTI.JPG")["width"], 300)
+
+
 class WatcherBadFileTests(AppCase):
     def test_watcher_keeps_listing_after_a_photo_pillow_refuses(self):
         """The watcher thread died on a decompression bomb, and nothing copied in afterwards was ever listed."""

@@ -109,6 +109,8 @@ class CameraUploadTests(AppCase):
                 self.upload(ftp, name, payload)
                 self.assertTrue(wait_until(lambda: self.library.has(name)))
                 self.assertEqual((self.photos_dir / name).read_bytes(), payload)
+                self.library.scan()
+                self.assertTrue(self.library.has(name), "a folder listed again right after the upload lost the photo")
 
     def test_a_cut_photo_is_deleted_although_its_embedded_thumbnail_is_whole(self):
         """The thumbnail in the EXIF block has an end marker of its own, which says nothing about the photo."""

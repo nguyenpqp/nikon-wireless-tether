@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import itertools
-import mmap
 import os
 import re
 from pathlib import Path
@@ -9,6 +8,10 @@ from pathlib import Path
 JPEG_SUFFIXES = {".jpg", ".jpeg"}
 # Inside picture data FF is followed by 00 or a restart marker (D0 to D7), and any marker may be padded with more FF.
 _MARKER = re.compile(rb"\xff[^\x00\xd0-\xd7\xff]")
+# Uploads are checked on the FTP thread; a photo has a few hundred markers at most.
+WALK_CHUNK = 1 << 20
+WALK_MAX_BYTES = 64 << 20
+WALK_MAX_MARKERS = 4096
 
 
 def folder_name(directory: Path) -> str:
@@ -65,20 +68,34 @@ def has_jpeg_end_marker(path: Path) -> bool:
 
 
 def is_whole_jpeg(path: Path) -> bool:
-    """Reads the whole file when it does not end with the marker, so not for a check that repeats."""
+    """Reads far into a file that does not end with the marker, so not for a check that repeats."""
     return has_jpeg_end_marker(path) or _picture_ends(path)
 
 
 def _picture_ends(path: Path) -> bool:
-    if not path.stat().st_size:
-        return False
-    with path.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
-        if data[:2] != b"\xff\xd8":
+    """Also True for a file past the limits, since the caller deletes an upload that is not whole."""
+    with path.open("rb") as f:
+        if f.read(2) != b"\xff\xd8":
             return False
-        at = 2
-        while marker := _MARKER.search(data, at):
-            if marker[0] == b"\xff\xd9":
+        # at is where to look next in data, and past its end while a segment is being skipped.
+        data, at, walked, markers = b"", 0, 0, 0
+        while chunk := f.read(WALK_CHUNK):
+            walked += len(chunk)
+            if walked > WALK_MAX_BYTES:
                 return True
-            # Skipping the segment by its length steps over a thumbnail's own end marker.
-            at = marker.end() + int.from_bytes(data[marker.end() : marker.end() + 2], "big")
+            data, at = data[at:] + chunk, max(at - len(data), 0)
+            while marker := _MARKER.search(data, at):
+                if marker[0] == b"\xff\xd9":
+                    return True
+                at = marker.start()
+                if marker.end() + 2 > len(data):
+                    break
+                markers += 1
+                if markers > WALK_MAX_MARKERS:
+                    return True
+                # Skipping the segment by its length steps over a thumbnail's own end marker.
+                at = marker.end() + int.from_bytes(data[marker.end() : marker.end() + 2], "big")
+            else:
+                # The last byte may be the first half of a marker.
+                at = max(at, len(data) - 1)
     return False

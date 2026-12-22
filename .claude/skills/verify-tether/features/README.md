@@ -14,7 +14,7 @@ This directory is the maintained source for verifying what users of Nikon Tether
 ## Driving conventions
 
 - Prefer roles and Vietnamese accessible names (`getByRole("button", { name: "Lưới ảnh" })`), then ids from `index.html`, and never coordinates.
-- Each drive runs with `T browse <RUN> <feature-id> <drive.mjs>`. Keep the drive script in `evidence/<feature-id>/drive.mjs`.
+- Each drive runs with `T browse <RUN> <feature-id> <drive.mjs>`. The script is copied to `evidence/<feature-id>/drive.mjs`.
 - Use `T upload` for the camera side, plain shell (`cp`, `rm`, `mv` in `state/photos`) for "the user edits the folder by hand", and `T pick-folder` before any click that opens a folder dialog.
 - `T api` is for setup and for reading side effects only.
 
@@ -32,10 +32,9 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 
 ## Features
 
-- [Camera upload](./camera-upload.md): a photo sent over FTP appears live in every open viewer; covers camera status. **Proven 2026-12-14**, using `drives/camera-upload.mjs`.
+Each feature has a proven drive in `../drives/<feature-id>.mjs`. All six passed on 2026-12-22, each on its own fresh `T launch`. They change photos, likes, albums and settings, so give each drive a fresh run. Runs can go side by side.
 
-The five files below have not been driven yet: their handles come from markup and docs, so treat a mismatch as a map bug to fix, not an app bug, until checked.
-
+- [Camera upload](./camera-upload.md): a photo sent over FTP appears live in every open viewer; covers camera status.
 - [Folder sync](./folder-sync.md): photos copied into or deleted from the folder by hand appear or disappear; a missing folder and its Thử lại.
 - [Viewer](./viewer.md): grid and single photo, moving between photos, zoom, info, download.
 - [Likes](./likes.md): heart on a photo or a tile, and the liked-only filter, per viewer.

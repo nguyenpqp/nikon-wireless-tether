@@ -7,11 +7,14 @@
 //   ctx.shot(name)   evidence/<feature>/<name>.png, viewport screenshot
 //   ctx.aria(name)   evidence/<feature>/<name>.aria.yml, ARIA snapshot of <body>
 //   ctx.expect(cond, what)  record PASS/FAIL in steps.log; a FAIL makes the process exit 1
+//   ctx.until(what, fn, ms) poll fn until it returns something truthy (default 10 s), then record PASS or FAIL
+//   ctx.tv(cmd, ...args)    run a tv helper on this run and return its stdout, e.g. ctx.tv("upload", "--name", "A.JPG")
 // The drive script is copied to evidence/<feature>/drive.mjs. The browser profile lives in the run's state dir, so localStorage (likes, liked-only) survives between drives of one run.
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const [runJson, feature, script, ...rest] = process.argv.slice(2);
 const run = JSON.parse(fs.readFileSync(runJson, "utf8"));
@@ -45,6 +48,15 @@ const ctx = {
     log(`ARIA ${name}.aria.yml`);
   },
   expect: (cond, what) => { log(`${cond ? "PASS" : "FAIL"} ${what}`); if (!cond) failed++; console.log(`${cond ? "PASS" : "FAIL"} ${what}`); },
+  until: async (what, fn, ms = 10000) => {
+    const end = Date.now() + ms;
+    do {
+      if (await Promise.resolve().then(fn).catch(() => false)) return ctx.expect(true, what);
+      await page.waitForTimeout(100);
+    } while (Date.now() < end);
+    ctx.expect(false, `${what} (not within ${ms} ms)`);
+  },
+  tv: (cmd, ...args) => execFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "tv"), [cmd, run.run, ...args], { encoding: "utf8" }),
 };
 
 try {

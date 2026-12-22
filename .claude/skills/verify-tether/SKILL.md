@@ -98,7 +98,7 @@ export default async ({ page, ctx }) => {
 };
 ```
 
-`ctx.run` is `run.json`. A drive can call the helpers with `execFileSync(".../scripts/tv", ["upload", ctx.run.run, ...])`, which puts the camera action inside the same timeline. See `drives/camera-upload.mjs`, the proven reference drive. Save a one-off drive as `.nstack/verify-tether/<RUN>/evidence/<feature>/drive.mjs`, so the script survives next to its proof. Pass `--headed` to watch.
+`ctx.run` is `run.json`. `ctx.tv("upload", "--name", "A.JPG")` runs a helper on this run, which puts the camera action inside the same timeline, and `ctx.until(what, fn, ms)` polls until `fn` is truthy and records PASS or FAIL. `drives/` has one proven drive per feature. Run the matching one first, on a fresh launch, and extend it when the feature changes. Save a one-off drive as `.nstack/verify-tether/<RUN>/evidence/<feature>/drive.mjs`, so the script survives next to its proof. Pass `--headed` to watch.
 
 **Stable handles** (from `app/static/index.html`; prefer role + Vietnamese name):
 - **Top bar:**
@@ -110,8 +110,8 @@ export default async ({ page, ctx }) => {
 - **Tiles:** `button.thumb[title="<file name>"]`, with `.liked`, `.sel` and `.got` (downloaded) classes and a `.thumb-heart` span. In grid view they are in `#grid`. In single view they are in the side strip `#strip` (`nav "Danh sách ảnh"`). **The page can open in single view**, so click `Lưới ảnh` before looking in `#grid`.
 - **Single photo:**
   - `#filename` shows the file name.
-  - Buttons: `"Thích"` (`#like`, uses `aria-pressed`), `"Thông tin ảnh"` (`#info-toggle`, opens `#details` with `#exposure`/`#meta`), `"Tải ảnh về"` (`#download`) and `"Đóng, về lưới ảnh"` (`#close`).
-  - Keys: ArrowLeft/Right, `End` (newest), `+` `-` `0` `1` (zoom), `i` (info), `Escape`.
+  - Buttons: `"Thích"` (`#like`, uses `aria-pressed`, named `"Bỏ thích"` once liked), `"Thông tin ảnh"` (`#info-toggle`, opens `#details` with `#exposure`/`#meta`), and `"Đóng, về lưới ảnh"` (`#close`, only for a photo opened from the grid). The link `"Tải ảnh về"` (`#download`) shows on album pages only.
+  - Keys: ArrowLeft (newer), ArrowRight (older), `End` (newest), `+` `-` `0` `1` (zoom), `i` (info), `Escape`.
 - **Admin menu** (`menu "Quản trị"`), with menuitems:
   - `Cài máy ảnh` (`#setup-open`) opens dialog `#setup`.
   - `Chia sẻ album` (`#share-open`) opens dialog `#share`.

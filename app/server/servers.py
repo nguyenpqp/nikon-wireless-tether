@@ -163,7 +163,7 @@ class ViewerServer(ThreadingHTTPServer):
         # Tailscale Funnel connects from loopback too, and adds X-Forwarded-For.
         if not is_loopback(handler.client_address[0]) or "X-Forwarded-For" in handler.headers:
             return Reply(403, LAN_PAGE, "text/html; charset=utf-8")
-        return Scope(Role.ADMIN, self.library, unquote(urlsplit(handler.path).path))
+        return Scope(Role.ADMIN, self.library, unquote(_url_path(handler.path)))
 
     def start(self) -> None:
         self._thread.start()
@@ -319,6 +319,14 @@ class ViewerServer(ThreadingHTTPServer):
             _hang_up(connection)
 
 
+def _url_path(url: str) -> str:
+    """Empty, which no route or album has, for a URL that cannot be parsed."""
+    try:
+        return urlsplit(url).path
+    except ValueError:
+        return ""
+
+
 def _hang_up(connection: socket.socket) -> None:
     try:
         connection.shutdown(socket.SHUT_RDWR)
@@ -341,7 +349,7 @@ class AlbumServer(ViewerServer):
         client = visitor_address(peer, handler.headers.get_all("X-Forwarded-For") if is_loopback(peer) else None)
         if not self.rate.allow(client) or not self.hold(handler.request, client, REQUESTS_PER_CLIENT):
             return Reply(429, b"too many requests", headers=(("Retry-After", "1"),))
-        match = _ALBUM_PATH.fullmatch(urlsplit(handler.path).path)
+        match = _ALBUM_PATH.fullmatch(_url_path(handler.path))
         album = self.albums.find_any(match[1]) if match else None
         if album is None:
             return Reply(403, GONE_PAGE, "text/html; charset=utf-8")

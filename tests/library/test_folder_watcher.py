@@ -71,28 +71,47 @@ class FolderWatcherTests(unittest.TestCase):
         watcher.poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0011.JPG"])
 
-    def test_a_copied_photo_with_bytes_after_its_end_is_listed(self):
-        """The same photo sent over FTP is kept and listed, so one copied in by hand must not stay hidden until the next launch."""
+    def test_a_photo_with_bytes_after_its_end_is_listed_once_it_has_long_been_still(self):
+        """Its picture is whole before the rest has arrived, so listing it at once would show viewers a photo that then leaves and comes back."""
         (self.dir / "DSC_0013.JPG").write_bytes(make_jpeg(seed=7) + b"data behind the picture" * 10)
+        self.library.scan()
         watcher = FolderWatcher(self.library)
-        watcher.poll()
-        watcher.poll()
+        for _ in range(4):
+            watcher.poll()
+        self.assertEqual(self.library.list(), [], "it may still be arriving")
+        with mock.patch.object(watcher_module, "STILL_ARRIVING_SECONDS", 0):
+            watcher = FolderWatcher(self.library)
+            for _ in range(3):
+                watcher.poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0013.JPG"])
 
-    def test_a_cut_photo_is_read_once_and_again_only_after_it_changes(self):
-        """The check reads far into the file, and a cut photo may lie in the folder for the whole shoot."""
+    def test_a_cut_photo_is_searched_once(self):
+        """The search reads far into the file, and a cut photo may lie in the folder for the whole shoot."""
         payload = make_jpeg(seed=7)
-        target = self.dir / "DSC_0014.JPG"
-        target.write_bytes(payload[: len(payload) // 2])
+        (self.dir / "DSC_0014.JPG").write_bytes(payload[: len(payload) // 2])
+        self.enterContext(mock.patch.object(watcher_module, "STILL_ARRIVING_SECONDS", 0))
         watcher = FolderWatcher(self.library)
-        with mock.patch.object(watcher_module, "is_whole_jpeg", wraps=watcher_module.is_whole_jpeg) as check:
+        with mock.patch.object(watcher_module, "is_whole_jpeg", wraps=watcher_module.is_whole_jpeg) as search:
             for _ in range(6):
                 watcher.poll()
-            self.assertEqual(check.call_count, 1)
+        self.assertEqual(search.call_count, 1)
+        self.assertEqual(self.library.list(), [])
+
+    def test_a_photo_completed_without_a_new_size_or_time_is_listed(self):
+        """Some copy tools set the full size first, and some drives keep times in steps of two seconds."""
+        self.enterContext(mock.patch.object(watcher_module, "STILL_ARRIVING_SECONDS", 0))
+        payload = make_jpeg(seed=7)
+        target = self.dir / "DSC_0015.JPG"
+        target.write_bytes(payload[: len(payload) // 2].ljust(len(payload), b"\0"))
+        os.utime(target, (1000, 1000))
+        watcher = FolderWatcher(self.library)
+        for _ in range(5):
+            watcher.poll()
+        self.assertEqual(self.library.list(), [])
         target.write_bytes(payload)
+        os.utime(target, (1000, 1000))
         watcher.poll()
-        watcher.poll()
-        self.assertEqual([p.name for p in self.library.list()], ["DSC_0014.JPG"])
+        self.assertEqual([p.name for p in self.library.list()], ["DSC_0015.JPG"])
 
     def put(self, name: str, seed: int, folder: Path | None = None, age: float = 100) -> Path:
         path = (folder or self.dir) / name
@@ -249,13 +268,13 @@ class FolderWatcherTests(unittest.TestCase):
         (self.dir / "DSC_0001.JPG").unlink()
         sub = self.library.subscribe()
 
-        whole = watcher_module.is_whole_jpeg
+        marker = watcher_module.has_jpeg_end_marker
 
         def switched_first(path):
             self.library.switch(new_dir)
-            return whole(path)
+            return marker(path)
 
-        with mock.patch.object(watcher_module, "is_whole_jpeg", switched_first):
+        with mock.patch.object(watcher_module, "has_jpeg_end_marker", switched_first):
             watcher.poll()
 
         self.assertTrue(copied.exists())

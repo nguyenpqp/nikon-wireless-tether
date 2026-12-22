@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
+import time
 from pathlib import Path
 
-from .files import is_whole_jpeg, list_jpegs
-from .photo_library import PhotoLibrary, _version
+from .files import has_jpeg_end_marker, is_whole_jpeg, list_jpegs
+from .photo_library import STILL_ARRIVING_SECONDS, PhotoLibrary, _version
 
 log = logging.getLogger(__name__)
 
@@ -18,7 +20,8 @@ class FolderWatcher:
         self.interval = interval
         self._directory: Path | None = None
         self._last_size: dict[str, int] = {}
-        self._cut: dict[str, str] = {}
+        # The version of each file without an end marker at its end, and when to search it for one.
+        self._searches: dict[str, tuple[str, float]] = {}
         self._warned: set[str] = set()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -30,7 +33,7 @@ class FolderWatcher:
         directory, photos = self.library.snapshot()
         if directory != self._directory:
             self._directory = directory
-            self._last_size, self._cut, self._warned = {}, {}, set()
+            self._last_size, self._searches, self._warned = {}, {}, set()
         try:
             entries = list_jpegs(directory)
         except OSError as err:
@@ -40,7 +43,7 @@ class FolderWatcher:
         listed = {p.name: p.version for p in photos}
         present = {entry.name for entry in entries}
         self._last_size = {name: size for name, size in self._last_size.items() if name in present}
-        self._cut = {name: version for name, version in self._cut.items() if name in present}
+        self._searches = {name: search for name, search in self._searches.items() if name in present}
         self._warned &= present
         for entry in entries:
             path = Path(entry.path)
@@ -52,12 +55,7 @@ class FolderWatcher:
                 size = stat.st_size
                 stable = size > 0 and self._last_size.get(path.name) == size
                 self._last_size[path.name] = size
-                # The check reads far into a cut file, so it runs once per version of it, not once a poll.
-                if not stable or self._cut.get(path.name) == _version(stat):
-                    continue
-                if not is_whole_jpeg(path):
-                    self._cut[path.name] = _version(stat)
-                else:
+                if stable and (has_jpeg_end_marker(path) or self._whole_before_its_end(path, _version(stat))):
                     self.library.add(path, move_in=False)
                     del self._last_size[path.name]
                     self._warned.discard(path.name)
@@ -67,6 +65,20 @@ class FolderWatcher:
                     log.warning("cannot read %s yet: %s", path.name, err)
                     self._warned.add(path.name)
         self.library.unlist(directory, [p for p in photos if p.name not in present])
+
+    def _whole_before_its_end(self, path: Path, version: str) -> bool:
+        """A photo with bytes behind its picture looks like one still arriving, so it is searched once it has long been still, and only once."""
+        known, due = self._searches.get(path.name, ("", 0.0))
+        now = time.monotonic()
+        if known != version:
+            self._searches[path.name] = version, now + STILL_ARRIVING_SECONDS
+            return False
+        if now < due:
+            return False
+        whole = is_whole_jpeg(path)
+        if not whole:
+            self._searches[path.name] = version, math.inf
+        return whole
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._run, name="folder-watcher", daemon=True)

@@ -97,34 +97,45 @@ class PhotoLibrary:
             # Listed all the same, as a later scan lists it without decoding it, and shown as a photo that cannot be drawn.
             details = None
         taken, version, size = _taken(capture_time(path), stat), _version(stat), stat.st_size
-        with self._lock:
-            if not same_dir(path.parent, self.directory):
+        while True:
+            directory = self.directory
+            if not same_dir(path.parent, directory):
                 if not move_in:
                     return None
                 # An FTP session that logged in before a folder switch still writes under the old folder.
-                target = unused_path(self.directory / path.name)
+                # Moved outside the lock, since between two drives it is a copy.
+                target = unused_path(directory / path.name)
                 shutil.move(path, target)
                 path = target
-            existing = self._by_name.get(path.name)
-            if existing is not None and existing.version == version:
-                return existing
-            if existing is not None:
-                self._unlist_locked([existing])
-            index = bisect.bisect(self._photos, (taken, path.name), key=_order)
-            photo = Photo(index=index, name=path.name, taken=taken, version=version, bytes=size)
-            self._photos.insert(index, photo)
-            self._by_name[photo.name] = photo
-            if details is not None:
-                self._remember(photo.name, details)
-            if index == len(self._photos) - 1:
-                self._publish_locked(Added(self.epoch, photo))
-            else:
-                for i in range(index + 1, len(self._photos)):
-                    moved = self._photos[i] = replace(self._photos[i], index=i)
-                    self._by_name[moved.name] = moved
-                epoch, self.epoch = self.epoch, uuid.uuid4().hex[:12]
-                self._publish_locked(Inserted(epoch, self.epoch, photo, len(self._photos)))
-        log.info("new photo %s", photo.name)
+                # Another drive may keep the file's time less precisely.
+                version = _version(path.stat())
+            with self._lock:
+                if self.directory != directory:
+                    continue
+                existing = self._by_name.get(path.name)
+                if existing is not None and existing.version == version:
+                    return existing
+                if existing is not None:
+                    self._unlist_locked([existing])
+                photo = self._list_locked(path.name, taken, version, size, details)
+            log.info("new photo %s", photo.name)
+            return photo
+
+    def _list_locked(self, name: str, taken: float, version: str, size: int, details: Details | None) -> Photo:
+        index = bisect.bisect(self._photos, (taken, name), key=_order)
+        photo = Photo(index=index, name=name, taken=taken, version=version, bytes=size)
+        self._photos.insert(index, photo)
+        self._by_name[photo.name] = photo
+        if details is not None:
+            self._remember(photo.name, details)
+        if index == len(self._photos) - 1:
+            self._publish_locked(Added(self.epoch, photo))
+        else:
+            for i in range(index + 1, len(self._photos)):
+                moved = self._photos[i] = replace(self._photos[i], index=i)
+                self._by_name[moved.name] = moved
+            epoch, self.epoch = self.epoch, uuid.uuid4().hex[:12]
+            self._publish_locked(Inserted(epoch, self.epoch, photo, len(self._photos)))
         return photo
 
     def _remember(self, name: str, details: Details) -> None:

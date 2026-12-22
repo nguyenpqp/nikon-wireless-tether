@@ -71,6 +71,29 @@ class FolderWatcherTests(unittest.TestCase):
         watcher.poll()
         self.assertEqual([p.name for p in self.library.list()], ["DSC_0011.JPG"])
 
+    def test_a_copied_photo_with_bytes_after_its_end_is_listed(self):
+        """The same photo sent over FTP is kept and listed, so one copied in by hand must not stay hidden until the next launch."""
+        (self.dir / "DSC_0013.JPG").write_bytes(make_jpeg(seed=7) + b"data behind the picture" * 10)
+        watcher = FolderWatcher(self.library)
+        watcher.poll()
+        watcher.poll()
+        self.assertEqual([p.name for p in self.library.list()], ["DSC_0013.JPG"])
+
+    def test_a_cut_photo_is_read_once_and_again_only_after_it_changes(self):
+        """The check reads far into the file, and a cut photo may lie in the folder for the whole shoot."""
+        payload = make_jpeg(seed=7)
+        target = self.dir / "DSC_0014.JPG"
+        target.write_bytes(payload[: len(payload) // 2])
+        watcher = FolderWatcher(self.library)
+        with mock.patch.object(watcher_module, "is_whole_jpeg", wraps=watcher_module.is_whole_jpeg) as check:
+            for _ in range(6):
+                watcher.poll()
+            self.assertEqual(check.call_count, 1)
+        target.write_bytes(payload)
+        watcher.poll()
+        watcher.poll()
+        self.assertEqual([p.name for p in self.library.list()], ["DSC_0014.JPG"])
+
     def put(self, name: str, seed: int, folder: Path | None = None, age: float = 100) -> Path:
         path = (folder or self.dir) / name
         path.write_bytes(make_jpeg(seed=seed, size=(120, 80)))
@@ -226,13 +249,13 @@ class FolderWatcherTests(unittest.TestCase):
         (self.dir / "DSC_0001.JPG").unlink()
         sub = self.library.subscribe()
 
-        marker = watcher_module.has_jpeg_end_marker
+        whole = watcher_module.is_whole_jpeg
 
         def switched_first(path):
             self.library.switch(new_dir)
-            return marker(path)
+            return whole(path)
 
-        with mock.patch.object(watcher_module, "has_jpeg_end_marker", switched_first):
+        with mock.patch.object(watcher_module, "is_whole_jpeg", switched_first):
             watcher.poll()
 
         self.assertTrue(copied.exists())

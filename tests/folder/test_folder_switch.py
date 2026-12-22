@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -150,6 +151,48 @@ class FolderSwitchTests(AppCase):
         self.assertNotEqual((self.other / "DSC_0100.JPG").read_bytes(), clash, "the earlier shot must survive")
         self.assertEqual([p.name for p in self.photos_dir.iterdir() if p.is_file()], [])
         self.assertEqual(self.names(), ["DSC_0100.JPG", "DSC_0101.JPG", "DSC_0200.JPG", "DSC_0100-1.JPG"])
+
+    def upload_from_an_old_session(self, move) -> bytes:
+        """One photo written under the folder just left, with <move> in place of the move into the current one."""
+        self.library.switch(self.other)
+        payload = make_jpeg(seed=34)
+        late = self.photos_dir / "DSC_0300.JPG"
+        late.write_bytes(payload)
+        with mock.patch("app.library.photo_library.shutil.move", move):
+            self.library.add(late)
+        return payload
+
+    def test_viewers_are_answered_while_a_late_photo_is_copied_to_another_drive(self):
+        """Between two drives the move is a copy, and a slow drive would freeze every page and album for its length."""
+        real_move, waited = shutil.move, []
+
+        def move(source, target):
+            asking = threading.Thread(target=self.library.list, daemon=True)
+            asking.start()
+            asking.join(2)
+            waited.append(asking.is_alive())
+            return real_move(source, target)
+
+        self.upload_from_an_old_session(move)
+        self.assertEqual(waited, [False])
+
+    def test_a_late_photo_follows_a_folder_switched_again_while_it_moves(self):
+        third = self.root / "shoot3"
+        third.mkdir()
+        real_move = shutil.move
+
+        def move(source, target):
+            real_move(source, target)
+            if self.library.directory == self.other:
+                # On its own thread, so a move under the lock fails this test and does not hang it.
+                switching = threading.Thread(target=self.library.switch, args=(third,), daemon=True)
+                switching.start()
+                switching.join(2)
+
+        payload = self.upload_from_an_old_session(move)
+        self.assertEqual((third / "DSC_0300.JPG").read_bytes(), payload)
+        self.assertFalse((self.other / "DSC_0300.JPG").exists())
+        self.assertEqual(self.names(), ["DSC_0300.JPG"])
 
     def test_truncated_upload_from_an_old_session_leaves_nothing_behind(self):
         ftp = self.connect_ftp()

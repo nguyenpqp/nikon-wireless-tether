@@ -4,7 +4,7 @@ import logging
 import threading
 from pathlib import Path
 
-from .files import has_jpeg_end_marker, list_jpegs
+from .files import is_whole_jpeg, list_jpegs
 from .photo_library import PhotoLibrary, _version
 
 log = logging.getLogger(__name__)
@@ -18,6 +18,7 @@ class FolderWatcher:
         self.interval = interval
         self._directory: Path | None = None
         self._last_size: dict[str, int] = {}
+        self._cut: dict[str, str] = {}
         self._warned: set[str] = set()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -29,7 +30,7 @@ class FolderWatcher:
         directory, photos = self.library.snapshot()
         if directory != self._directory:
             self._directory = directory
-            self._last_size, self._warned = {}, set()
+            self._last_size, self._cut, self._warned = {}, {}, set()
         try:
             entries = list_jpegs(directory)
         except OSError as err:
@@ -39,6 +40,7 @@ class FolderWatcher:
         listed = {p.name: p.version for p in photos}
         present = {entry.name for entry in entries}
         self._last_size = {name: size for name, size in self._last_size.items() if name in present}
+        self._cut = {name: version for name, version in self._cut.items() if name in present}
         self._warned &= present
         for entry in entries:
             path = Path(entry.path)
@@ -46,10 +48,16 @@ class FolderWatcher:
                 # The listing's stat is free on Windows but can lag behind a file still open for writing there.
                 if listed.get(entry.name) == _version(entry.stat()):
                     continue
-                size = path.stat().st_size
+                stat = path.stat()
+                size = stat.st_size
                 stable = size > 0 and self._last_size.get(path.name) == size
                 self._last_size[path.name] = size
-                if stable and has_jpeg_end_marker(path):
+                # The check reads far into a cut file, so it runs once per version of it, not once a poll.
+                if not stable or self._cut.get(path.name) == _version(stat):
+                    continue
+                if not is_whole_jpeg(path):
+                    self._cut[path.name] = _version(stat)
+                else:
                     self.library.add(path, move_in=False)
                     del self._last_size[path.name]
                     self._warned.discard(path.name)

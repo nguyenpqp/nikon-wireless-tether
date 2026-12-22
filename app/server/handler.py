@@ -89,6 +89,9 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
         super().end_headers()
 
     def do_GET(self):
+        # Left unread, a body would run as the connection's next requests, which no proxy vouched for.
+        if "Content-Length" in self.headers or "Transfer-Encoding" in self.headers:
+            self.close_connection = True
         if self._begin():
             self._dispatch(_GET_ROUTES)
 

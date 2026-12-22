@@ -209,7 +209,7 @@ Vai                  ADMIN nếu từ loopback và không có        luôn VISIT
 Route không đủ vai   403                                      404
 ```
 
-`ViewerServer.scope` kiểm tra `Host` trước (`host_allowed`), để một trang web lạ không tới được server qua DNS rebinding. Rồi request từ loopback (`127.0.0.0/8`, `::1`) không có `X-Forwarded-For` là `ADMIN`. Mọi request khác nhận `403` với `LAN_PAGE`, một trang báo xin link album, trước khi tới bảng route, nên máy khác không thấy ảnh hay API nào ở cổng này. Trang đó không chứa link album, vì ai trong mạng cũng mở được nó. Tailscale Funnel cũng đi vào từ loopback nhưng thêm `X-Forwarded-For`, nên dù có ai trỏ Funnel vào cổng trình xem thì request đó cũng chỉ nhận trang báo.
+`ViewerServer.scope` kiểm tra `Host` trước (`host_allowed`), để một trang web lạ không tới được server qua DNS rebinding. Rồi request từ loopback (`127.0.0.0/8`, `::1`) không có `X-Forwarded-For` là `ADMIN`. Mọi request khác nhận `403` với `LAN_PAGE`, một trang báo xin link album, trước khi tới bảng route, nên máy khác không thấy ảnh hay API nào ở cổng này. Trang đó không chứa link album, vì ai trong mạng cũng mở được nó. Tailscale Funnel cũng đi vào từ loopback nhưng thêm `X-Forwarded-For`, nên dù có ai trỏ Funnel vào cổng trình xem thì request đó cũng chỉ nhận trang báo. Một GET có body (`Content-Length` hay `Transfer-Encoding`) được trả lời rồi kết nối bị đóng, ở cả hai server. Nếu giữ kết nối, body không được đọc sẽ chạy như các request kế tiếp, không có `X-Forwarded-For` do proxy đặt.
 
 ### Album của thư mục nhận ảnh
 

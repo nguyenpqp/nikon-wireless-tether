@@ -72,7 +72,8 @@ def read_exif(image: Image.Image) -> Exif:
 def decoded(path: Path) -> Iterator[Image.Image]:
     """Opens a photo with Pillow; whatever Pillow raises over the file's content becomes Unreadable."""
     try:
-        with Image.open(path) as image:
+        # Pillow would otherwise pick any of its decoders by content; "JPEG" also opens a camera's multi-picture files.
+        with Image.open(path, formats=("JPEG",)) as image:
             yield image
     except OSError as err:
         # An errno means the disk failed, not the file, and the next read may work.

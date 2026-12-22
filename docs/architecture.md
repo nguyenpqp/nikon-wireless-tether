@@ -122,7 +122,7 @@ File 0 byte không vào danh sách. Một file còn mới hơn `STILL_ARRIVING_S
 
 ### Ảnh không đọc được
 
-Mọi lần Pillow đọc một ảnh đều đi qua `exif.decoded`. Mọi lỗi Pillow gây ra vì nội dung file thành `Unreadable`, ví dụ `DecompressionBombError` khi header khai hơn khoảng 179 MP, `struct.error` khi EXIF hỏng, hay `OSError` không có `errno` khi file cụt. `OSError` có `errno` là lỗi của đĩa, không phải của file, nên giữ nguyên và lần sau đọc lại.
+Mọi lần Pillow đọc một ảnh đều đi qua `exif.decoded`, và nó chỉ nhận nội dung JPEG (kể cả file nhiều ảnh MPO), nên một file PNG hay TIFF mang đuôi `.JPG` là ảnh không đọc được. Mọi lỗi Pillow gây ra vì nội dung file thành `Unreadable`, ví dụ `DecompressionBombError` khi header khai hơn khoảng 179 MP, `struct.error` khi EXIF hỏng, hay `OSError` không có `errno` khi file cụt. `OSError` có `errno` là lỗi của đĩa, không phải của file, nên giữ nguyên và lần sau đọc lại.
 
 - Không gì được nhớ: mỗi lần hỏi đọc lại file, lỗi lại và ghi log lại. Phần đầu file (kích thước, EXIF) và phần ảnh được đọc riêng, nên ảnh hỏng phần ảnh vẫn có chi tiết.
 - Ảnh thu nhỏ và ảnh xem trước của ảnh đó trả `500`, chi tiết của nó rỗng, file gốc vẫn tải về được. File `.tmp` chỉ được tạo sau khi giải nén xong, nên không còn file làm dở nào bị bỏ lại.

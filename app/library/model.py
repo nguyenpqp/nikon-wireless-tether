@@ -20,7 +20,7 @@ RENDITIONS = (THUMB, PREVIEW)
 
 
 class IncompleteJpeg(ValueError):
-    """The file does not end with a JPEG end-of-image marker."""
+    """The file stops before the end of its picture."""
 
 
 class Unreadable(ValueError):

@@ -19,7 +19,7 @@ from typing import BinaryIO
 
 from .exif import capture_time, describe
 from .cache import RenditionCache
-from .files import folder_name, has_jpeg_end_marker, list_jpegs, same_dir, unused_path
+from .files import folder_name, has_jpeg_end_marker, is_whole_jpeg, list_jpegs, same_dir, unused_path
 from .model import RENDITIONS, Added, Deleted, Details, FellBehind, FolderChanged, IncompleteJpeg, Inserted, Photo, Rendition, Unreadable
 from .render import _acquired, _is_fresh, _mark_served, _partial, _rendered
 
@@ -87,7 +87,7 @@ class PhotoLibrary:
     def add(self, path: Path, move_in: bool = True) -> Photo | None:
         """None when move_in is False and the folder was switched away from the photo's."""
         path = Path(path)
-        if not has_jpeg_end_marker(path):
+        if not is_whole_jpeg(path):
             raise IncompleteJpeg(path.name)
         stat = path.stat()
         try:

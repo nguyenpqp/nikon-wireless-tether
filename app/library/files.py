@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import itertools
+import mmap
 import os
+import re
 from pathlib import Path
 
 JPEG_SUFFIXES = {".jpg", ".jpeg"}
+# Inside picture data FF is followed by 00 or a restart marker (D0 to D7), and any marker may be padded with more FF.
+_MARKER = re.compile(rb"\xff[^\x00\xd0-\xd7\xff]")
 
 
 def folder_name(directory: Path) -> str:
@@ -58,3 +62,23 @@ def has_jpeg_end_marker(path: Path) -> bool:
         f.seek(max(0, f.tell() - 64))
         tail = f.read().rstrip(b"\x00")
     return tail.endswith(b"\xff\xd9")
+
+
+def is_whole_jpeg(path: Path) -> bool:
+    """Reads the whole file when it does not end with the marker, so not for a check that repeats."""
+    return has_jpeg_end_marker(path) or _picture_ends(path)
+
+
+def _picture_ends(path: Path) -> bool:
+    if not path.stat().st_size:
+        return False
+    with path.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        if data[:2] != b"\xff\xd8":
+            return False
+        at = 2
+        while marker := _MARKER.search(data, at):
+            if marker[0] == b"\xff\xd9":
+                return True
+            # Skipping the segment by its length steps over a thumbnail's own end marker.
+            at = marker.end() + int.from_bytes(data[marker.end() : marker.end() + 2], "big")
+    return False

@@ -7,6 +7,7 @@ import socket
 import sys
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import ThreadingHTTPServer
@@ -36,6 +37,9 @@ CONNECTIONS_PER_ADDRESS = 32
 # The relay behind Funnel moved an original at about 150 KB/s; a reply slower than a tenth of that holds its thread for nobody.
 SEND_GRACE_SECONDS = 10
 SEND_MIN_BYTES_PER_SECOND = 16 * 1024
+# Closing with the request unread would send a reset, which a browser may report in place of the 503, so a refused connection waits this long for it.
+REFUSED_LINGER_SECONDS = 0.05
+REFUSED_KEPT = 64
 _ALBUM_PATH = re.compile(r"/a/([A-Za-z0-9_-]+)(/.*)?", re.DOTALL)
 
 
@@ -124,6 +128,8 @@ class ViewerServer(ThreadingHTTPServer):
         self._connections: dict[socket.socket, _Connection] = {}
         self._connections_lock = threading.Lock()
         self._slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        # Oldest first; only the accepting thread touches it.
+        self._refused: deque[tuple[float, socket.socket]] = deque()
         # Oldest first; the scope names the library each stream listens to, which differs per album.
         self._streams: dict[queue.Queue, Scope] = {}
         self._streams_lock = threading.Lock()
@@ -214,6 +220,28 @@ class ViewerServer(ThreadingHTTPServer):
                 self._closing(connection)
         for connection in late:
             _hang_up(connection)
+        while self._refused and now - self._refused[0][0] >= REFUSED_LINGER_SECONDS:
+            self._close_oldest_refused()
+
+    def _refuse(self, request: socket.socket) -> None:
+        """Never waits, since the one thread that accepts connections runs it."""
+        try:
+            request.setblocking(False)
+            request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 2\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            request.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+        self._refused.append((time.monotonic(), request))
+        if len(self._refused) > REFUSED_KEPT:
+            self._close_oldest_refused()
+
+    def _close_oldest_refused(self) -> None:
+        _, request = self._refused.popleft()
+        try:
+            request.recv(BODY_MAX)
+        except OSError:
+            pass
+        self.shutdown_request(request)
 
     def _reclaim(self) -> bool:
         """A browser keeps up to six connections open between requests, so a phone that joins late is not turned away while others idle.
@@ -255,16 +283,7 @@ class ViewerServer(ThreadingHTTPServer):
 
     def process_request(self, request, client_address):
         if not self._admit(request, client_address[0]):
-            try:
-                request.settimeout(1)
-                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nRetry-After: 2\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-                # Closing with the request unread would send a reset, which a browser may report in place of the 503.
-                request.shutdown(socket.SHUT_WR)
-                request.settimeout(0.05)
-                request.recv(BODY_MAX)
-            except OSError:
-                pass
-            self.shutdown_request(request)
+            self._refuse(request)
             return
         try:
             super().process_request(request, client_address)
@@ -292,6 +311,8 @@ class ViewerServer(ThreadingHTTPServer):
         if self._thread.ident is not None:
             self.shutdown()
         self.server_close()
+        while self._refused:
+            self._close_oldest_refused()
         with self._connections_lock:
             connections = list(self._connections)
         for connection in connections:

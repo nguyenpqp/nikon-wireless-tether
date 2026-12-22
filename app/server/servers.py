@@ -105,7 +105,7 @@ class ViewerServer(ThreadingHTTPServer):
     # On Windows SO_REUSEADDR lets a second server bind a port that is already listening, so a taken port would go unnoticed.
     # Elsewhere it lets a relaunch rebind while the streams it closed sit in TIME_WAIT.
     allow_reuse_address = sys.platform != "win32"
-    extra_headers: tuple[tuple[str, str], ...] = ()
+    extra_headers: tuple[tuple[str, str], ...] = (("X-Frame-Options", "DENY"),)
     streams_per_client: int | None = None
 
     def __init__(

@@ -225,7 +225,7 @@ Mỗi thư mục có tối đa một album, và chỉ `Albums` giữ quy tắc n
 
 Album có `on`. Album tắt bị `Albums.find` bỏ qua, nên `serves()` trả `false` cho luồng đăng ký muộn. `AlbumServer` tìm bằng `Albums.find_any`, nên link của album tắt trả `OFF_PAGE`, trang báo album đang tạm tắt và tự tải lại sau 10 giây, chứ không phải `GONE_PAGE`. `switch(id, False)` còn gửi `EndStream` cho các luồng đang mở. Bật lại thì cùng mã dùng tiếp.
 
-Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kết nối từ loopback. Vì vậy mọi route ghi còn đòi header `Origin` là `http://localhost`, `http://127.0.0.1` hoặc `http://[::1]` với đúng cổng trình xem, và `Content-Type: application/json` (`_sent_by_this_viewer`).
+Một trang web bất kỳ mở trong trình duyệt của máy tính cũng kết nối từ loopback. Vì vậy mọi route ghi còn đòi header `Origin` là `http://localhost`, `http://127.0.0.1` hoặc `http://[::1]` với đúng cổng trình xem, và `Content-Type: application/json` (`_sent_by_this_viewer`). Cổng trình xem trả `X-Frame-Options: DENY`, vì một trang khác nhúng trang quản trị vào khung có thể lừa người dùng bấm nút thật trong đó, với `Origin` hợp lệ.
 
 ### Cổng album
 

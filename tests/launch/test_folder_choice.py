@@ -176,7 +176,8 @@ class FolderSwitchLaunchTests(unittest.TestCase):
                 mock.patch("tether.CONFIG_PATH", self.config), \
                 mock.patch("app.system.folder_dialog.choose_folder", return_value=self.other), \
                 mock.patch("tether.threading", mock.Mock(Event=self._Interrupt)):
-            code = tether.main(["--open", "--dir", str(self.root / "photos"), "--http-port", str(self.http_port), *flags])
+            # Below the ephemeral range, so a free port handed out for FTP or the page never falls inside the passive range.
+            code = tether.main(["--open", "--dir", str(self.root / "photos"), "--http-port", str(self.http_port), "--passive-ports", "40000-40010", *flags])
         self.assertEqual(code, 0)
 
     def request(self, method: str, path: str) -> tuple[int, bytes]:
@@ -226,8 +227,7 @@ class FolderSwitchLaunchTests(unittest.TestCase):
             seen.append(wait_until(lambda: listed() == [], timeout=10))
 
         seen = []
-        # Below the ephemeral range, so a free port handed out for FTP never falls inside the passive range.
-        self.run_main("--ftp-port", str(self.free_port()), "--passive-ports", "40000-40010", while_running=copy_then_remove)
+        self.run_main("--ftp-port", str(self.free_port()), while_running=copy_then_remove)
         self.assertEqual(seen, [True, True])
 
     def test_no_ftp_mode_cannot_switch_because_the_external_server_keeps_its_folder(self):

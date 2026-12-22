@@ -4,7 +4,6 @@ import json
 import logging
 import os
 import re
-import shutil
 import socket
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -27,6 +26,7 @@ log = logging.getLogger(__name__)
 QR_SCRIPT = page.STATIC / "qrcode.js"
 IDLE_SECONDS = 60
 BODY_MAX = 65536
+FILE_CHUNK = 1 << 18
 _ALBUM_IN_LOG = re.compile(r"/a/[^/\s]+")
 
 
@@ -169,12 +169,18 @@ class _Handler(AdminApi, FolderApi, PhotoApi, EventStream, BaseHTTPRequestHandle
 
     def _send_file(self, f: BinaryIO, content_type: str, cache: str):
         """Takes the file already open, so one found missing is answered before a 200 starts."""
+        left = os.fstat(f.fileno()).st_size
         self.send_response(200)
         self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(os.fstat(f.fileno()).st_size))
+        self.send_header("Content-Length", str(left))
         self.send_header("Cache-Control", cache)
         self.end_headers()
-        shutil.copyfileobj(f, self.wfile)
+        # An editor may rewrite the file meanwhile, and the next reply starts where the declared length ends.
+        while left and (chunk := f.read(min(left, FILE_CHUNK))):
+            self.wfile.write(chunk)
+            left -= len(chunk)
+        if left:
+            self.close_connection = True
 
 
 _GET_ROUTES = (
